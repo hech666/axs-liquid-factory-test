@@ -19,7 +19,6 @@ static char AxsHomeBackdropGlassTestFolderStateKey;
 static char AxsHomeBackdropGlassTestFolderChangeKey;
 static BOOL AxsHomeBackdropGlassTestFolderBusy;
 static BOOL AxsHomeBackdropGlassTestFolderDraining;
-static BOOL AxsHomeBackdropGlassTestFolderQueued;
 static NSUInteger AxsHomeBackdropGlassTestFolderInstallEvents;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestFolderRoots;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestFolderPending;
@@ -74,7 +73,6 @@ static BOOL AxsHomeBackdropGlassTestFolderMaterial(UIView *view) {
     return AxsHomeBackdropGlassTestOriginalIsKind(view,@"MTMaterialView");
 }
 static void AxsHomeBackdropGlassTestFolderApply(UIView *root);
-static void AxsHomeBackdropGlassTestFolderEvent(id object,NSUInteger event);
 
 /* Safety adaptation of 0x8418's stop-at-material LIFO hide. Never hide a
  * material carrying foreground, another routed host, or unknown layer contents.
