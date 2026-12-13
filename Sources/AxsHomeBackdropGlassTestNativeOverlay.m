@@ -413,6 +413,7 @@ void AxsHomeBackdropGlassTestReconcileSubtree(UIView *root,NSUInteger budget) {
 NSUInteger AxsHomeBackdropGlassTestScanDockMaterials(Class ignoredClass) {
     (void)ignoredClass;
     if (!NSThread.isMainThread) return 0;
+    NSUInteger budget=3000,count=0;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
         for (UIWindow *window in ((UIWindowScene *)scene).windows.copy) {
