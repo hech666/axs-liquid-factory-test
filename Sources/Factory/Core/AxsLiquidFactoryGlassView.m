@@ -59,6 +59,18 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
 
 @implementation AxsLiquidFactoryGlassView
 @synthesize autoCapture = _autoCapture;
+@synthesize captureInterval = _captureInterval;
+- (void)requestBackgroundCapture {
+    _axsCaptureRequested = YES;
+    ++_axsRenderGeneration;
+}
+- (void)axs_notifyRenderState:(BOOL)ready {
+    NSAssert(NSThread.isMainThread, @"Render state is main-thread-only");
+    if (ready == _axsReady) return;
+    _axsReady = ready;
+    void (^handler)(BOOL) = self.renderStateHandler;
+    if (handler) handler(ready);
+}
 @synthesize prefersRootViewCapture = _prefersRootViewCapture;
 @synthesize prefersClippedBackdropCapture = _prefersClippedBackdropCapture;
 @synthesize prefersBackdropOnlyCapture = _prefersBackdropOnlyCapture;
@@ -127,7 +139,11 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     self.paused=(!self.window || !_autoCapture);
-    if (!self.window) [self axs_liquidfactory_removeBackdropView];
+    if (!self.window) {
+        ++_axsRenderGeneration;
+        [self axs_liquidfactory_removeBackdropView];
+        [self axs_notifyRenderState:NO];
+    }
 }
 
 - (void)dealloc {
@@ -185,7 +201,12 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
         (void)strongSelf;
     }];
     _backgroundTexture = capturedTexture;
-    [self blurTexture];
+    if (capturedTexture) {
+        [self blurTexture];
+    } else {
+        _axsFilteredTexture = nil;
+        [self axs_notifyRenderState:NO];
+    }
 }
 
 - (void)captureBackdrop {
@@ -226,25 +247,44 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
         AxsLiquidFactoryCoreDrawViewHierarchy(capturedBackdrop, context, drawScale);
     }];
     _backgroundTexture = capturedTexture;
-    [self blurTexture];
+    if (capturedTexture) {
+        [self blurTexture];
+    } else {
+        _axsFilteredTexture = nil;
+        [self axs_notifyRenderState:NO];
+    }
 }
 
 - (void)blurTexture {
-    if (_glass.backgroundTextureBlurRadius <= 0.0) return;
-    id<MTLDevice> device = self.device;
-    if (!device || !_backgroundTexture) return;
-    id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
-    if (!commandBuffer) return;
+    /* Captures only mark work; filtering is encoded in the draw command buffer. */
+    _axsNeedsBlur = YES;
+}
+
+- (id<MTLTexture>)axs_encodeBlurToCommandBuffer:(id<MTLCommandBuffer>)commandBuffer {
+    id<MTLTexture> source = _backgroundTexture;
+    if (!source) return nil;
+    if (_glass.backgroundTextureBlurRadius <= 0.0) {
+        _axsFilteredTexture = nil;
+        _axsNeedsBlur = NO;
+        return source;
+    }
+    if (!_axsNeedsBlur && _axsFilteredTexture) return _axsFilteredTexture;
+    if (!_axsFilteredTexture || _axsFilteredTexture.width != source.width ||
+        _axsFilteredTexture.height != source.height || _axsFilteredTexture.pixelFormat != source.pixelFormat) {
+        MTLTextureDescriptor *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:source.pixelFormat
+            width:source.width height:source.height mipmapped:NO];
+        descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+        descriptor.storageMode = MTLStorageModePrivate;
+        _axsFilteredTexture = [self.device newTextureWithDescriptor:descriptor];
+    }
+    if (!_axsFilteredTexture) return source;
     float sigma = (float)(_glass.backgroundTextureBlurRadius * self.layer.contentsScale);
-    MPSImageGaussianBlur *blur = [[MPSImageGaussianBlur alloc] initWithDevice:device sigma:sigma];
-    if (!blur) return;
+    MPSImageGaussianBlur *blur = [[MPSImageGaussianBlur alloc] initWithDevice:self.device sigma:sigma];
+    if (!blur) return source;
     blur.edgeMode = MPSImageEdgeModeClamp;
-    id<MTLTexture> texture = _backgroundTexture;
-    [blur encodeToCommandBuffer:commandBuffer inPlaceTexture:&texture fallbackCopyAllocator:nil];
-    [commandBuffer commit];
-    [commandBuffer waitUntilCompleted];
-    if (commandBuffer.status == MTLCommandBufferStatusCompleted && texture)
-        _backgroundTexture = texture;
+    [blur encodeToCommandBuffer:commandBuffer sourceTexture:source destinationTexture:_axsFilteredTexture];
+    _axsNeedsBlur = NO;
+    return _axsFilteredTexture;
 }
 
 - (void)updateUniforms {
@@ -294,11 +334,15 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
 
 - (void)drawRect:(CGRect)dirtyRect {
     (void)dirtyRect;
-    if (!NSThread.isMainThread || !self.window || self.hidden || self.alpha <= 0.001 || !_axsFramePermit) { return;
+    if (!NSThread.isMainThread) return;
+    if (!self.window || self.hidden || self.alpha <= 0.001 || !_axsFramePermit) {
+        [self axs_notifyRenderState:NO]; return;
     }
     CGFloat scale=self.layer.contentsScale*_glass.backgroundTextureSizeCoefficient*_glass.backgroundTextureScaleCoefficient;
     CGFloat w=scale*self.bounds.size.width, h=scale*self.bounds.size.height;
-    if (!isfinite(w) || !isfinite(h) || w<1.0 || h<1.0 || w>4096.0 || h>4096.0 || w*h>8388608.0) { return;
+    if (!isfinite(w) || !isfinite(h) || w<1.0 || h<1.0 || w>4096.0 || h>4096.0 || w*h>8388608.0) {
+        ++_axsRenderGeneration;
+        [self axs_notifyRenderState:NO]; return;
     }
     if (dispatch_semaphore_wait(_axsFramePermit, DISPATCH_TIME_NOW)!=0) { return;
     }
@@ -306,33 +350,67 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
     @try {
         NSInteger width=(NSInteger)w,height=(NSInteger)h;
         if (width!=_axsCaptureWidth || height!=_axsCaptureHeight) {
+            ++_axsRenderGeneration;
+            [self axs_notifyRenderState:NO];
             _backgroundTexture=nil;
+            _axsFilteredTexture=nil;
+            _axsCaptureRequested=YES;
             if (![_zeroCopyBridge setupBufferWithWidth:width height:height]) { return;
             }
             _axsCaptureWidth=width; _axsCaptureHeight=height;
         }
         [self updateUniforms];
-        if (_autoCapture) [self captureBackground];
+        CFTimeInterval now = CACurrentMediaTime();
+        NSTimeInterval interval = isfinite(_captureInterval) ? fmax(0.0, _captureInterval) : 0.0;
+        BOOL captureDue = _axsCaptureRequested || _axsLastCaptureTime <= 0.0 || now - _axsLastCaptureTime >= interval;
+        if (_autoCapture && captureDue) {
+            /* Allocate above, then capture under the SAME frame permit used by GPU.
+             * Never write the CV pixel buffer from a layout/reconcile callback. */
+            UIView *excluded = self.captureExclusionView;
+            BOOL savedHidden = excluded.hidden;
+            @try {
+                if (excluded) excluded.hidden = YES;
+                [self captureBackground];
+            } @finally {
+                if (excluded) excluded.hidden = savedHidden;
+            }
+            _axsLastCaptureTime = now; _axsCaptureRequested = NO;
+        }
         id<CAMetalDrawable> drawable=self.currentDrawable;
         MTLRenderPassDescriptor *descriptor=self.currentRenderPassDescriptor;
         id<MTLRenderPipelineState> pipeline=AxsLiquidFactoryRenderer.shared.pipelineState;
-        if (!drawable || !descriptor || !pipeline || !_uniformsBuffer || !_uniformsBuffer.contents || !_backgroundTexture) return;
+        if (!drawable || !descriptor || !pipeline || !_uniformsBuffer || !_uniformsBuffer.contents || !_backgroundTexture) {
+            [self axs_notifyRenderState:NO]; return;
+        }
         id<MTLCommandBuffer> cb=[_commandQueue commandBuffer];
-        if (!cb) return;
+        if (!cb) { [self axs_notifyRenderState:NO]; return; }
+        id<MTLTexture> drawTexture=[self axs_encodeBlurToCommandBuffer:cb];
+        if (!drawTexture) { [self axs_notifyRenderState:NO]; return; }
         id<MTLRenderCommandEncoder> encoder=[cb renderCommandEncoderWithDescriptor:descriptor];
-        if (!encoder) return;
+        if (!encoder) { _axsNeedsBlur=YES; [self axs_notifyRenderState:NO]; return; }
         [encoder setRenderPipelineState:pipeline];
         [encoder setFragmentBuffer:_uniformsBuffer offset:0 atIndex:0];
-        [encoder setFragmentTexture:_backgroundTexture atIndex:0];
+        [encoder setFragmentTexture:drawTexture atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
         [encoder endEncoding];
         [cb presentDrawable:drawable];
         dispatch_semaphore_t permit=_axsFramePermit;
         AxsLiquidFactoryZeroCopyBridge *bridgeOwner=_zeroCopyBridge;
         id<MTLBuffer> uniformOwner=_uniformsBuffer;
+        __weak AxsLiquidFactoryGlassView *weakSelf = self;
+        NSUInteger submittedGeneration = _axsRenderGeneration;
         [cb addCompletedHandler:^(id<MTLCommandBuffer> completed) {
             /* Retain CVMetalTexture owner and uniform resource through GPU completion. */
             (void)bridgeOwner.hasTextureCache; (void)uniformOwner.length;
+            BOOL ready = completed.status == MTLCommandBufferStatusCompleted;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                AxsLiquidFactoryGlassView *strongSelf = weakSelf;
+                if (strongSelf && submittedGeneration == strongSelf->_axsRenderGeneration) {
+                    if (!ready) strongSelf->_axsNeedsBlur = YES;
+                    BOOL valid = ready && strongSelf.window && strongSelf.superview && !strongSelf.paused && !strongSelf.hidden && strongSelf.alpha > 0.001;
+                    [strongSelf axs_notifyRenderState:valid];
+                }
+            });
             AxsLiquidFactoryCoreCommandBufferDone(completed,permit);
         }];
         queued=YES;
@@ -340,6 +418,7 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
     } @catch (NSException *exception) {
         self.paused=YES; _autoCapture=NO;
         [self axs_liquidfactory_removeBackdropView];
+        [self axs_notifyRenderState:NO];
         NSLog(@"[AxsHomeBackdropGlassTest] capture paused: %@",exception.name);
     } @finally {
         if (!queued) dispatch_semaphore_signal(_axsFramePermit);

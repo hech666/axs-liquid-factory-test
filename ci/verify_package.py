@@ -35,6 +35,18 @@ with tempfile.TemporaryDirectory() as td:
  assert 'preferredFramesPerSecond' in overlay and 'didMoveToWindow' in hooks
  assert 'SBSwitcherAppSuggestionBannerView' in overlay
  assert 'SBHomeScreenBackdropView' not in hooks
+ overlay_root=Path(__file__).resolve().parents[1]
+ glass=(overlay_root/'Sources/Factory/Core/AxsLiquidFactoryGlassView.m').read_text()
+ assert 'frame=host.frame' in overlay and 'frame=host.bounds' not in overlay
+ assert '[glass captureBackground]' not in overlay and 'renderStateHandler=^(BOOL ready)' in overlay
+ assert glass.index('setupBufferWithWidth:width height:height') < glass.index('if (_autoCapture && captureDue)') < glass.index('[self captureBackground]')
+ assert 'if (excluded) excluded.hidden = savedHidden' in glass
+ assert 'waitUntilCompleted' not in glass
+ assert 'axs_encodeBlurToCommandBuffer:cb' in glass
+ assert 'submittedGeneration == strongSelf->_axsRenderGeneration' in glass
+ bridge=(overlay_root/'Sources/Factory/Core/AxsLiquidFactoryZeroCopyBridge.m').read_text()
+ assert 'CGContextClearRect' in bridge and 'if (!hasVisiblePixels) return nil' in bridge
+ assert 'AxsHomeBackdropGlassTestFindQuickBackdrop(fx,0)' in overlay
  assert (bundle/'AxsHomeBackdropGlassTestPrefs').is_file()
  loaders=list(root.rglob('AxsHomeBackdropGlassTestPrefs.plist'))
  assert len(loaders)==1, loaders

@@ -12,8 +12,14 @@ static char AxsHomeBackdropGlassTestAttemptedKey;
 static char AxsHomeBackdropGlassTestOriginalHiddenKey;
 static char AxsHomeBackdropGlassTestOriginalHiddenTargetKey;
 static char AxsHomeBackdropGlassTestAppliedRouteKey;
-static char AxsHomeBackdropGlassTestLastCaptureTimeKey;
+static char AxsHomeBackdropGlassTestReplacementReadyKey;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestHosts;
+/* An associated target must not retain its owning host (the usual target IS host). */
+@interface AxsHomeBackdropGlassTestWeakTarget : NSObject
+@property(nonatomic, weak) UIView *view;
+@end
+@implementation AxsHomeBackdropGlassTestWeakTarget
+@end
 static NSString *AxsHomeBackdropGlassTestClassName(UIView *view) { return view ? NSStringFromClass(object_getClass(view)) : @""; }
 static AxsLiquidFactoryConfiguration AxsHomeBackdropGlassTestConfiguration(CGFloat thickness, CGFloat dispersion, CGFloat blur) {
     AxsLiquidFactoryConfiguration c={0};
@@ -28,7 +34,7 @@ static AxsLiquidFactoryConfiguration AxsHomeBackdropGlassTestConfiguration(CGFlo
 typedef NS_ENUM(NSInteger,AxsHomeBackdropGlassTestRoute){ AxsHomeBackdropGlassTestRouteNone=0,AxsHomeBackdropGlassTestRouteDock,AxsHomeBackdropGlassTestRouteQuick,AxsHomeBackdropGlassTestRouteBanner,AxsHomeBackdropGlassTestRouteNotification,AxsHomeBackdropGlassTestRouteSearch };
 static UIView *AxsHomeBackdropGlassTestAncestor(UIView *v,NSString *name) { for(UIView*a=v.superview;a;a=a.superview) if([AxsHomeBackdropGlassTestClassName(a) isEqualToString:name]) return a; return nil; }
 static BOOL AxsHomeBackdropGlassTestResponderHas(id start,NSString *name) { for(UIResponder*r=start;r;r=r.nextResponder) if([NSStringFromClass(object_getClass(r)) isEqualToString:name]) return YES; return NO; }
-static UIView *AxsHomeBackdropGlassTestFindQuickBackdrop(UIView *root,NSUInteger depth) { if(!root||depth>2)return nil; for(UIView*c in root.subviews){NSString*n=AxsHomeBackdropGlassTestClassName(c);if([n containsString:@"Backdrop"]&&![n containsString:@"AxsHomeBackdropGlassTest"])return c;UIView*m=AxsHomeBackdropGlassTestFindQuickBackdrop(c,depth+1);if(m)return m;}return nil; }
+static UIView *AxsHomeBackdropGlassTestFindQuickBackdrop(UIView *root,NSUInteger depth) { if(!root||depth>2)return nil; for(UIView*c in root.subviews){NSString*n=AxsHomeBackdropGlassTestClassName(c);if([n hasPrefix:@"AxsLiquidFactory"]||[n hasPrefix:@"AxsHomeBackdropGlassTest"]||[n isEqualToString:@"UIVisualEffectView"])continue;if([n containsString:@"Backdrop"])return c;UIView*m=AxsHomeBackdropGlassTestFindQuickBackdrop(c,depth+1);if(m)return m;}return nil; }
 static AxsHomeBackdropGlassTestRoute AxsHomeBackdropGlassTestRouteFor(UIView *v) {
  if(!v||!v.window)return AxsHomeBackdropGlassTestRouteNone;
  NSString *name=AxsHomeBackdropGlassTestClassName(v);
@@ -44,38 +50,66 @@ static AxsHomeBackdropGlassTestRoute AxsHomeBackdropGlassTestRouteFor(UIView *v)
 }
 static BOOL AxsHomeBackdropGlassTestRouteEnabled(AxsHomeBackdropGlassTestRoute route,AxsHomeBackdropGlassTestSettings s){if(!s.enabled)return NO;switch(route){case AxsHomeBackdropGlassTestRouteDock:return s.dockEnabled;case AxsHomeBackdropGlassTestRouteQuick:return s.quickActionsEnabled;case AxsHomeBackdropGlassTestRouteBanner:case AxsHomeBackdropGlassTestRouteNotification:return s.bannerEnabled;case AxsHomeBackdropGlassTestRouteSearch:return s.searchPillEnabled;default:return NO;}}
 static void AxsHomeBackdropGlassTestRefreshCapture(UIView *host,AxsLiquidFactoryGlassView *glass,AxsHomeBackdropGlassTestRoute route,BOOL force) {
- if(route==AxsHomeBackdropGlassTestRouteQuick){glass.autoCapture=YES;return;}
- glass.autoCapture=NO;
- NSTimeInterval interval=(route==AxsHomeBackdropGlassTestRouteNotification)?1.0:(route==AxsHomeBackdropGlassTestRouteBanner?0.75:0.18);
- NSDate*last=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestLastCaptureTimeKey);NSTimeInterval now=NSDate.timeIntervalSinceReferenceDate;
- if(!force&&last&&now-last.timeIntervalSinceReferenceDate<interval)return;
- objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestLastCaptureTimeKey,[NSDate date],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
- [glass captureBackground];[glass setNeedsDisplay];
+ (void)host;
+ glass.autoCapture=YES;
+ glass.captureInterval=(route==AxsHomeBackdropGlassTestRouteNotification)?2.0:(route==AxsHomeBackdropGlassTestRouteBanner?0.75:(route==AxsHomeBackdropGlassTestRouteQuick?0.1:0.18));
+ /* This only queues work. No CV buffer writes or capture calls outside drawRect. */
+ if(force)[glass requestBackgroundCapture];
 }
 void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *host) {
  if(!host)return;if(!NSThread.isMainThread){__weak UIView*w=host;dispatch_async(dispatch_get_main_queue(),^{if(w)AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(w);});return;}
- AxsLiquidFactoryGlassView*g=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey);if(g){AxsLiquidFactorySetPaused(g,YES);AxsLiquidFactoryDetach(g);}
- UIView*t=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey);NSNumber*h=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenKey);if(t&&h)t.hidden=h.boolValue;
- objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAppliedRouteKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestLastCaptureTimeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAttemptedKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ AxsLiquidFactoryGlassView*g=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey);if(g){g.renderStateHandler=nil;g.captureExclusionView=nil;AxsLiquidFactorySetPaused(g,YES);AxsLiquidFactoryDetach(g);}
+ AxsHomeBackdropGlassTestWeakTarget*box=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey);UIView*t=box.view;NSNumber*h=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenKey);if(t&&h)t.hidden=h.boolValue;
+ objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAppliedRouteKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestReplacementReadyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAttemptedKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 void AxsHomeBackdropGlassTestRemoveOverlay(UIView *host){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);}
 void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host){
  if(!host)return;if(!NSThread.isMainThread){__weak UIView*w=host;dispatch_async(dispatch_get_main_queue(),^{if(w)AxsHomeBackdropGlassTestReconcileDockMaterial(w);});return;}
  AxsHomeBackdropGlassTestRoute route=AxsHomeBackdropGlassTestRouteFor(host);AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
  UIView*target=host,*container=nil;CGRect frame=CGRectZero;CGFloat radius=0;NSInteger index=0;AxsLiquidFactoryCaptureMode capture=AxsLiquidFactoryCaptureModeBackdrop;
- if(route==AxsHomeBackdropGlassTestRouteQuick){UIVisualEffectView*fx=(UIVisualEffectView*)host;container=fx.contentView;target=AxsHomeBackdropGlassTestFindQuickBackdrop(container,0);if(!target){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);return;}frame=container.bounds;radius=MIN(frame.size.width,frame.size.height)*.5;capture=AxsLiquidFactoryCaptureModeClippedBackdrop;index=0;}
- else {container=host.superview;frame=host.bounds;radius=MAX(0.0,host.layer.cornerRadius);if(radius<=.5)radius=MAX(0.0,frame.size.height*.5);NSUInteger i=container?[container.subviews indexOfObjectIdenticalTo:host]:NSNotFound;if(i==NSNotFound){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);return;}index=(NSInteger)i+1;}
+ if(route==AxsHomeBackdropGlassTestRouteQuick){UIVisualEffectView*fx=(UIVisualEffectView*)host;container=fx.contentView;target=AxsHomeBackdropGlassTestFindQuickBackdrop(fx,0);if(!target){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);return;}frame=container.bounds;radius=MIN(frame.size.width,frame.size.height)*.5;capture=AxsLiquidFactoryCaptureModeClippedBackdrop;index=0;}
+ else {container=host.superview;frame=host.frame;radius=MAX(0.0,host.layer.cornerRadius);if(radius<=.5)radius=MAX(0.0,frame.size.height*.5);NSUInteger i=container?[container.subviews indexOfObjectIdenticalTo:host]:NSNotFound;if(i==NSNotFound){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);return;}index=(NSInteger)i+1;}
  if(route==AxsHomeBackdropGlassTestRouteNone||!AxsHomeBackdropGlassTestRouteEnabled(route,settings)||!container){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);return;}
  if(!AxsHomeBackdropGlassTestHosts)AxsHomeBackdropGlassTestHosts=[NSHashTable weakObjectsHashTable];[AxsHomeBackdropGlassTestHosts addObject:host];
- AxsLiquidFactoryGlassView*g=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey);NSNumber*oldRoute=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestAppliedRouteKey);UIView*oldTarget=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey);
+ AxsLiquidFactoryGlassView*g=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey);NSNumber*oldRoute=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestAppliedRouteKey);AxsHomeBackdropGlassTestWeakTarget*oldBox=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey);UIView*oldTarget=oldBox.view;
  if(g&&(g.superview!=container||oldRoute.integerValue!=route||oldTarget!=target)){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);g=nil;}
- if(g){CGRect previous=g.frame;AxsLiquidFactoryUpdateGeometry(g,frame,radius);g.layer.cornerCurve=route==AxsHomeBackdropGlassTestRouteQuick?kCACornerCurveContinuous:host.layer.cornerCurve;if(!CGRectEqualToRect(previous,frame))AxsHomeBackdropGlassTestRefreshCapture(host,g,route,YES);else AxsHomeBackdropGlassTestRefreshCapture(host,g,route,NO);return;}
+ if(g){CGRect previous=g.frame;AxsLiquidFactoryUpdateGeometry(g,frame,radius);g.layer.cornerCurve=route==AxsHomeBackdropGlassTestRouteQuick?kCACornerCurveContinuous:host.layer.cornerCurve;if(g.paused){g.hidden=NO;AxsLiquidFactorySetPaused(g,NO);AxsHomeBackdropGlassTestRefreshCapture(host,g,route,YES);}else if(!CGRectEqualToRect(previous,frame))AxsHomeBackdropGlassTestRefreshCapture(host,g,route,YES);else AxsHomeBackdropGlassTestRefreshCapture(host,g,route,NO);return;}
  if([objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestAttemptedKey)boolValue])return;objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAttemptedKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
  g=AxsLiquidFactoryCreateConfigured(AxsHomeBackdropGlassTestConfiguration(settings.refractionThickness,settings.dispersion,settings.blur));if(!g)return;g.userInteractionEnabled=NO;g.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;g.layer.cornerCurve=route==AxsHomeBackdropGlassTestRouteQuick?kCACornerCurveContinuous:host.layer.cornerCurve;g.clipsToBounds=route==AxsHomeBackdropGlassTestRouteQuick;g.layer.masksToBounds=route==AxsHomeBackdropGlassTestRouteQuick;
- g.preferredFramesPerSecond=(route==AxsHomeBackdropGlassTestRouteNotification)?2:((route==AxsHomeBackdropGlassTestRouteBanner)?4:((route==AxsHomeBackdropGlassTestRouteQuick)?10:12));
+ g.preferredFramesPerSecond=(route==AxsHomeBackdropGlassTestRouteNotification)?1:((route==AxsHomeBackdropGlassTestRouteBanner)?4:((route==AxsHomeBackdropGlassTestRouteQuick)?10:12));
  if(!AxsLiquidFactorySetCaptureMode(g,capture)||!AxsLiquidFactoryAttach(g,container,frame,radius,index)){AxsLiquidFactoryDetach(g);return;}
- objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey,target,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenKey,@(target.hidden),OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAppliedRouteKey,@(route),OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
- target.hidden=YES;AxsLiquidFactorySetPaused(g,NO);if(route!=AxsHomeBackdropGlassTestRouteQuick)AxsHomeBackdropGlassTestRefreshCapture(host,g,route,YES);
+ AxsHomeBackdropGlassTestWeakTarget*targetBox=[AxsHomeBackdropGlassTestWeakTarget new];targetBox.view=target;
+ objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey,targetBox,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOriginalHiddenKey,@(target.hidden),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestAppliedRouteKey,@(route),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestOverlayKey,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestReplacementReadyKey,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+ __weak UIView*weakHost=host;__weak AxsLiquidFactoryGlassView*weakGlass=g;
+ g.captureExclusionView=target;
+ g.renderStateHandler=^(BOOL ready){
+   UIView*owner=weakHost;AxsLiquidFactoryGlassView*current=weakGlass;
+   if(!owner||!current||objc_getAssociatedObject(owner,&AxsHomeBackdropGlassTestOverlayKey)!=current)return;
+   AxsHomeBackdropGlassTestWeakTarget*savedBox=objc_getAssociatedObject(owner,&AxsHomeBackdropGlassTestOriginalHiddenTargetKey);
+   UIView*savedTarget=savedBox.view;NSNumber*savedHidden=objc_getAssociatedObject(owner,&AxsHomeBackdropGlassTestOriginalHiddenKey);
+   if(ready && owner.window && AxsHomeBackdropGlassTestRouteFor(owner)==route && AxsHomeBackdropGlassTestRouteEnabled(route,AxsHomeBackdropGlassTestCurrentSettings())){
+     objc_setAssociatedObject(owner,&AxsHomeBackdropGlassTestReplacementReadyKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+     if(savedTarget)savedTarget.hidden=YES;
+   }else{
+     /* A failed/late frame never leaves the stock backdrop hidden. Keep the
+        bounded frame loop alive so a later valid capture can still replace it. */
+     if(savedTarget&&savedHidden)savedTarget.hidden=savedHidden.boolValue;
+     objc_setAssociatedObject(owner,&AxsHomeBackdropGlassTestReplacementReadyKey,@NO,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+     current.hidden=NO;
+   }
+ };
+ /* Keep native material until valid capture and GPU completion. Capture only
+    temporarily excludes it and always restores it via @finally. */
+ AxsHomeBackdropGlassTestRefreshCapture(host,g,route,YES);AxsLiquidFactorySetPaused(g,NO);
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(2.5*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+   UIView*owner=weakHost;AxsLiquidFactoryGlassView*current=weakGlass;
+   if(!owner||!current||objc_getAssociatedObject(owner,&AxsHomeBackdropGlassTestOverlayKey)!=current)return;
+   if(![objc_getAssociatedObject(owner,&AxsHomeBackdropGlassTestReplacementReadyKey)boolValue] && current.renderStateHandler)current.renderStateHandler(NO);
+ });
 }
 void AxsHomeBackdropGlassTestRefreshAllHosts(void){if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{AxsHomeBackdropGlassTestRefreshAllHosts();});return;}for(UIView*v in AxsHomeBackdropGlassTestHosts.allObjects){AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(v);if(v.window)AxsHomeBackdropGlassTestReconcileDockMaterial(v);}}
 static void AxsHomeBackdropGlassTestScanNode(UIView*v,NSUInteger*budget){if(!v||!*budget)return;--*budget;if(AxsHomeBackdropGlassTestRouteFor(v)!=AxsHomeBackdropGlassTestRouteNone)AxsHomeBackdropGlassTestReconcileDockMaterial(v);for(UIView*c in v.subviews){if(!*budget)break;AxsHomeBackdropGlassTestScanNode(c,budget);}}

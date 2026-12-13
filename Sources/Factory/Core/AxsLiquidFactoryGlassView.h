@@ -26,6 +26,13 @@ __attribute__((visibility("hidden")))
     dispatch_semaphore_t _Nullable _axsFramePermit;
     NSInteger _axsCaptureWidth;
     NSInteger _axsCaptureHeight;
+    CFTimeInterval _axsLastCaptureTime;
+    NSTimeInterval _captureInterval;
+    BOOL _axsCaptureRequested;
+    BOOL _axsReady;
+    BOOL _axsNeedsBlur;
+    NSUInteger _axsRenderGeneration;
+    id<MTLTexture> _Nullable _axsFilteredTexture;
     bool _autoCapture;
     bool _prefersRootViewCapture;
     bool _prefersClippedBackdropCapture;
@@ -33,6 +40,11 @@ __attribute__((visibility("hidden")))
     bool _boostsCoverSheetThumbVisibility;
 }
 @property(nonatomic) bool autoCapture;
+/* Sampling happens only after buffer setup inside the nonblocking frame slot. */
+@property(nonatomic) NSTimeInterval captureInterval;
+@property(nonatomic, copy, nullable) void (^renderStateHandler)(BOOL ready);
+@property(nonatomic, weak, nullable) UIView *captureExclusionView;
+- (void)requestBackgroundCapture;
 @property(nonatomic) bool prefersRootViewCapture;
 @property(nonatomic) bool prefersClippedBackdropCapture;
 @property(nonatomic) bool prefersBackdropOnlyCapture;

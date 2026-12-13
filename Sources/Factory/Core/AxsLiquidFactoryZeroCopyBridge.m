@@ -65,11 +65,27 @@
             CGContextRef context = CGBitmapContextCreate(base, width, height, 8,
                 stride, colorSpace, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
             if (!context) return nil;
-            @try { if (actions) actions(context); }
+            @try {
+                CGContextClearRect(context, CGRectMake(0, 0, width, height));
+                if (actions) actions(context);
+            }
             @finally { CGContextRelease(context); }
         } @finally {
             CGColorSpaceRelease(colorSpace);
         }
+        /* A non-nil CVMetalTexture can still contain no captured background.
+         * Sample a bounded 32x32 alpha grid; rejecting sparse/empty captures is
+         * safer than hiding native material behind an empty drawable. */
+        const unsigned char *pixels = (const unsigned char *)base;
+        size_t stepX = width / 32; if (stepX == 0) stepX = 1;
+        size_t stepY = height / 32; if (stepY == 0) stepY = 1;
+        BOOL hasVisiblePixels = NO;
+        for (size_t y = 0; y < height && !hasVisiblePixels; y += stepY) {
+            for (size_t x = 0; x < width; x += stepX) {
+                if (pixels[y * stride + x * 4 + 3] > 8) { hasVisiblePixels = YES; break; }
+            }
+        }
+        if (!hasVisiblePixels) return nil;
         CVMetalTextureCacheFlush(_textureCache, 0);
         texture = CVMetalTextureGetTexture(_cvTexture);
     } @finally {
