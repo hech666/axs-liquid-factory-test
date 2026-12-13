@@ -12,6 +12,9 @@ AxsHomeBackdropGlassTest_FILES = \
     Hooks/AxsHomeBackdropGlassTestHooks.m \
     Sources/AxsHomeBackdropGlassTestPreferences.m \
     Sources/AxsHomeBackdropGlassTestNativeOverlay.m \
+    Sources/AxsHomeBackdropGlassTestAperture.m \
+    Sources/AxsHomeBackdropGlassTestWidget.m \
+    Sources/AxsHomeBackdropGlassTestFolder.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m

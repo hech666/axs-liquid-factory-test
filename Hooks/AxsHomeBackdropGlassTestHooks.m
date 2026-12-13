@@ -1,6 +1,9 @@
 #import "AxsHomeBackdropGlassTestOverlay.h"
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestOriginalRoutes.h"
+#import "AxsHomeBackdropGlassTestAperture.h"
+#import "AxsHomeBackdropGlassTestWidget.h"
+#import "AxsHomeBackdropGlassTestFolder.h"
 #import <objc/runtime.h>
 #import <dispatch/dispatch.h>
 
@@ -32,6 +35,12 @@ typedef struct {
     IMP replacement;
     BOOL installed;
 } AxsHomeBackdropGlassTestOriginalHookSlot;
+@interface AxsHomeBackdropGlassTestOriginalRecheck : NSObject
+@property(nonatomic,weak) id object;
+@property(nonatomic) AxsHomeBackdropGlassTestOriginalHookAction action;
+@end
+@implementation AxsHomeBackdropGlassTestOriginalRecheck
+@end
 #define OH(cls,sel,arg,act) {cls,sel,arg,act,Nil,NULL,NULL,NULL,NO}
 static AxsHomeBackdropGlassTestOriginalHookSlot AxsHomeBackdropGlassTestOriginalHookSlots[] = {
     /* Liquidify Dock route: 0x5df0, 0x5e14, 0x5e3c–0x5e9c, 0x5ea0–0x5ef0. */
@@ -63,6 +72,9 @@ static BOOL AxsHomeBackdropGlassTestOriginalDidInitialScan;
 static __thread BOOL AxsHomeBackdropGlassTestOriginalInReconcile;
 static NSMutableArray *AxsHomeBackdropGlassTestOriginalObserverTokens;
 static NSMapTable<UIView *,UIView *> *AxsHomeBackdropGlassTestOriginalRootHosts;
+static NSMutableArray<AxsHomeBackdropGlassTestOriginalRecheck *> *AxsHomeBackdropGlassTestOriginalRechecks;
+static BOOL AxsHomeBackdropGlassTestOriginalRecheckScheduled;
+static BOOL AxsHomeBackdropGlassTestOriginalDrainingRechecks;
 
 static BOOL AxsHomeBackdropGlassTestOriginalIsUIViewClass(Class cls) {
     for (Class c=cls;c;c=class_getSuperclass(c)) if (c==UIView.class) return YES;
@@ -256,10 +268,74 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
             break;
     }
 }
+static BOOL AxsHomeBackdropGlassTestOriginalRecheckEvent(id object,
+    AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
+    if (!object || !slot) return NO;
+    SEL selector=slot->selector;
+    UIView *view=[object isKindOfClass:UIView.class] ? object : nil;
+    switch (slot->action) {
+        case AxsHomeBackdropGlassTestOriginalActionQuickRoot:
+            return selector==@selector(layoutSubviews) &&
+                AxsHomeBackdropGlassTestOriginalIsKind(view,@"CSQuickActionsButton");
+        case AxsHomeBackdropGlassTestOriginalActionMaterial: {
+            if (!view || (selector!=@selector(layoutSubviews) && selector!=@selector(didMoveToWindow))) return NO;
+            AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
+            return route==AxsHomeBackdropGlassTestOriginalRouteQuick ||
+                route==AxsHomeBackdropGlassTestOriginalRouteSearch ||
+                route==AxsHomeBackdropGlassTestOriginalRouteNotification;
+        }
+        case AxsHomeBackdropGlassTestOriginalActionNotificationRoot:
+            return (selector==@selector(layoutSubviews) || selector==@selector(didMoveToWindow)) &&
+                AxsHomeBackdropGlassTestOriginalIsKind(view,@"NCNotificationShortLookView");
+        case AxsHomeBackdropGlassTestOriginalActionNotificationController:
+            return (selector==@selector(viewDidAppear:) || selector==@selector(viewDidLayoutSubviews)) &&
+                slot->owner && [object isKindOfClass:slot->owner];
+        default:
+            return NO; /* Deliberately leave both Dock routes out of this queue. */
+    }
+}
+static void AxsHomeBackdropGlassTestOriginalDrainRechecks(void);
+static void AxsHomeBackdropGlassTestOriginalQueueRecheck(id object,
+    AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
+    if (!NSThread.isMainThread || AxsHomeBackdropGlassTestOriginalDrainingRechecks ||
+        !AxsHomeBackdropGlassTestOriginalRecheckEvent(object,slot)) return;
+    if (!AxsHomeBackdropGlassTestOriginalRechecks)
+        AxsHomeBackdropGlassTestOriginalRechecks=[NSMutableArray array];
+    for (AxsHomeBackdropGlassTestOriginalRecheck *pending in AxsHomeBackdropGlassTestOriginalRechecks)
+        if (pending.object==object) return; /* One record per live object in this batch. */
+    if (AxsHomeBackdropGlassTestOriginalRechecks.count>=32) return;
+    AxsHomeBackdropGlassTestOriginalRecheck *pending=[AxsHomeBackdropGlassTestOriginalRecheck new];
+    pending.object=object; pending.action=slot->action;
+    [AxsHomeBackdropGlassTestOriginalRechecks addObject:pending];
+    if (AxsHomeBackdropGlassTestOriginalRecheckScheduled) return;
+    AxsHomeBackdropGlassTestOriginalRecheckScheduled=YES;
+    dispatch_async(dispatch_get_main_queue(),^{ AxsHomeBackdropGlassTestOriginalDrainRechecks(); });
+}
+static void AxsHomeBackdropGlassTestOriginalDrainRechecks(void) {
+    NSCAssert(NSThread.isMainThread,@"Drain original lifecycle rechecks on main thread");
+    AxsHomeBackdropGlassTestOriginalRecheckScheduled=NO;
+    if (AxsHomeBackdropGlassTestOriginalDrainingRechecks) return;
+    NSArray<AxsHomeBackdropGlassTestOriginalRecheck *> *batch=AxsHomeBackdropGlassTestOriginalRechecks.copy;
+    [AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];
+    AxsHomeBackdropGlassTestOriginalDrainingRechecks=YES;
+    @try {
+        NSUInteger processed=0;
+        for (AxsHomeBackdropGlassTestOriginalRecheck *pending in batch) {
+            id object=pending.object;
+            if (!object || processed>=32) continue;
+            ++processed;
+            AxsHomeBackdropGlassTestOriginalInReconcile=YES;
+            @try { AxsHomeBackdropGlassTestOriginalProcess(object,pending.action); }
+            @catch (__unused NSException *exception) { /* Keep native state and journal ownership intact. */ }
+            @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
+        }
+    } @finally {
+        AxsHomeBackdropGlassTestOriginalDrainingRechecks=NO;
+    }
+}
 static void AxsHomeBackdropGlassTestOriginalAfter(id object,
     AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
-    if (!object || AxsHomeBackdropGlassTestOriginalInReconcile ||
-        AxsHomeBackdropGlassTestNativeTransactionActive()) return;
+    if (!object || AxsHomeBackdropGlassTestOriginalInReconcile) return;
     if (!NSThread.isMainThread) {
         __weak id weakObject=object;
         dispatch_async(dispatch_get_main_queue(),^{
@@ -269,10 +345,21 @@ static void AxsHomeBackdropGlassTestOriginalAfter(id object,
         return;
     }
     if (slot->owner && ![object isKindOfClass:slot->owner]) return;
+    if (AxsHomeBackdropGlassTestNativeTransactionActive()) {
+        /* Own setter callbacks are intentionally ignored; only exact original
+         * layout/window/ShortLook callbacks survive this active native pass. */
+        if (!AxsHomeBackdropGlassTestOriginalDrainingRechecks)
+            AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
+        return;
+    }
     AxsHomeBackdropGlassTestOriginalInReconcile=YES;
     @try { AxsHomeBackdropGlassTestOriginalProcess(object,slot->action); }
     @catch (__unused NSException *exception) { /* Native method already ran; leave it intact. */ }
     @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
+    /* A single weak, coalesced next-main-queue pass catches replacements which
+     * occur just after UIKit's original layout. The drain never schedules itself. */
+    if (!AxsHomeBackdropGlassTestOriginalDrainingRechecks)
+        AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
 }
 
 static void AxsHomeBackdropGlassTestOriginalScanKnownRoots(UIView *view,NSUInteger *budget) {
@@ -324,6 +411,9 @@ static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
     }
     if (!AxsHomeBackdropGlassTestOriginalDidInitialScan)
         AxsHomeBackdropGlassTestOriginalDidInitialScan=AxsHomeBackdropGlassTestOriginalScanWindows();
+    AxsHomeBackdropGlassTestInstallApertureHooks();
+    AxsHomeBackdropGlassTestInstallWidgetHooks();
+    AxsHomeBackdropGlassTestInstallFolderHooks();
 }
 __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitialize(void) {
     dispatch_async(dispatch_get_main_queue(),^{

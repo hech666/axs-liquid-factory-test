@@ -13,8 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.10+rh10'
-SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled'}
+VERSION = '0.1.11+rh11'
+SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
+            'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -54,7 +55,9 @@ def verify_sources():
                 'Sources/' + NAME + 'NativeOverlay.m'}
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(files) == expected and len(files) == 6, 'Only six native translation units may build')
+    expected |= {'Sources/' + NAME + suffix + '.m'
+                 for suffix in ('Aperture', 'Widget', 'Folder')}
+    check(set(files) == expected and len(files) == 9, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
@@ -73,6 +76,53 @@ def verify_sources():
     check('#if __has_feature(objc_arc)' in mesh and '#error' in mesh, 'Mesh ARC rejection guard missing')
     hooks = source('Hooks/' + NAME + 'Hooks.m')
     routes = source('Headers/' + NAME + 'OriginalRoutes.h')
+    aperture = source('Sources/' + NAME + 'Aperture.m')
+    widget = source('Sources/' + NAME + 'Widget.m')
+    folder = source('Sources/' + NAME + 'Folder.m')
+    preferences = source('Sources/' + NAME + 'Preferences.m')
+    native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
+    for token in ('AxsHomeBackdropGlassTestInstallApertureHooks();',
+                  'AxsHomeBackdropGlassTestInstallWidgetHooks();',
+                  'AxsHomeBackdropGlassTestInstallFolderHooks();'):
+        check(token in hooks, 'Missing bounded route installation: ' + token)
+    for token in ('AxsHomeBackdropGlassTestRefreshAperture();',
+                  'AxsHomeBackdropGlassTestRefreshWidgets();',
+                  'AxsHomeBackdropGlassTestRefreshFolders();'):
+        check(token in native_overlay, 'Missing activation/preferences refresh: ' + token)
+    for token in ('SBSystemApertureViewController','SBSystemApertureContainerView',
+                  '_SBSystemApertureMagiciansCurtainView','dynamicIslandEnabled'):
+        check(token in aperture, 'Missing confirmed Aperture route: ' + token)
+    for token in ('CHUISAvocadoHostViewController','CHUISWidgetHostViewController',
+                  'SBHWidgetViewController','SBHWidgetStackViewController',
+                  'WGWidgetListItemViewController','widgetEnabled'):
+        check(token in widget, 'Missing confirmed Widget route: ' + token)
+    for token in ('SBFolderBackgroundView','SBFolderIconImageView',
+                  'SBFolderIconZoomAnimator','folderEnabled'):
+        check(token in folder, 'Missing confirmed Folder route: ' + token)
+    for key in ('widgetEnabled','folderEnabled','dynamicIslandEnabled'):
+        check(key in preferences, 'Missing preference snapshot key: ' + key)
+    for token in ('originalViewHidden','originalLayerHidden','appliedViewHidden',
+                  'appliedLayerHidden','AxsHomeBackdropGlassTestApertureSetHidden(state, material)'):
+        check(token in aperture, 'Aperture view/layer restoration contract missing: ' + token)
+    check('AxsHomeBackdropGlassTestApertureApplySafe' in aperture and
+          'AxsHomeBackdropGlassTestApertureReconciling = YES;' in aperture and
+          'settings.enabled && settings.dynamicIslandEnabled' not in aperture.split(
+              'static void AxsHomeBackdropGlassTestApertureInstallOnMain(void)')[1].split(
+              'void AxsHomeBackdropGlassTestInstallApertureHooks')[0],
+          'Aperture safe refresh or off-state later-install contract missing')
+    check('AxsHomeBackdropGlassTestFolderShouldSuppress' not in folder and
+          '((void(*)(id,SEL,BOOL))slot->original)(obj,slot->selector,value);' in folder and
+          '![glass axs_homeBackdropNativeReady] ||\n                !AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget)' in folder,
+          'Folder native visibility must wait for ready glass and preserve incoming setHidden')
+    final_folder_update = folder.rfind('[glass axs_homeBackdropUpdateForHost:glass style:1];')
+    check(final_folder_update >= 0 and
+          'if (![glass axs_homeBackdropNativeReady])' in folder[final_folder_update:],
+          'Folder final glass update must restore native material on failure')
+    folder_suppress=folder.split('static BOOL AxsHomeBackdropGlassTestFolderSuppress',1)[1].split('static CGFloat AxsHomeBackdropGlassTestFolderRadius',1)[0]
+    check(0<=folder_suppress.find('r.installed=YES;')<folder_suppress.find('v.hidden=YES;'), 'Folder must journal before hide')
+    check('SpringBoard-only subset' in widget and
+          'class_addMethod(cls,selector,replacement,types)' in widget,
+          'Widget route scope or inherited-method safety contract missing')
     for token in ('MTMaterialView','setBackgroundColor:','traitCollectionDidChange:',
                   'SBDockView','setBackgroundView:','SBFloatingDockPlatterView',
                   'CSQuickActionsButton','NCNotificationShortLookViewController',
@@ -104,9 +154,15 @@ def verify_sources():
     native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
     check('if (!host && previous && route==AxsHomeBackdropGlassTestOriginalRouteQuick && root.window &&\n        AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))' in hooks,
           'Quick transition host retention missing')
-    check('route!=AxsHomeBackdropGlassTestNativeDock &&' in native_overlay and
-          '(host.hidden || host.alpha<=0 || b.size.width<=1 || b.size.height<=1)' in native_overlay,
-          'Non-Dock transition retention missing')
+    check('BOOL routeMayUnhide=' in native_overlay and
+          'if (!routeMayUnhide && (host.hidden || transientAlphaOrGeometry))' in native_overlay and
+          'if (routeMayUnhide && transientAlphaOrGeometry) return;' in native_overlay and
+          'AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)' in native_overlay,
+          'Exact non-Dock host visibility journal / Dock transient semantics missing')
+    check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
+          '@property(nonatomic,weak) id object;' in hooks and
+          'AxsHomeBackdropGlassTestOriginalDrainingRechecks' in hooks,
+          'Bounded weak single-main-queue lifecycle recheck missing')
     check('BOOL ready=completeScan && hosts.count>0,unsafeAncestor=NO;' in native_overlay and
           'if (!hostReady) ready=NO;' in native_overlay,
           'All notification material hosts must be ready before dimming hide')
@@ -114,7 +170,7 @@ def verify_sources():
           '[AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root]' in native_overlay,
           'Failed notification journal must stay eligible for refresh')
     control = source('control')
-    check('Version: ' + VERSION in control, 'Source version is not rh10')
+    check('Version: ' + VERSION in control, 'Source version is not rh11')
     print('SOURCE CONTRACTS VERIFIED (not compiled; device behavior untested)')
 
 

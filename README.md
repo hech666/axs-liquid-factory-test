@@ -1,10 +1,10 @@
-# Home Backdrop Glass Test — rh10 transition retention
+# Home Backdrop Glass Test — rh11 original routes and extras
 
-Private arm64e RootHide candidate, package version `0.1.10+rh10`. Only SpringBoard is injected. rh8 failed and rh9 is a user-tested candidate with transition regressions reported; this build is a targeted transition-retention candidate, not a claim that the issue is fixed. No full-screen Home overlay, screenshot factory, Metal render loop, or original plugin binary is built or shipped.
+Private arm64e RootHide candidate, package version `0.1.11+rh11`. Only SpringBoard is injected. rh10 was user-tested and failed to retain Quick/Search/notification glass through transitions; this build is a targeted source candidate, not a claim that the issues are fixed. No full-screen Home overlay, screenshot factory, Metal render loop, or original plugin binary is built or shipped.
 
 ## Build boundary
 
-The main Makefile explicitly lists six translation units: Hooks, Preferences, NativeOverlay, NativeView, NativeConfiguration, and NativeMesh. NativeMesh alone uses MRC (`-fno-objc-arc`); the others use ARC. Verify the effective Mesh compiler command in the cloud log: its per-file MRC flag must follow the target ARC flag. Linked public frameworks are only UIKit, Foundation, CoreFoundation, CoreGraphics, and QuartzCore. The separate settings bundle additionally needs the private Preferences framework.
+The main Makefile explicitly lists nine translation units: Hooks, Preferences, NativeOverlay, Aperture, Widget, Folder, NativeView, NativeConfiguration, and NativeMesh. NativeMesh alone uses MRC (`-fno-objc-arc`); the others use ARC. The build script defaults to RootHide and the cloud workflow passes `roothide` explicitly. Verify the effective Mesh compiler command in the cloud log: its per-file MRC flag must follow the target ARC flag. Linked public frameworks are only UIKit, Foundation, CoreFoundation, CoreGraphics, and QuartzCore. The separate settings bundle additionally needs the private Preferences framework.
 
 Native geometry/backdrop code lives under `Sources/Native/`. It uses capability-checked private CA classes and must leave native material intact if a required capability is absent. The intended replacement is inside the material host, below retained foreground content, not a sibling that hides the whole native host. Native state restoration and precise matching are owned by NativeOverlay.
 
@@ -39,3 +39,13 @@ Master `enabled` retains default on. Independent `dockEnabled`, `quickActionsEna
 Run `python3 ci/verify_package.py --source-only` for source/plist contracts, then `python3 ci/verify_package.py path/to/package.deb` after a cloud build. The latter checks control metadata, safe payload paths, arm64e Mach-O payloads, injection filter, native class evidence, preference resources, and PreferenceLoader entry. It only inspects/extracts the package; it does **not** install it or prove signature trust, loadability, appearance, or animation quality.
 
 The integration work itself does not build iOS binaries, push, download a package, install, or respring. Cloud compilation and on-device validation remain required: Dock transition, Quick glyph/press state, notification/banner reuse, Search pill, native visibility restoration, settings toggles, traits, offwindow teardown, conflicts, and private-CA availability. Do not report a screenshot or runtime PASS without actual device evidence.
+
+## Original extra routes in rh11
+
+The new default-off controls are `widgetEnabled`, `folderEnabled`, and `dynamicIslandEnabled`.
+
+- Widget uses the recovered SpringBoard controller routes (`CHUISAvocadoHostViewController`, `CHUISWidgetHostViewController`, `SBHWidgetViewController`, `SBHWidgetStackViewController`, `WGWidgetListItemViewController`) and attaches a namespaced glass view to the controller root below retained content. WidgetRenderer/chronod, RBShape, snapshot, color-scheme and icon-label routes are intentionally not included in this candidate.
+- Folder uses the recovered `MTMaterialView`, `SBFolderBackgroundView`, `SBFolderIconImageView`, and `SBFolderIconZoomAnimator` callbacks. Native material is suppressed only after the glass is ready and foreground checks pass; the original display-link corner driver is not included.
+- Dynamic Island uses the recovered System Aperture controller/container/curtain lifecycle callbacks, exact object/ivar route reads, bounded descendant search, host layer insertion and compare-before-restore hidden journal. Gain-map layer-class replacement, transition-shadow, media/background and hide-island routes are intentionally omitted.
+
+All new modules are SpringBoard-only, namespaced, bounded, and event-driven; they do not use timers or screenshot capture. Static contracts are not compile, load, visual, performance, or device proof.

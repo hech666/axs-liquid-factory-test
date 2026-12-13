@@ -2,6 +2,9 @@
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestNativeView.h"
 #import "AxsHomeBackdropGlassTestOriginalRoutes.h"
+#import "AxsHomeBackdropGlassTestAperture.h"
+#import "AxsHomeBackdropGlassTestWidget.h"
+#import "AxsHomeBackdropGlassTestFolder.h"
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
@@ -338,6 +341,21 @@ static BOOL AxsHomeBackdropGlassTestNativeViewPass(AxsHomeBackdropGlassTestNativ
 static CGFloat AxsHomeBackdropGlassTestNativeRadius(UIView *host,AxsHomeBackdropGlassTestNativeRoute route);
 static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTestNativeAttachment *s) {
     UIView *host=s.host;
+    /* Liquidify's original 4c88→a9bc neutralization sets hidden:NO on the
+     * selected material host, not on the Quick button, ShortLook root, or any
+     * ancestor. Journal it only for the exact routed host while its window and
+     * finite positive bounds still match this attachment. */
+    BOOL routeMayUnhide=s.route==AxsHomeBackdropGlassTestNativeQuick ||
+        s.route==AxsHomeBackdropGlassTestNativeSearch ||
+        s.route==AxsHomeBackdropGlassTestNativeNotification;
+    CGRect bounds=host.bounds;
+    BOOL finitePositiveBounds=isfinite(bounds.origin.x) && isfinite(bounds.origin.y) &&
+        isfinite(bounds.size.width) && isfinite(bounds.size.height) &&
+        bounds.size.width>1.0 && bounds.size.height>1.0 &&
+        bounds.size.width<=4096.0 && bounds.size.height<=4096.0;
+    if (routeMayUnhide && host.window && host.window==s.window && finitePositiveBounds &&
+        AxsHomeBackdropGlassTestNativeRouteFor(host)==s.route &&
+        !AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)) return NO;
     if (s.route==AxsHomeBackdropGlassTestNativeSearch) {
         /* Original de3c precedes 4c88. Keep the paired colors as one journal
          * record; clipsToBounds and masksToBounds share only the layer record. */
@@ -443,20 +461,24 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             !isfinite(host.alpha) || b.size.width>4096 || b.size.height>4096) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
-        /* Quick activation, Search presentation and notification stacking can
-         * transiently hide/fade/collapse the same live material host. Do not
-         * destroy its journal/glass on that intermediate event: the parent
-         * visibility or host clipping suppresses pixels, and the next original
-         * layout updates geometry without waiting for an unrelated later pass.
-         * Dock behavior remains unchanged. */
-        if (route!=AxsHomeBackdropGlassTestNativeDock &&
-            (host.hidden || host.alpha<=0 || b.size.width<=1 || b.size.height<=1)) return;
         AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
         if (s && (s.pendingRestore || s.route!=route || s.window!=host.window)) {
             AxsHomeBackdropGlassTestNativeRemove(host);
             s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
             if (s) return; // restoration failure, never discard its baseline
         }
+        /* Restore rh9's Dock semantics exactly: hidden, faded, or collapsed
+         * Dock hosts remove the overlay and restore their journal. Quick/Search/
+         * Notification keep transient fades/collapse, but their matched material
+         * host is allowed through while hidden so original hidden:NO can run. */
+        BOOL routeMayUnhide=route==AxsHomeBackdropGlassTestNativeQuick ||
+            route==AxsHomeBackdropGlassTestNativeSearch ||
+            route==AxsHomeBackdropGlassTestNativeNotification;
+        BOOL transientAlphaOrGeometry=host.alpha<=0 || b.size.width<=1 || b.size.height<=1;
+        if (!routeMayUnhide && (host.hidden || transientAlphaOrGeometry)) {
+            AxsHomeBackdropGlassTestNativeRemove(host); return;
+        }
+        if (routeMayUnhide && transientAlphaOrGeometry) return;
         if (!s) {
             s=[AxsHomeBackdropGlassTestNativeAttachment new]; s.host=host; s.window=host.window; s.route=route;
             s.changes=[NSMutableArray array];
@@ -567,6 +589,9 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
     /* Preference changes must also restore detached/offwindow auxiliary dimming. */
     for (UIView *root in AxsHomeBackdropGlassTestNativeNotificationRoots.allObjects)
         AxsHomeBackdropGlassTestReconcileNotificationRoot(root);
+    AxsHomeBackdropGlassTestRefreshAperture();
+    AxsHomeBackdropGlassTestRefreshWidgets();
+    AxsHomeBackdropGlassTestRefreshFolders();
 }
 
 /* Original notification helper bf18/c098/bcec. The dimming overlay is never

@@ -8,6 +8,9 @@ typedef struct {
     BOOL quickActionsEnabled;
     BOOL bannerEnabled;
     BOOL searchPillEnabled;
+    BOOL widgetEnabled;
+    BOOL folderEnabled;
+    BOOL dynamicIslandEnabled;
     CGFloat refractionThickness;
     CGFloat dispersion;
     CGFloat blur;

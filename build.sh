@@ -4,7 +4,7 @@ ROOT="$(cd -- "$(dirname -- "$0")" && pwd)"
 cd "$ROOT"
 THEOS="${THEOS:-/var/minis/shared/toolchains/theos}"
 export THEOS
-SCHEME="${1:-rootless}"
+SCHEME="${1:-roothide}"
 case "$SCHEME" in
   rootless) export THEOS_PACKAGE_SCHEME=rootless ;;
   rootful) export THEOS_PACKAGE_SCHEME=rootful ;;

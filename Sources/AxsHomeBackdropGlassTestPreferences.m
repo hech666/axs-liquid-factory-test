@@ -11,7 +11,12 @@
 
 static NSString * const AxsHomeBackdropGlassTestDomain = @"com.axs.home-backdrop-glass-test";
 static NSString * const AxsHomeBackdropGlassTestChangedName = @"com.axs.home-backdrop-glass-test.preferences-changed";
-static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = { YES, NO, NO, NO, NO, 0.5, 0.5, 0.5 };
+static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = {
+    .enabled=YES, .dockEnabled=NO, .quickActionsEnabled=NO,
+    .bannerEnabled=NO, .searchPillEnabled=NO, .widgetEnabled=NO,
+    .folderEnabled=NO, .dynamicIslandEnabled=NO,
+    .refractionThickness=0.5, .dispersion=0.5, .blur=0.5
+};
 static dispatch_once_t AxsHomeBackdropGlassTestObserverOnce;
 
 static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(void) {
@@ -33,14 +38,17 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     if (!isfinite(d)) d = 0.5;
     if (!isfinite(b)) b = 0.5;
     AxsHomeBackdropGlassTestSettings settings = {
-        enabled ? [enabled boolValue] : YES,
-        dock ? [dock boolValue] : NO,
-        quick ? [quick boolValue] : NO,
-        notifications ? [notifications boolValue] : NO,
-        searchPill ? [searchPill boolValue] : NO,
-        (CGFloat)fmax(0.0, fmin(1.0, t)),
-        (CGFloat)fmax(0.0, fmin(1.0, d)),
-        (CGFloat)fmax(0.0, fmin(1.0, b))
+        .enabled=enabled ? [enabled boolValue] : YES,
+        .dockEnabled=dock ? [dock boolValue] : NO,
+        .quickActionsEnabled=quick ? [quick boolValue] : NO,
+        .bannerEnabled=notifications ? [notifications boolValue] : NO,
+        .searchPillEnabled=searchPill ? [searchPill boolValue] : NO,
+        .widgetEnabled=[snapshot[@"widgetEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"widgetEnabled"] boolValue] : NO,
+        .folderEnabled=[snapshot[@"folderEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"folderEnabled"] boolValue] : NO,
+        .dynamicIslandEnabled=[snapshot[@"dynamicIslandEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"dynamicIslandEnabled"] boolValue] : NO,
+        .refractionThickness=(CGFloat)fmax(0.0, fmin(1.0, t)),
+        .dispersion=(CGFloat)fmax(0.0, fmin(1.0, d)),
+        .blur=(CGFloat)fmax(0.0, fmin(1.0, b))
     };
     return settings;
 }
