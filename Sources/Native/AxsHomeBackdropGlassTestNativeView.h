@@ -5,8 +5,10 @@
 NS_ASSUME_NONNULL_BEGIN
 __attribute__((visibility("hidden")))
 @interface AxsHomeBackdropGlassTestNativeView : UIView
-// initWithFrame: is main-thread-only; nil means structural runtime probe failed.
-- (nullable instancetype)initWithFrame:(CGRect)frame;
+// initWithFrame: follows UIView's nonnull initializer contract; the namespaced factory
+// reports capability failure with nil and remains main-thread-only.
++ (nullable instancetype)axs_homeBackdropCreateWithFrame:(CGRect)frame;
+- (instancetype)initWithFrame:(CGRect)frame;
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 // Always source:nil, main scope. Call after every bounds/radius/corners/trait change.
 - (void)axs_homeBackdropUpdateForHost:(UIView *)host style:(NSInteger)style;

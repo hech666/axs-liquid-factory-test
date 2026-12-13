@@ -353,7 +353,7 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         if (!s) {
             s=[AxsHomeBackdropGlassTestNativeAttachment new]; s.host=host; s.window=host.window; s.route=route;
             s.changes=[NSMutableArray array];
-            s.glass=[[AxsHomeBackdropGlassTestNativeView alloc] initWithFrame:b];
+            s.glass=[AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:b];
             if (!s.glass) return;
             s.glass.userInteractionEnabled=NO;
             objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -413,10 +413,12 @@ void AxsHomeBackdropGlassTestReconcileSubtree(UIView *root,NSUInteger budget) {
 NSUInteger AxsHomeBackdropGlassTestScanDockMaterials(Class ignoredClass) {
     (void)ignoredClass;
     if (!NSThread.isMainThread) return 0;
-    NSUInteger budget=3000,count=0;
-    for (UIWindow *window in UIApplication.sharedApplication.windows.copy) {
-        AxsHomeBackdropGlassTestNativeScan(window,&budget,&count);
-        if (!budget) break;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows.copy) {
+            AxsHomeBackdropGlassTestNativeScan(window,&budget,&count);
+            if (!budget) return count;
+        }
     }
     return count;
 }
@@ -426,5 +428,5 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
         AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
-    (void)AxsHomeBackdropGlassTestScanDockMaterials(Nil);
+    (void)AxsHomeBackdropGlassTestScanDockMaterials(objc_getClass("MTMaterialView") ?: UIView.class);
 }

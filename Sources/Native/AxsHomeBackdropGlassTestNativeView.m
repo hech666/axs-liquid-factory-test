@@ -243,6 +243,11 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 }
 
 @implementation AxsHomeBackdropGlassTestNativeView
++ (nullable instancetype)axs_homeBackdropCreateWithFrame:(CGRect)frame {
+    if (![NSThread isMainThread]) return nil;
+    @try { return [[self alloc] initWithFrame:frame]; }
+    @catch (NSException *exception) { (void)exception; return nil; }
+}
 @synthesize AxsHomeBackdropGlassTestNative_contentView=_AxsHomeBackdropGlassTestNative_contentView, AxsHomeBackdropGlassTestNative_manualBackdropView=_AxsHomeBackdropGlassTestNative_manualBackdropView;
 @synthesize AxsHomeBackdropGlassTestNative_backdropLayer=_AxsHomeBackdropGlassTestNative_backdropLayer, AxsHomeBackdropGlassTestNative_shadowView=_AxsHomeBackdropGlassTestNative_shadowView, AxsHomeBackdropGlassTestNative_foregroundView=_AxsHomeBackdropGlassTestNative_foregroundView;
 @synthesize AxsHomeBackdropGlassTestNative_directionalBorderLayer=_AxsHomeBackdropGlassTestNative_directionalBorderLayer, AxsHomeBackdropGlassTestNative_directionalBorderMaskLayer=_AxsHomeBackdropGlassTestNative_directionalBorderMaskLayer;

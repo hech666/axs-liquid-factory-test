@@ -63,6 +63,8 @@ def verify_sources():
     check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
     native = '\n'.join(source(name) for name in files)
     check('CABackdropLayer' in native and 'CAFilter' in native, 'Native CA capability checks missing')
+    public_view = source('Sources/Native/' + NAME + 'NativeView.h')
+    check('axs_homeBackdropCreateWithFrame' in public_view, 'Nullable native factory API missing')
     for token in ('MTLCreateSystemDefaultDevice', 'captureBackground]', 'renderInContext:',
                   'drawViewHierarchyInRect:', 'CADisplayLink', 'preferredFramesPerSecond',
                   'captureInterval', '#import <Metal'):
