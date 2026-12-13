@@ -108,6 +108,21 @@
 			<key>default</key>
 			<false/>
 		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string><key>label</key><string>其他系统界面</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string><key>label</key><string>锁屏手电筒 / 相机</string>
+			<key>key</key><string>quickActionsEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string><key>label</key><string>横幅与通知</string>
+			<key>key</key><string>notificationEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string><key>label</key><string>桌面搜索胶囊</string>
+			<key>key</key><string>searchPillEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/>
+		</dict>
 	</array>
 </dict>
 </plist>

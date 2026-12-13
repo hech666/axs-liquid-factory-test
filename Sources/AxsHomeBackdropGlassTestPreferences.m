@@ -11,7 +11,7 @@
 
 static NSString * const AxsHomeBackdropGlassTestDomain = @"com.axs.home-backdrop-glass-test";
 static NSString * const AxsHomeBackdropGlassTestChangedName = @"com.axs.home-backdrop-glass-test.preferences-changed";
-static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = { YES, NO, 0.5, 0.5, 0.5 };
+static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = { YES, NO, NO, NO, NO, 0.5, 0.5, 0.5 };
 static dispatch_once_t AxsHomeBackdropGlassTestObserverOnce;
 
 static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(void) {
@@ -20,6 +20,9 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     NSDictionary *snapshot = [defaults persistentDomainForName:AxsHomeBackdropGlassTestDomain] ?: @{};
     id enabled = snapshot[@"enabled"];
     id dock = snapshot[@"dockEnabled"];
+    id quick = snapshot[@"quickActionsEnabled"];
+    id notifications = snapshot[@"notificationEnabled"];
+    id searchPill = snapshot[@"searchPillEnabled"];
     id thickness = snapshot[@"refractionThickness"];
     id dispersion = snapshot[@"dispersion"];
     id blur = snapshot[@"blur"];
@@ -32,6 +35,9 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     AxsHomeBackdropGlassTestSettings settings = {
         enabled ? [enabled boolValue] : YES,
         dock ? [dock boolValue] : NO,
+        quick ? [quick boolValue] : NO,
+        notifications ? [notifications boolValue] : NO,
+        searchPill ? [searchPill boolValue] : NO,
         (CGFloat)fmax(0.0, fmin(1.0, t)),
         (CGFloat)fmax(0.0, fmin(1.0, d)),
         (CGFloat)fmax(0.0, fmin(1.0, b))

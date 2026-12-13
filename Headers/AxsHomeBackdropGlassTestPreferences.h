@@ -5,6 +5,9 @@ NS_ASSUME_NONNULL_BEGIN
 typedef struct {
     BOOL enabled;
     BOOL dockEnabled;
+    BOOL quickActionsEnabled;
+    BOOL bannerEnabled;
+    BOOL searchPillEnabled;
     CGFloat refractionThickness;
     CGFloat dispersion;
     CGFloat blur;
