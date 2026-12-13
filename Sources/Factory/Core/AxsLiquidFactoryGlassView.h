@@ -29,11 +29,13 @@ __attribute__((visibility("hidden")))
     bool _autoCapture;
     bool _prefersRootViewCapture;
     bool _prefersClippedBackdropCapture;
+    bool _prefersBackdropOnlyCapture;
     bool _boostsCoverSheetThumbVisibility;
 }
 @property(nonatomic) bool autoCapture;
 @property(nonatomic) bool prefersRootViewCapture;
 @property(nonatomic) bool prefersClippedBackdropCapture;
+@property(nonatomic) bool prefersBackdropOnlyCapture;
 @property(nonatomic) bool boostsCoverSheetThumbVisibility;
 + (nullable instancetype)thumbViewWithMagnification:(CGFloat)magnification;
 + (nullable instancetype)lensView;

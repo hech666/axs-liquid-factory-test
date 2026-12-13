@@ -89,9 +89,10 @@ BOOL AxsLiquidFactorySetCaptureMode(AxsLiquidFactoryGlassView *view,
                                     AxsLiquidFactoryCaptureMode mode) {
     AxsLFAssertMainThread();
     if (!view || mode < AxsLiquidFactoryCaptureModeDefault ||
-        mode > AxsLiquidFactoryCaptureModeClippedBackdrop) return NO;
+        mode > AxsLiquidFactoryCaptureModeBackdrop) return NO;
     view.prefersRootViewCapture = (mode == AxsLiquidFactoryCaptureModeRootView);
     view.prefersClippedBackdropCapture = (mode == AxsLiquidFactoryCaptureModeClippedBackdrop);
+    view.prefersBackdropOnlyCapture = (mode == AxsLiquidFactoryCaptureModeBackdrop);
     [view setNeedsDisplay];
     return YES;
 }

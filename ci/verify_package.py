@@ -24,8 +24,17 @@ with tempfile.TemporaryDirectory() as td:
  spec=plistlib.loads((bundle/'Root.plist').read_bytes())
  items=spec['items'] if isinstance(spec,dict) else spec
  keys={x.get('key') for x in items if isinstance(x,dict)}
- required={'enabled','dockEnabled','refractionThickness','dispersion','blur'}
+ required={'enabled','dockEnabled','quickActionsEnabled','notificationEnabled','searchPillEnabled','refractionThickness','dispersion','blur'}
  assert required<=keys,(required-keys)
+ overlay=(Path(__file__).resolve().parents[1]/'Sources/AxsHomeBackdropGlassTestOverlay.m').read_text()
+ hooks=(Path(__file__).resolve().parents[1]/'Hooks/AxsHomeBackdropGlassTestHooks.m').read_text()
+ assert 'PLPlatterView' in overlay and 'SBBannerWindow' in overlay and 'BNContentViewController' in overlay
+ assert 'SBFolderScrollAccessoryView' in overlay and 'CSQuickActionsButton' in overlay
+ assert 'contentView' in overlay and 'AxsHomeBackdropGlassTestFindQuickBackdrop' in overlay
+ assert 'AxsLiquidFactoryCaptureModeBackdrop' in overlay and 'AxsLiquidFactoryCaptureModeClippedBackdrop' in overlay
+ assert 'preferredFramesPerSecond' in overlay and 'didMoveToWindow' in hooks
+ assert 'SBSwitcherAppSuggestionBannerView' in overlay
+ assert 'SBHomeScreenBackdropView' not in hooks
  assert (bundle/'AxsHomeBackdropGlassTestPrefs').is_file()
  loaders=list(root.rglob('AxsHomeBackdropGlassTestPrefs.plist'))
  assert len(loaders)==1, loaders

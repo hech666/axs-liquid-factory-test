@@ -15,6 +15,8 @@ typedef NS_ENUM(NSInteger, AxsLiquidFactoryCaptureMode) {
     AxsLiquidFactoryCaptureModeDefault = 0,
     AxsLiquidFactoryCaptureModeRootView = 1,
     AxsLiquidFactoryCaptureModeClippedBackdrop = 2,
+    /* Snapshot the view immediately below the glass without promoting to the full window root. */
+    AxsLiquidFactoryCaptureModeBackdrop = 3,
 };
 /* No hook, category, constructor or injection is installed. Returned views
  * are unattached; the caller's hook owns the host selection and attachment. */

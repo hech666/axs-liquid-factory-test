@@ -61,6 +61,7 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
 @synthesize autoCapture = _autoCapture;
 @synthesize prefersRootViewCapture = _prefersRootViewCapture;
 @synthesize prefersClippedBackdropCapture = _prefersClippedBackdropCapture;
+@synthesize prefersBackdropOnlyCapture = _prefersBackdropOnlyCapture;
 @synthesize boostsCoverSheetThumbVisibility = _boostsCoverSheetThumbVisibility;
 
 + (instancetype)thumbViewWithMagnification:(CGFloat)magnification {
@@ -134,7 +135,7 @@ static void AxsLiquidFactoryCoreDrawViewHierarchy(UIView *view, CGContextRef con
 }
 
 - (void)captureBackground {
-    if (self.prefersClippedBackdropCapture) {
+    if (self.prefersClippedBackdropCapture || self.prefersBackdropOnlyCapture) {
         [self captureBackdrop];
         return;
     }
