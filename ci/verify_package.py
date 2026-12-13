@@ -2,6 +2,11 @@
 import plistlib, subprocess, sys, tarfile, tempfile
 from pathlib import Path
 p=Path(sys.argv[1]).resolve()
+# Regression for Preferences iOS 16: this delegate callback is optional on the superclass.
+source=(Path(__file__).resolve().parents[1]/'Prefs/AxsHomeBackdropGlassTestPrefs/AxsHomeBackdropGlassTestRootListController.m').read_text()
+protected='if ([PSListController instancesRespondToSelector:_cmd]) {\n        [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];\n    }'
+assert protected in source, 'Optional superclass delegate callback must be guarded'
+print('verified guarded superclass callback; device execution still required')
 info=subprocess.check_output(['dpkg-deb','-f',str(p)],text=True)
 assert 'Package: com.axs.home-backdrop-glass-test' in info
 assert 'Architecture: iphoneos-arm64e' in info

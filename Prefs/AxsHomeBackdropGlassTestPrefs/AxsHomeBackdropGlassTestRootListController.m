@@ -45,7 +45,11 @@ static NSString * const AxsHomeBackdropGlassTestPrefsChanged = @"com.axs.home-ba
 }
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell
     forRowAtIndexPath:(NSIndexPath *)indexPath {
-    [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];
+    // This table delegate callback is optional. iOS 16 PSListController may
+    // not implement it; an unconditional super send raises an ObjC exception.
+    if ([PSListController instancesRespondToSelector:_cmd]) {
+        [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];
+    }
     if ([cell isKindOfClass:AxsHomeBackdropGlassTestSliderCell.class]) {
         AxsHomeBackdropGlassTestSliderCell *slider=(AxsHomeBackdropGlassTestSliderCell *)cell;
         slider.handler=self;
