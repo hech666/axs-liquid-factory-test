@@ -1,181 +1,336 @@
 #import "AxsHomeBackdropGlassTestOverlay.h"
 #import "AxsHomeBackdropGlassTestPreferences.h"
+#import "AxsHomeBackdropGlassTestOriginalRoutes.h"
 #import <objc/runtime.h>
 #import <dispatch/dispatch.h>
 
-/* Each (class, selector) owns its saved IMP and replacement block. Never resolve
-   an original by object_getClass(self): an override calling super would recurse. */
+/* Exact route entry points recovered from the Liquidify registration table.
+   No guessed selected/highlight/private update hooks and no generic effect-view hooks. */
+typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestOriginalArgKind) {
+    AxsHomeBackdropGlassTestOriginalArgNone,
+    AxsHomeBackdropGlassTestOriginalArgObject,
+    AxsHomeBackdropGlassTestOriginalArgBoolean,
+    AxsHomeBackdropGlassTestOriginalArgFloat,
+    AxsHomeBackdropGlassTestOriginalArgDouble
+};
+typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestOriginalHookAction) {
+    AxsHomeBackdropGlassTestOriginalActionMaterial,
+    AxsHomeBackdropGlassTestOriginalActionDockRoot,
+    AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot,
+    AxsHomeBackdropGlassTestOriginalActionQuickRoot,
+    AxsHomeBackdropGlassTestOriginalActionNotificationRoot,
+    AxsHomeBackdropGlassTestOriginalActionNotificationController
+};
 typedef struct {
     const char *className;
     const char *selectorName;
-    BOOL rootScan;
-    Class ownerClass;
+    AxsHomeBackdropGlassTestOriginalArgKind argKind;
+    AxsHomeBackdropGlassTestOriginalHookAction action;
+    Class owner;
     SEL selector;
     IMP original;
     IMP replacement;
     BOOL installed;
-} AxsHomeBackdropGlassTestHookSlot;
-#define AxsHomeBackdropGlassTestHostSlots(name) \
-    {name,"layoutSubviews",NO,Nil,NULL,NULL,NULL,NO}, \
-    {name,"didMoveToWindow",NO,Nil,NULL,NULL,NULL,NO}, \
-    {name,"didMoveToSuperview",NO,Nil,NULL,NULL,NULL,NO}, \
-    {name,"traitCollectionDidChange:",NO,Nil,NULL,NULL,NULL,NO}
-static AxsHomeBackdropGlassTestHookSlot AxsHomeBackdropGlassTestHookSlots[] = {
-    AxsHomeBackdropGlassTestHostSlots("MTMaterialView"),
-    AxsHomeBackdropGlassTestHostSlots("UIVisualEffectView"),
-    {"SBDockView","layoutSubviews",YES,Nil,NULL,NULL,NULL,NO},
-    {"SBFloatingDockPlatterView","layoutSubviews",YES,Nil,NULL,NULL,NULL,NO},
-    {"CSQuickActionsButton","layoutSubviews",YES,Nil,NULL,NULL,NULL,NO},
-    {"NCNotificationShortLookView","layoutSubviews",YES,Nil,NULL,NULL,NULL,NO},
-    {"NCNotificationListView","layoutSubviews",YES,Nil,NULL,NULL,NULL,NO},
-    {"SBFolderScrollAccessoryView","layoutSubviews",YES,Nil,NULL,NULL,NULL,NO}
+} AxsHomeBackdropGlassTestOriginalHookSlot;
+#define OH(cls,sel,arg,act) {cls,sel,arg,act,Nil,NULL,NULL,NULL,NO}
+static AxsHomeBackdropGlassTestOriginalHookSlot AxsHomeBackdropGlassTestOriginalHookSlots[] = {
+    /* Liquidify Dock route: 0x5df0, 0x5e14, 0x5e3c–0x5e9c, 0x5ea0–0x5ef0. */
+    OH("MTMaterialView","setBackgroundColor:",AxsHomeBackdropGlassTestOriginalArgObject,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    OH("MTMaterialView","traitCollectionDidChange:",AxsHomeBackdropGlassTestOriginalArgObject,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    OH("SBDockView","setBackgroundView:",AxsHomeBackdropGlassTestOriginalArgObject,AxsHomeBackdropGlassTestOriginalActionDockRoot),
+    OH("SBDockView","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionDockRoot),
+    OH("SBFloatingDockPlatterView","setBackgroundView:",AxsHomeBackdropGlassTestOriginalArgObject,AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot),
+    OH("SBFloatingDockPlatterView","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot),
+    /* Liquidify notification route: MTMaterialView setters/layout, then the real short-look roots. */
+    OH("MTMaterialView","setWeighting:",AxsHomeBackdropGlassTestOriginalArgFloat,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    OH("MTMaterialView","setBlurEnabled:",AxsHomeBackdropGlassTestOriginalArgBoolean,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    OH("MTMaterialView","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    OH("NCNotificationShortLookViewController","viewDidAppear:",AxsHomeBackdropGlassTestOriginalArgBoolean,AxsHomeBackdropGlassTestOriginalActionNotificationController),
+    OH("NCNotificationShortLookViewController","viewDidLayoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionNotificationController),
+    OH("NCNotificationShortLookView","didMoveToWindow",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionNotificationRoot),
+    OH("NCNotificationShortLookView","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionNotificationRoot),
+    /* Search route: real MTMaterialView window/layout callbacks. */
+    OH("MTMaterialView","didMoveToWindow",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    /* Quick route: the only Quick root selector in original Liquidify. */
+    OH("CSQuickActionsButton","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionQuickRoot)
 };
-#undef AxsHomeBackdropGlassTestHostSlots
-static const NSUInteger AxsHomeBackdropGlassTestHookCount =
-    sizeof(AxsHomeBackdropGlassTestHookSlots)/sizeof(AxsHomeBackdropGlassTestHookSlots[0]);
-static const NSUInteger AxsHomeBackdropGlassTestRootScanBudget = 96;
-static const NSUInteger AxsHomeBackdropGlassTestMaximumInstallEvents = 10;
-static NSUInteger AxsHomeBackdropGlassTestInstallAttempts;
-static BOOL AxsHomeBackdropGlassTestScannedExistingHosts;
-static BOOL AxsHomeBackdropGlassTestInstallQueued;
-static __thread BOOL AxsHomeBackdropGlassTestReconciling;
-static NSMutableArray *AxsHomeBackdropGlassTestInstallObservers;
+#undef OH
+static const NSUInteger AxsHomeBackdropGlassTestOriginalHookCount =
+    sizeof(AxsHomeBackdropGlassTestOriginalHookSlots)/sizeof(AxsHomeBackdropGlassTestOriginalHookSlots[0]);
+static const NSUInteger AxsHomeBackdropGlassTestOriginalMaximumInstallEvents = 10;
+static NSUInteger AxsHomeBackdropGlassTestOriginalInstallEvents;
+static BOOL AxsHomeBackdropGlassTestOriginalDidInitialScan;
+static __thread BOOL AxsHomeBackdropGlassTestOriginalInReconcile;
+static NSMutableArray *AxsHomeBackdropGlassTestOriginalObserverTokens;
+static NSMapTable<UIView *,UIView *> *AxsHomeBackdropGlassTestOriginalRootHosts;
 
-static BOOL AxsHomeBackdropGlassTestIsUIViewClass(Class cls) {
+static BOOL AxsHomeBackdropGlassTestOriginalIsUIViewClass(Class cls) {
     for (Class c=cls;c;c=class_getSuperclass(c)) if (c==UIView.class) return YES;
     return NO;
 }
-static void AxsHomeBackdropGlassTestAfterOriginal(UIView *view, Class owner, BOOL rootScan) {
-    if (!NSThread.isMainThread) {
-        __weak UIView *weakView=view;
-        dispatch_async(dispatch_get_main_queue(),^{
-            UIView *strongView=weakView;
-            if (strongView) AxsHomeBackdropGlassTestAfterOriginal(strongView,owner,rootScan);
-        });
-        return;
-    }
-    if (AxsHomeBackdropGlassTestReconciling || !view) return;
-    /* Only the two exact material/effect classes are direct hosts. The six
-       known root classes may have subclasses, but never authorize new routes. */
-    /* Hooks installed on a base class also run for legitimate runtime subclasses;
-       route matching below, not isa equality, decides whether to touch them. */
-    if (!rootScan && owner && ![view isKindOfClass:owner]) return;
-    AxsHomeBackdropGlassTestReconciling=YES;
-    @try {
-        if (rootScan) AxsHomeBackdropGlassTestReconcileSubtree(view,AxsHomeBackdropGlassTestRootScanBudget);
-        else if (!view.window) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(view);
-        else AxsHomeBackdropGlassTestReconcileDockMaterial(view);
-    } @finally {
-        AxsHomeBackdropGlassTestReconciling=NO;
-    }
-}
-static IMP AxsHomeBackdropGlassTestUnwrapInheritedIMP(IMP candidate,SEL selector) {
-    /* A child inheriting one of our replacements should save that replacement's
-       native original, not call a wrapper which dynamically resolves itself. */
-    for (NSUInteger depth=0;depth<AxsHomeBackdropGlassTestHookCount;++depth) {
+static IMP AxsHomeBackdropGlassTestOriginalUnwrapIMP(IMP candidate,SEL selector) {
+    for (NSUInteger depth=0;depth<AxsHomeBackdropGlassTestOriginalHookCount;++depth) {
         BOOL changed=NO;
-        for (NSUInteger i=0;i<AxsHomeBackdropGlassTestHookCount;++i) {
-            AxsHomeBackdropGlassTestHookSlot *prior=&AxsHomeBackdropGlassTestHookSlots[i];
-            if (prior->installed && prior->selector==selector && prior->replacement==candidate) {
-                candidate=prior->original; changed=YES; break;
+        for (NSUInteger i=0;i<AxsHomeBackdropGlassTestOriginalHookCount;++i) {
+            AxsHomeBackdropGlassTestOriginalHookSlot *p=&AxsHomeBackdropGlassTestOriginalHookSlots[i];
+            if (p->installed && p->selector==selector && p->replacement==candidate) {
+                candidate=p->original; changed=YES; break;
             }
         }
         if (!changed) return candidate;
     }
     return NULL;
 }
-static BOOL AxsHomeBackdropGlassTestInstallMethod(AxsHomeBackdropGlassTestHookSlot *slot) {
+static void AxsHomeBackdropGlassTestOriginalAfter(id object,
+                                                   AxsHomeBackdropGlassTestOriginalHookSlot *slot);
+
+static BOOL AxsHomeBackdropGlassTestOriginalSignature(Method method,
+    AxsHomeBackdropGlassTestOriginalArgKind expected, AxsHomeBackdropGlassTestOriginalArgKind *actual) {
+    char ret[16]={0},arg[16]={0};
+    method_getReturnType(method,ret,sizeof(ret));
+    if (ret[0]!='v' || method_getNumberOfArguments(method)!=(expected==AxsHomeBackdropGlassTestOriginalArgNone?2:3)) return NO;
+    if (expected==AxsHomeBackdropGlassTestOriginalArgNone) { *actual=expected; return YES; }
+    method_getArgumentType(method,2,arg,sizeof(arg));
+    if (expected==AxsHomeBackdropGlassTestOriginalArgObject) {
+        if (arg[0]!='@') return NO;
+        *actual=expected; return YES;
+    }
+    if (expected==AxsHomeBackdropGlassTestOriginalArgBoolean) {
+        if (arg[0]!='B' && arg[0]!='c' && arg[0]!='C') return NO;
+        *actual=expected; return YES;
+    }
+    if (expected==AxsHomeBackdropGlassTestOriginalArgFloat) {
+        if (arg[0]=='f') { *actual=expected; return YES; }
+        if (arg[0]=='d') { *actual=AxsHomeBackdropGlassTestOriginalArgDouble; return YES; }
+        return NO;
+    }
+    return NO;
+}
+static BOOL AxsHomeBackdropGlassTestOriginalInstall(AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
     if (slot->installed) return YES;
     Class cls=objc_getClass(slot->className);
-    if (!cls || !AxsHomeBackdropGlassTestIsUIViewClass(cls)) return NO;
+    if (!cls || !AxsHomeBackdropGlassTestOriginalIsUIViewClass(cls) &&
+        ![NSStringFromClass(cls) isEqualToString:@"NCNotificationShortLookViewController"]) return NO;
     SEL selector=sel_registerName(slot->selectorName);
     Method method=class_getInstanceMethod(cls,selector);
-    if (!method) return NO;
-    BOOL trait=selector==@selector(traitCollectionDidChange:);
-    char result[16]={0}, argument[16]={0};
-    method_getReturnType(method,result,sizeof(result));
-    if (result[0]!='v' || method_getNumberOfArguments(method)!=(trait?3:2)) return NO;
-    if (trait) {
-        method_getArgumentType(method,2,argument,sizeof(argument));
-        if (argument[0]!='@') return NO;
-    }
-    IMP prior=AxsHomeBackdropGlassTestUnwrapInheritedIMP(method_getImplementation(method),selector);
+    AxsHomeBackdropGlassTestOriginalArgKind kind;
+    if (!method || !AxsHomeBackdropGlassTestOriginalSignature(method,slot->argKind,&kind)) return NO;
+    IMP prior=AxsHomeBackdropGlassTestOriginalUnwrapIMP(method_getImplementation(method),selector);
     const char *types=method_getTypeEncoding(method);
     if (!prior || !types) return NO;
-    slot->ownerClass=cls; slot->selector=selector; slot->original=prior;
-    IMP replacement;
-    if (trait) replacement=imp_implementationWithBlock(^(__unsafe_unretained UIView *view,UITraitCollection *previous) {
-        ((void(*)(id,SEL,UITraitCollection *))slot->original)(view,slot->selector,previous);
-        AxsHomeBackdropGlassTestAfterOriginal(view,slot->ownerClass,slot->rootScan);
-    });
-    else replacement=imp_implementationWithBlock(^(__unsafe_unretained UIView *view) {
-        ((void(*)(id,SEL))slot->original)(view,slot->selector);
-        AxsHomeBackdropGlassTestAfterOriginal(view,slot->ownerClass,slot->rootScan);
-    });
+    slot->owner=cls; slot->selector=selector; slot->original=prior;
+    IMP replacement=NULL;
+    if (kind==AxsHomeBackdropGlassTestOriginalArgNone) {
+        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object) {
+            ((void(*)(id,SEL))slot->original)(object,slot->selector);
+            AxsHomeBackdropGlassTestOriginalAfter(object,slot);
+        });
+    } else if (kind==AxsHomeBackdropGlassTestOriginalArgObject) {
+        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,id value) {
+            ((void(*)(id,SEL,id))slot->original)(object,slot->selector,value);
+            AxsHomeBackdropGlassTestOriginalAfter(object,slot);
+        });
+    } else if (kind==AxsHomeBackdropGlassTestOriginalArgBoolean) {
+        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,BOOL value) {
+            ((void(*)(id,SEL,BOOL))slot->original)(object,slot->selector,value);
+            AxsHomeBackdropGlassTestOriginalAfter(object,slot);
+        });
+    } else if (kind==AxsHomeBackdropGlassTestOriginalArgFloat) {
+        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,float value) {
+            ((void(*)(id,SEL,float))slot->original)(object,slot->selector,value);
+            AxsHomeBackdropGlassTestOriginalAfter(object,slot);
+        });
+    } else if (kind==AxsHomeBackdropGlassTestOriginalArgDouble) {
+        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,double value) {
+            ((void(*)(id,SEL,double))slot->original)(object,slot->selector,value);
+            AxsHomeBackdropGlassTestOriginalAfter(object,slot);
+        });
+    }
     if (!replacement) return NO;
     slot->replacement=replacement;
-    /* class_addMethod materializes an inherited method on THIS class. Never
-       method_setImplementation on the Method returned from a superclass. */
+    /* Materialize inherited methods on the requested runtime class only. */
     if (!class_addMethod(cls,selector,replacement,types)) {
         IMP actual=class_replaceMethod(cls,selector,replacement,types);
-        if (actual && actual!=replacement)
-            slot->original=AxsHomeBackdropGlassTestUnwrapInheritedIMP(actual,selector) ?: prior;
+        if (actual && actual!=replacement) slot->original=AxsHomeBackdropGlassTestOriginalUnwrapIMP(actual,selector) ?: prior;
     }
     slot->installed=YES;
     return YES;
 }
 
-static void AxsHomeBackdropGlassTestInitialScanIfReady(void) {
-    if (AxsHomeBackdropGlassTestScannedExistingHosts) return;
-    BOOL hostReady=NO;
-    for (NSUInteger i=0;i<8;++i) if (AxsHomeBackdropGlassTestHookSlots[i].installed) hostReady=YES;
-    if (!hostReady) return;
-    BOOL hasWindow=NO;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if ([scene isKindOfClass:UIWindowScene.class] && ((UIWindowScene *)scene).windows.count) {
-            hasWindow=YES; break;
+static BOOL AxsHomeBackdropGlassTestOriginalRouteEnabled(AxsHomeBackdropGlassTestOriginalRoute route,
+                                                         AxsHomeBackdropGlassTestSettings settings) {
+    if (!settings.enabled) return NO;
+    switch (route) {
+        case AxsHomeBackdropGlassTestOriginalRouteDock: return settings.dockEnabled;
+        case AxsHomeBackdropGlassTestOriginalRouteNotification: return settings.bannerEnabled;
+        case AxsHomeBackdropGlassTestOriginalRouteQuick: return settings.quickActionsEnabled;
+        case AxsHomeBackdropGlassTestOriginalRouteSearch: return settings.searchPillEnabled;
+        default: return NO;
+    }
+}
+static void AxsHomeBackdropGlassTestOriginalReplaceRootHost(UIView *root,UIView *host,
+    AxsHomeBackdropGlassTestOriginalRoute route,AxsHomeBackdropGlassTestSettings settings) {
+    if (!AxsHomeBackdropGlassTestOriginalRootHosts)
+        AxsHomeBackdropGlassTestOriginalRootHosts=[NSMapTable weakToWeakObjectsMapTable];
+    UIView *previous=[AxsHomeBackdropGlassTestOriginalRootHosts objectForKey:root];
+    if (previous && previous!=host) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(previous);
+    if (!host || !root.window || !AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings)) {
+        if (host) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
+        if (previous) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(previous);
+        [AxsHomeBackdropGlassTestOriginalRootHosts removeObjectForKey:root];
+        return;
+    }
+    /* A native setter can replace the current effect synchronously. Rediscover
+     * through the same original resolver, at most twice in this real event. */
+    for (NSUInteger attempt=0;attempt<2;++attempt) {
+        [AxsHomeBackdropGlassTestOriginalRootHosts setObject:host forKey:root];
+        AxsHomeBackdropGlassTestReconcileDockMaterial(host);
+        UIView *current=route==AxsHomeBackdropGlassTestOriginalRouteQuick ?
+            AxsHomeBackdropGlassTestOriginalQuickHost(root) :
+            AxsHomeBackdropGlassTestOriginalDockHostForRoot(root);
+        if (current==host) return;
+        AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
+        [AxsHomeBackdropGlassTestOriginalRootHosts removeObjectForKey:root];
+        if (!current || !root.window) return;
+        host=current;
+    }
+}
+static void AxsHomeBackdropGlassTestOriginalProcess(id object,
+    AxsHomeBackdropGlassTestOriginalHookAction action) {
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    UIView *view=[object isKindOfClass:UIView.class] ? object : nil;
+    switch (action) {
+        case AxsHomeBackdropGlassTestOriginalActionDockRoot:
+        case AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot:
+            if (!view) return;
+            AxsHomeBackdropGlassTestOriginalReplaceRootHost(view,
+                AxsHomeBackdropGlassTestOriginalDockHostForRoot(view),
+                AxsHomeBackdropGlassTestOriginalRouteDock,settings);
+            break;
+        case AxsHomeBackdropGlassTestOriginalActionQuickRoot:
+            if (!view) return;
+            /* 0x56e0 always re-reads _containerView/current effect after native layout. */
+            AxsHomeBackdropGlassTestOriginalReplaceRootHost(view,
+                AxsHomeBackdropGlassTestOriginalQuickHost(view),
+                AxsHomeBackdropGlassTestOriginalRouteQuick,settings);
+            break;
+        case AxsHomeBackdropGlassTestOriginalActionMaterial: {
+            if (!view) return;
+            AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
+            if (!view.window || !AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))
+                AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(view);
+            else AxsHomeBackdropGlassTestReconcileDockMaterial(view);
+            if (route==AxsHomeBackdropGlassTestOriginalRouteNotification) {
+                UIView *root=view.superview;
+                for (NSUInteger n=0;root && n<8;++n,root=root.superview)
+                    if (AxsHomeBackdropGlassTestOriginalIsKind(root,@"NCNotificationShortLookView")) {
+                        AxsHomeBackdropGlassTestReconcileNotificationRoot(root); break;
+                    }
+            }
+            break;
         }
+        case AxsHomeBackdropGlassTestOriginalActionNotificationController:
+            /* Original 0xbb78 prefers viewForPreview; never force-load a controller view. */
+            view=AxsHomeBackdropGlassTestOriginalNotificationViewForController(object);
+            if (!view) return;
+            /* Fall through to the exact short-look scope, not a global scan. */
+            if (!AxsHomeBackdropGlassTestOriginalIsKind(view,@"NCNotificationShortLookView")) return;
+            /* FALLTHROUGH */
+        case AxsHomeBackdropGlassTestOriginalActionNotificationRoot:
+            if (!view || !AxsHomeBackdropGlassTestOriginalIsKind(view,@"NCNotificationShortLookView")) return;
+            /* c098 is an auxiliary native dimming path, not a new glass host.
+               Material layouts remain the original 71a4 glass entry. This bounded
+               discovery catches a pre-existing material in this known short-look root. */
+            AxsHomeBackdropGlassTestReconcileSubtree(view,256);
+            AxsHomeBackdropGlassTestReconcileNotificationRoot(view);
+            break;
     }
-    if (!hasWindow) return;
-    AxsHomeBackdropGlassTestScannedExistingHosts=YES;
-    (void)AxsHomeBackdropGlassTestScanDockMaterials(objc_getClass("MTMaterialView") ?: UIVisualEffectView.class);
 }
-static void AxsHomeBackdropGlassTestTryInstall(void) {
-    NSCAssert(NSThread.isMainThread,@"Install only on main thread");
-    BOOL complete=YES;
-    for (NSUInteger i=0;i<AxsHomeBackdropGlassTestHookCount;++i)
-        if (!AxsHomeBackdropGlassTestHookSlots[i].installed) complete=NO;
-    if (!complete && AxsHomeBackdropGlassTestInstallAttempts<AxsHomeBackdropGlassTestMaximumInstallEvents) {
-        ++AxsHomeBackdropGlassTestInstallAttempts;
-        for (NSUInteger i=0;i<AxsHomeBackdropGlassTestHookCount;++i)
-            AxsHomeBackdropGlassTestInstallMethod(&AxsHomeBackdropGlassTestHookSlots[i]);
-    }
-    AxsHomeBackdropGlassTestInitialScanIfReady();
-}
-static void AxsHomeBackdropGlassTestQueueInstallEvent(void) {
-    dispatch_async(dispatch_get_main_queue(),^{
-        if (AxsHomeBackdropGlassTestInstallQueued) return;
-        AxsHomeBackdropGlassTestInstallQueued=YES;
+static void AxsHomeBackdropGlassTestOriginalAfter(id object,
+    AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
+    if (!object || AxsHomeBackdropGlassTestOriginalInReconcile ||
+        AxsHomeBackdropGlassTestNativeTransactionActive()) return;
+    if (!NSThread.isMainThread) {
+        __weak id weakObject=object;
         dispatch_async(dispatch_get_main_queue(),^{
-            AxsHomeBackdropGlassTestInstallQueued=NO;
-            AxsHomeBackdropGlassTestTryInstall();
+            id strongObject=weakObject;
+            if (strongObject) AxsHomeBackdropGlassTestOriginalAfter(strongObject,slot);
         });
-    });
+        return;
+    }
+    if (slot->owner && ![object isKindOfClass:slot->owner]) return;
+    AxsHomeBackdropGlassTestOriginalInReconcile=YES;
+    @try { AxsHomeBackdropGlassTestOriginalProcess(object,slot->action); }
+    @catch (__unused NSException *exception) { /* Native method already ran; leave it intact. */ }
+    @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
 }
-__attribute__((constructor)) static void AxsHomeBackdropGlassTestInitialize(void) {
+
+static void AxsHomeBackdropGlassTestOriginalScanKnownRoots(UIView *view,NSUInteger *budget) {
+    if (!view || !*budget || [NSStringFromClass(object_getClass(view)) hasPrefix:@"AxsHomeBackdropGlassTest"]) return;
+    --*budget;
+    AxsHomeBackdropGlassTestOriginalHookAction action;
+    BOOL matched=YES;
+    if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"SBDockView")) action=AxsHomeBackdropGlassTestOriginalActionDockRoot;
+    else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"SBFloatingDockPlatterView")) action=AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot;
+    else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"CSQuickActionsButton")) action=AxsHomeBackdropGlassTestOriginalActionQuickRoot;
+    else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"NCNotificationShortLookView")) action=AxsHomeBackdropGlassTestOriginalActionNotificationRoot;
+    else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"MTMaterialView")) action=AxsHomeBackdropGlassTestOriginalActionMaterial;
+    else matched=NO;
+    if (matched) AxsHomeBackdropGlassTestOriginalProcess(view,action);
+    for (UIView *child in view.subviews.copy) {
+        if (!*budget) break;
+        AxsHomeBackdropGlassTestOriginalScanKnownRoots(child,budget);
+    }
+}
+static BOOL AxsHomeBackdropGlassTestOriginalScanWindows(void) {
+    if (AxsHomeBackdropGlassTestOriginalInReconcile) return NO;
+    BOOL hasWindow=NO;
+    NSUInteger budget=3000;
+    AxsHomeBackdropGlassTestOriginalInReconcile=YES;
+    @try {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:UIWindowScene.class]) continue;
+            for (UIWindow *window in ((UIWindowScene *)scene).windows.copy) {
+                hasWindow=YES;
+                AxsHomeBackdropGlassTestOriginalScanKnownRoots(window,&budget);
+                if (!budget) break;
+            }
+            if (!budget) break;
+        }
+    } @catch (__unused NSException *exception) { }
+    @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
+    return hasWindow;
+}
+
+static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
+    NSCAssert(NSThread.isMainThread,@"Install original-route hooks on main thread");
+    BOOL complete=YES;
+    for (NSUInteger i=0;i<AxsHomeBackdropGlassTestOriginalHookCount;++i)
+        if (!AxsHomeBackdropGlassTestOriginalHookSlots[i].installed) complete=NO;
+    if (!complete && AxsHomeBackdropGlassTestOriginalInstallEvents<AxsHomeBackdropGlassTestOriginalMaximumInstallEvents) {
+        ++AxsHomeBackdropGlassTestOriginalInstallEvents;
+        for (NSUInteger i=0;i<AxsHomeBackdropGlassTestOriginalHookCount;++i)
+            (void)AxsHomeBackdropGlassTestOriginalInstall(&AxsHomeBackdropGlassTestOriginalHookSlots[i]);
+    }
+    if (!AxsHomeBackdropGlassTestOriginalDidInitialScan)
+        AxsHomeBackdropGlassTestOriginalDidInitialScan=AxsHomeBackdropGlassTestOriginalScanWindows();
+}
+__attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitialize(void) {
     dispatch_async(dispatch_get_main_queue(),^{
         AxsHomeBackdropGlassTestStartPreferenceObserver();
-        AxsHomeBackdropGlassTestInstallObservers=[NSMutableArray array];
-        for (NSNotificationName event in @[UIApplicationDidFinishLaunchingNotification,
-             UIApplicationDidBecomeActiveNotification,NSBundleDidLoadNotification]) {
-            id token=[NSNotificationCenter.defaultCenter addObserverForName:event object:nil
+        AxsHomeBackdropGlassTestOriginalRootHosts=[NSMapTable weakToWeakObjectsMapTable];
+        AxsHomeBackdropGlassTestOriginalObserverTokens=[NSMutableArray array];
+        for (NSNotificationName name in @[UIApplicationDidFinishLaunchingNotification,
+                                          UIApplicationDidBecomeActiveNotification,
+                                          NSBundleDidLoadNotification]) {
+            id token=[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
                 queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
-                    AxsHomeBackdropGlassTestQueueInstallEvent();
+                    AxsHomeBackdropGlassTestOriginalTryInstall();
+                    if ([name isEqualToString:UIApplicationDidBecomeActiveNotification])
+                        AxsHomeBackdropGlassTestRefreshAllHosts();
                 }];
-            [AxsHomeBackdropGlassTestInstallObservers addObject:token];
+            if (token) [AxsHomeBackdropGlassTestOriginalObserverTokens addObject:token];
         }
-        /* Initial install plus real launch/activation/bundle-load events only.
-           Missing classes do not schedule a half-second retry or a frame timer. */
-        AxsHomeBackdropGlassTestTryInstall();
+        AxsHomeBackdropGlassTestOriginalTryInstall();
     });
 }

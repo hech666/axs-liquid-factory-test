@@ -1,11 +1,12 @@
 #import "AxsHomeBackdropGlassTestOverlay.h"
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestNativeView.h"
+#import "AxsHomeBackdropGlassTestOriginalRoutes.h"
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
-/* rh8: live Core Animation material. No bitmap capture, display link or GPU timer. */
+/* rh9: live Core Animation material. No bitmap capture, display link or GPU timer. */
 typedef NS_ENUM(NSInteger, AxsHomeBackdropGlassTestNativeRoute) {
     AxsHomeBackdropGlassTestNativeNone, AxsHomeBackdropGlassTestNativeDock,
     AxsHomeBackdropGlassTestNativeNotification, AxsHomeBackdropGlassTestNativeQuick,
@@ -15,6 +16,11 @@ static char AxsHomeBackdropGlassTestNativeStateKey;
 static char AxsHomeBackdropGlassTestNativeBusyKey;
 extern char AxsHomeBackdropGlassTestNativeAnimationTokenMapKey;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestNativeHosts;
+static NSHashTable<UIView *> *AxsHomeBackdropGlassTestNativeNotificationRoots;
+static NSUInteger AxsHomeBackdropGlassTestNativeTransactionDepth;
+BOOL AxsHomeBackdropGlassTestNativeTransactionActive(void) {
+    return NSThread.isMainThread && AxsHomeBackdropGlassTestNativeTransactionDepth>0;
+}
 
 static BOOL AxsHomeBackdropGlassTestNativeKind(id value, NSString *name) {
     Class cls=NSClassFromString(name); return cls && [value isKindOfClass:cls];
@@ -27,40 +33,8 @@ static BOOL AxsHomeBackdropGlassTestNativeOwn(id value) {
 }
 static AxsHomeBackdropGlassTestNativeRoute AxsHomeBackdropGlassTestNativeRouteFor(UIView *host) {
     if (!host.window || AxsHomeBackdropGlassTestNativeOwn(host)) return AxsHomeBackdropGlassTestNativeNone;
-    BOOL material=AxsHomeBackdropGlassTestNativeKind(host,@"MTMaterialView");
-    BOOL effect=!material && AxsHomeBackdropGlassTestNativeKind(host,@"UIVisualEffectView");
-    if (!effect && !material) return AxsHomeBackdropGlassTestNativeNone;
-    BOOL notice=NO,dock=NO,search=NO;
-    UIView *quickButton=nil;
-    UIView *cursor=host.superview;
-    for (NSUInteger depth=0; cursor && depth<16; ++depth,cursor=cursor.superview) {
-        NSString *name=AxsHomeBackdropGlassTestNativeName(cursor);
-        if ([name isEqualToString:@"SBSwitcherAppSuggestionBannerView"] ||
-            [name containsString:@"StackViewBackground"] ||
-            AxsHomeBackdropGlassTestNativeOwn(cursor)) return AxsHomeBackdropGlassTestNativeNone;
-        if (material && AxsHomeBackdropGlassTestNativeKind(cursor,@"MTMaterialView"))
-            return AxsHomeBackdropGlassTestNativeNone;
-        if (effect && AxsHomeBackdropGlassTestNativeKind(cursor,@"UIVisualEffectView"))
-            return AxsHomeBackdropGlassTestNativeNone;
-        dock |= AxsHomeBackdropGlassTestNativeKind(cursor,@"SBDockView") ||
-            AxsHomeBackdropGlassTestNativeKind(cursor,@"SBFloatingDockPlatterView");
-        if (AxsHomeBackdropGlassTestNativeKind(cursor,@"CSQuickActionsButton")) quickButton=cursor;
-        if (depth<8) search |= AxsHomeBackdropGlassTestNativeKind(cursor,@"SBFolderScrollAccessoryView");
-        /* Main original 0x9a2c: notification ancestry, not a generic name substring. */
-        if (depth<8) notice |= AxsHomeBackdropGlassTestNativeKind(cursor,@"NCNotificationShortLookView") ||
-            AxsHomeBackdropGlassTestNativeKind(cursor,@"NCNotificationListView");
-    }
-    if (effect) {
-        id container=nil;
-        @try { container=[quickButton valueForKey:@"_containerView"]; }
-        @catch (__unused NSException *e) { return AxsHomeBackdropGlassTestNativeNone; }
-        return [container isKindOfClass:UIView.class] && host!=container &&
-            [host isDescendantOfView:container] ? AxsHomeBackdropGlassTestNativeQuick : AxsHomeBackdropGlassTestNativeNone;
-    }
-    if (dock) return AxsHomeBackdropGlassTestNativeDock;
-    if (search && [AxsHomeBackdropGlassTestNativeName(host) isEqualToString:@"MTMaterialView"])
-        return AxsHomeBackdropGlassTestNativeSearch;
-    return notice ? AxsHomeBackdropGlassTestNativeNotification : AxsHomeBackdropGlassTestNativeNone;
+    /* Original route header contract: None,Dock,Notification,Quick,Search. */
+    return (AxsHomeBackdropGlassTestNativeRoute)AxsHomeBackdropGlassTestOriginalRouteForHost(host);
 }
 static BOOL AxsHomeBackdropGlassTestNativeEnabled(AxsHomeBackdropGlassTestNativeRoute r,
                                                  AxsHomeBackdropGlassTestSettings s) {
@@ -87,9 +61,12 @@ static BOOL AxsHomeBackdropGlassTestNativeEqual(id a,id b) { return a==b || [a i
 
 @interface AxsHomeBackdropGlassTestNativeChange : NSObject
 @property(nonatomic,weak) id target;
+@property(nonatomic,weak) CALayer *pairedLayer;
 @property(nonatomic,copy) NSString *key;
 @property(nonatomic,strong) id original;
 @property(nonatomic,strong) id applied;
+@property(nonatomic,strong) id layerOriginal;
+@property(nonatomic,strong) id layerApplied;
 @property(nonatomic) BOOL installed;
 @end
 @implementation AxsHomeBackdropGlassTestNativeChange
@@ -100,174 +77,294 @@ static BOOL AxsHomeBackdropGlassTestNativeEqual(id a,id b) { return a==b || [a i
 @property(nonatomic,strong) AxsHomeBackdropGlassTestNativeView *glass;
 @property(nonatomic,strong) NSMutableArray<AxsHomeBackdropGlassTestNativeChange *> *changes;
 @property(nonatomic) AxsHomeBackdropGlassTestNativeRoute route;
+@property(nonatomic) BOOL pendingRestore;
+@property(nonatomic) BOOL allowDetachedLayerRestore;
+@property(nonatomic,weak) CALayer *auxiliaryLayer;
 @end
 @implementation AxsHomeBackdropGlassTestNativeAttachment
 - (void)dealloc { [_glass.layer removeFromSuperlayer]; }
 @end
 
-static BOOL AxsHomeBackdropGlassTestNativePlan(AxsHomeBackdropGlassTestNativeAttachment *state,
-                                              id target,NSString *key,id value) {
-    if (!target) return YES;
-    for (AxsHomeBackdropGlassTestNativeChange *r in state.changes)
-        if (r.target==target && [r.key isEqualToString:key]) return YES;
-    id old=nil;
-    if (!AxsHomeBackdropGlassTestNativeRead(target,key,&old)) return NO;
-    if (state.changes.count>=256) return NO;
-    AxsHomeBackdropGlassTestNativeChange *r=[AxsHomeBackdropGlassTestNativeChange new];
-    r.target=target; r.key=key; r.original=old; r.applied=value;
-    [state.changes addObject:r]; return YES;
+/* rh9: execute the recovered a9bc/b040 order with just-in-time snapshots.
+ * No precomputed private-tree plan survives an effect/backgroundEffect setter. */
+static BOOL AxsHomeBackdropGlassTestNativeLive(AxsHomeBackdropGlassTestNativeAttachment *s,id target) {
+    if ([target isKindOfClass:UIView.class])
+        return target==s.host || [(UIView *)target isDescendantOfView:s.host];
+    if ([target isKindOfClass:CALayer.class]) {
+        CALayer *p=target;
+        for (NSUInteger n=0;p && n<64;++n,p=p.superlayer) if (p==s.host.layer) return YES;
+    }
+    return NO;
 }
-static BOOL AxsHomeBackdropGlassTestNativeRestore(AxsHomeBackdropGlassTestNativeAttachment *state) {
+static BOOL AxsHomeBackdropGlassTestNativeRestore(AxsHomeBackdropGlassTestNativeAttachment *s) {
     BOOL complete=YES;
-    for (AxsHomeBackdropGlassTestNativeChange *r in state.changes.reverseObjectEnumerator) {
-        if (!r.installed) continue;
+    /* Reverse write order: descendants/colors are restored before effect setters
+     * that may rebuild their private subtree. Values changed by UIKit/others are
+     * relinquished (not overwritten) and are fresh baselines on this layout. */
+    for (AxsHomeBackdropGlassTestNativeChange *r in s.changes.reverseObjectEnumerator) {
         id target=r.target,current=nil;
-        if (!target) { r.installed=NO; continue; }
+        if (!r.installed) continue;
+        BOOL detachedAuxiliary=s.allowDetachedLayerRestore && [target isKindOfClass:CALayer.class] &&
+            ([r.key isEqual:@"opacity"] || [r.key isEqual:@"hidden"]);
+        if (!target || (!AxsHomeBackdropGlassTestNativeLive(s,target) && !detachedAuxiliary)) {
+            r.installed=NO; continue;
+        }
         if (!AxsHomeBackdropGlassTestNativeRead(target,r.key,&current)) { complete=NO; continue; }
-        if (AxsHomeBackdropGlassTestNativeEqual(current,r.original)) { r.installed=NO; continue; }
-        if (!AxsHomeBackdropGlassTestNativeEqual(current,r.applied)) { r.installed=NO; continue; }
+        if (r.pairedLayer) {
+            UIView *view=target; CALayer *layer=r.pairedLayer; id lc=nil;
+            if (view.layer!=layer || !AxsHomeBackdropGlassTestNativeRead(layer,@"backgroundColor",&lc)) {
+                r.installed=NO; continue; // stale paired objects are never written
+            }
+            BOOL ownView=AxsHomeBackdropGlassTestNativeEqual(current,r.applied);
+            BOOL ownLayer=AxsHomeBackdropGlassTestNativeEqual(lc,r.layerApplied);
+            id desiredView=ownView ? r.original : current;
+            id desiredLayer=ownLayer ? r.layerOriginal : lc;
+            BOOL ok=YES;
+            if (ownView && !AxsHomeBackdropGlassTestNativeEqual(current,desiredView))
+                ok=AxsHomeBackdropGlassTestNativeWrite(view,r.key,desiredView);
+            if (view.layer!=layer) { r.installed=NO; continue; }
+            id after=nil;
+            if (!AxsHomeBackdropGlassTestNativeRead(layer,@"backgroundColor",&after)) ok=NO;
+            else if (!AxsHomeBackdropGlassTestNativeEqual(after,desiredLayer))
+                ok=AxsHomeBackdropGlassTestNativeWrite(layer,@"backgroundColor",desiredLayer) && ok;
+            id av=nil,al=nil;
+            if (ok && AxsHomeBackdropGlassTestNativeRead(view,r.key,&av) &&
+                AxsHomeBackdropGlassTestNativeRead(layer,@"backgroundColor",&al) &&
+                AxsHomeBackdropGlassTestNativeEqual(av,desiredView) && AxsHomeBackdropGlassTestNativeEqual(al,desiredLayer)) r.installed=NO;
+            else complete=NO;
+            continue;
+        }
+        if (!AxsHomeBackdropGlassTestNativeEqual(current,r.applied) ||
+            AxsHomeBackdropGlassTestNativeEqual(current,r.original)) { r.installed=NO; continue; }
         (void)AxsHomeBackdropGlassTestNativeWrite(target,r.key,r.original);
         id actual=nil;
         if (AxsHomeBackdropGlassTestNativeRead(target,r.key,&actual) &&
             AxsHomeBackdropGlassTestNativeEqual(actual,r.original)) r.installed=NO;
         else complete=NO;
     }
-    return complete; // failed write/read retains the baseline for a later lifecycle retry
+    NSMutableArray *pending=[NSMutableArray array];
+    for (AxsHomeBackdropGlassTestNativeChange *r in s.changes) if (r.installed) [pending addObject:r];
+    s.changes=pending;
+    return complete;
 }
-static BOOL AxsHomeBackdropGlassTestNativeApply(AxsHomeBackdropGlassTestNativeAttachment *state) {
-    for (AxsHomeBackdropGlassTestNativeChange *r in state.changes) {
-        id target=r.target,current=nil;
-        if (!target || !AxsHomeBackdropGlassTestNativeRead(target,r.key,&current)) return NO;
-        if (r.installed) {
-            if (!AxsHomeBackdropGlassTestNativeEqual(current,r.applied)) return NO;
-            continue;
+/* Repeated writes preserve the first owned baseline, but execute THIS requested
+ * value. UIKit changes are new baselines, never a permanent conflict latch. */
+static BOOL AxsHomeBackdropGlassTestNativeSet(AxsHomeBackdropGlassTestNativeAttachment *s,
+                                               id target,NSString *key,id value,BOOL optional) {
+    if (!AxsHomeBackdropGlassTestNativeLive(s,target)) return NO;
+    AxsHomeBackdropGlassTestNativeChange *r=nil;
+    for (AxsHomeBackdropGlassTestNativeChange *candidate in s.changes) {
+        if (candidate.target==target && [candidate.key isEqual:key]) { r=candidate; break; }
+        if (candidate.pairedLayer==target && [key isEqual:@"backgroundColor"]) {
+            id current=nil,actual=nil;
+            if (!AxsHomeBackdropGlassTestNativeRead(target,key,&current)) return NO;
+            if (!AxsHomeBackdropGlassTestNativeEqual(current,candidate.layerApplied)) candidate.layerOriginal=current;
+            candidate.installed=YES;
+            BOOL wrote=AxsHomeBackdropGlassTestNativeEqual(current,value) ||
+                AxsHomeBackdropGlassTestNativeWrite(target,key,value);
+            if (!AxsHomeBackdropGlassTestNativeRead(target,key,&actual)) return NO;
+            candidate.layerApplied=actual;
+            return wrote && AxsHomeBackdropGlassTestNativeEqual(actual,value);
         }
-        /* Even an external write equal to applied cannot transfer ownership. */
-        if (!AxsHomeBackdropGlassTestNativeEqual(current,r.original)) return NO;
-        if (AxsHomeBackdropGlassTestNativeEqual(current,r.applied)) continue;
-        r.installed=YES;
-        if (!AxsHomeBackdropGlassTestNativeWrite(target,r.key,r.applied)) return NO;
-        id actual=nil;
-        if (!AxsHomeBackdropGlassTestNativeRead(target,r.key,&actual) ||
-            !AxsHomeBackdropGlassTestNativeEqual(actual,r.applied)) return NO;
     }
-    for (AxsHomeBackdropGlassTestNativeChange *r in state.changes) {
-        id current=nil;
-        if (!r.target || !AxsHomeBackdropGlassTestNativeRead(r.target,r.key,&current) ||
-            !AxsHomeBackdropGlassTestNativeEqual(current,r.applied)) return NO;
+    id before=nil;
+    if (!AxsHomeBackdropGlassTestNativeRead(target,key,&before)) return optional && !r;
+    if (!r) {
+        if (s.changes.count>=1024) return NO;
+        r=[AxsHomeBackdropGlassTestNativeChange new];
+        r.target=target; r.key=key; r.original=before; r.applied=before;
+        [s.changes addObject:r];
+    } else if (!AxsHomeBackdropGlassTestNativeEqual(before,r.applied)) {
+        r.original=before; r.applied=before; r.installed=NO;
     }
-    return YES;
+    if (AxsHomeBackdropGlassTestNativeEqual(before,value)) return YES;
+    r.installed=YES; r.applied=value;
+    BOOL wrote=AxsHomeBackdropGlassTestNativeWrite(target,key,value);
+    id actual=nil;
+    BOOL read=AxsHomeBackdropGlassTestNativeRead(target,key,&actual);
+    if (read) r.applied=actual;
+    if (wrote && read && AxsHomeBackdropGlassTestNativeEqual(actual,value))
+        return AxsHomeBackdropGlassTestNativeLive(s,target);
+    if (!optional) return NO;
+    if (read && AxsHomeBackdropGlassTestNativeEqual(actual,before)) {
+        r.installed=!AxsHomeBackdropGlassTestNativeEqual(before,r.original); return YES;
+    }
+    if (read && AxsHomeBackdropGlassTestNativeLive(s,target) &&
+        AxsHomeBackdropGlassTestNativeWrite(target,key,before)) {
+        id restored=nil;
+        if (AxsHomeBackdropGlassTestNativeRead(target,key,&restored) &&
+            AxsHomeBackdropGlassTestNativeEqual(restored,before)) {
+            r.applied=restored; r.installed=!AxsHomeBackdropGlassTestNativeEqual(restored,r.original);
+            return YES;
+        }
+    }
+    return NO;
 }
-
-/* Deliberately narrower than original a9bc: never walk foreground/content branches. */
-static BOOL AxsHomeBackdropGlassTestNativeProtected(UIView *v) {
-    NSString *n=AxsHomeBackdropGlassTestNativeName(v);
-    return [v isKindOfClass:UILabel.class] || [v isKindOfClass:UIImageView.class] ||
-        [v isKindOfClass:UIControl.class] || [v isKindOfClass:UITextView.class] ||
-        [n containsString:@"ContentView"] || [n containsString:@"Vibrancy"] ||
-        [n containsString:@"Glyph"] || AxsHomeBackdropGlassTestNativeOwn(v);
+static BOOL AxsHomeBackdropGlassTestNativeColorPair(AxsHomeBackdropGlassTestNativeAttachment *s,UIView *view) {
+    CALayer *layer=view.layer;
+    if (!AxsHomeBackdropGlassTestNativeLive(s,view)) return NO;
+    id vc=nil,lc=nil;
+    if (!AxsHomeBackdropGlassTestNativeRead(view,@"backgroundColor",&vc) ||
+        !AxsHomeBackdropGlassTestNativeRead(layer,@"backgroundColor",&lc)) return NO;
+    AxsHomeBackdropGlassTestNativeChange *r=nil,*layerRecord=nil;
+    for (AxsHomeBackdropGlassTestNativeChange *candidate in s.changes) {
+        if (candidate.target==view && [candidate.key isEqual:@"backgroundColor"]) r=candidate;
+        if (candidate.target==layer && [candidate.key isEqual:@"backgroundColor"]) layerRecord=candidate;
+    }
+    if (!r) {
+        if (s.changes.count>=1024) return NO;
+        r=[AxsHomeBackdropGlassTestNativeChange new];
+        r.target=view; r.key=@"backgroundColor"; r.pairedLayer=layer;
+        r.original=vc; r.layerOriginal=lc; r.applied=vc; r.layerApplied=lc;
+        /* b040 may have encountered this backing layer before the a9bc view
+         * pass. Merge that earlier layer snapshot into the single color pair. */
+        if (layerRecord && AxsHomeBackdropGlassTestNativeEqual(lc,layerRecord.applied))
+            r.layerOriginal=layerRecord.original;
+        [s.changes addObject:r];
+    } else {
+        if (r.pairedLayer!=layer) return NO;
+        if (!AxsHomeBackdropGlassTestNativeEqual(vc,r.applied)) r.original=vc;
+        if (!AxsHomeBackdropGlassTestNativeEqual(lc,r.layerApplied)) r.layerOriginal=lc;
+    }
+    if (layerRecord) [s.changes removeObjectIdenticalTo:layerRecord];
+    /* de3c leaves layer nil; a9bc must perform clear again using the SAME pair. */
+    r.installed=YES;
+    BOOL ok=AxsHomeBackdropGlassTestNativeEqual(vc,UIColor.clearColor) ||
+        AxsHomeBackdropGlassTestNativeWrite(view,@"backgroundColor",UIColor.clearColor);
+    id av=nil,al=nil;
+    BOOL rv=AxsHomeBackdropGlassTestNativeRead(view,@"backgroundColor",&av);
+    BOOL rl=AxsHomeBackdropGlassTestNativeRead(layer,@"backgroundColor",&al);
+    if (rv) r.applied=av;
+    if (rl) r.layerApplied=al;
+    if (!ok || !rv || !rl || view.layer!=layer || !AxsHomeBackdropGlassTestNativeEqual(av,UIColor.clearColor)) return NO;
+    id clear=(__bridge id)UIColor.clearColor.CGColor;
+    ok=AxsHomeBackdropGlassTestNativeEqual(al,clear) || AxsHomeBackdropGlassTestNativeWrite(layer,@"backgroundColor",clear);
+    rl=AxsHomeBackdropGlassTestNativeRead(layer,@"backgroundColor",&al);
+    if (rl) r.layerApplied=al;
+    return ok && rl && AxsHomeBackdropGlassTestNativeEqual(al,clear);
 }
-static BOOL AxsHomeBackdropGlassTestNativeOptionalPlan(AxsHomeBackdropGlassTestNativeAttachment *s,
-                                                       id target,NSString *key,id value) {
-    id ignored=nil;
-    return !AxsHomeBackdropGlassTestNativeRead(target,key,&ignored) ||
-        AxsHomeBackdropGlassTestNativePlan(s,target,key,value);
+static BOOL AxsHomeBackdropGlassTestNativeForeground(id value) {
+    if (![value isKindOfClass:UIView.class]) return NO;
+    return [value isKindOfClass:UILabel.class] || [value isKindOfClass:UIImageView.class] ||
+        [value isKindOfClass:UIControl.class] || [value isKindOfClass:UITextView.class] ||
+        [AxsHomeBackdropGlassTestNativeName(value) containsString:@"Glyph"];
 }
-static BOOL AxsHomeBackdropGlassTestNativeLayerPlan(AxsHomeBackdropGlassTestNativeAttachment *s,
-                                                    CALayer *layer,NSUInteger depth,NSUInteger *budget,
-                                                    NSSet<CALayer *> *protected,NSUInteger *backgrounds) {
-    if (!layer || !*budget || [protected containsObject:layer] || (layer==s.glass.layer || AxsHomeBackdropGlassTestNativeOwn(layer.delegate))) return YES;
+/* A safety divergence only for HIDE: do not skip ContentView/Material containers.
+ * Exhausted hide-classification budget conservatively means contains foreground. */
+static BOOL AxsHomeBackdropGlassTestNativeCarriesForeground(CALayer *layer,NSUInteger *budget) {
+    if (!layer) return NO;
+    if (!*budget) return YES;
     --*budget;
-    NSString *n=AxsHomeBackdropGlassTestNativeName(layer);
-    BOOL backdrop=AxsHomeBackdropGlassTestNativeKind(layer,@"CABackdropLayer") ||
-        [n isEqualToString:@"_UIBackdropLayer"];
-    BOOL backdropView=[AxsHomeBackdropGlassTestNativeName(layer.delegate) isEqualToString:@"_UIVisualEffectBackdropView"];
-    if ((backdrop || backdropView) && layer!=s.host.layer) {
-        if (!AxsHomeBackdropGlassTestNativePlan(s,layer,@"hidden",@YES) ||
-            !AxsHomeBackdropGlassTestNativePlan(s,layer,@"opacity",@0.0)) return NO;
-        ++*backgrounds;
+    if (AxsHomeBackdropGlassTestNativeOwn(layer.delegate)) return NO;
+    /* Any routed or still-owned material is foreground for hide purposes, even
+     * if its glass is not ready. This also protects its layer ancestors. */
+    if ([layer.delegate isKindOfClass:UIView.class]) {
+        UIView *view=(UIView *)layer.delegate;
+        if (view.layer==layer &&
+            (AxsHomeBackdropGlassTestOriginalRouteForHost(view)!=AxsHomeBackdropGlassTestOriginalRouteNone ||
+             objc_getAssociatedObject(view,&AxsHomeBackdropGlassTestNativeStateKey))) return YES;
     }
-    if (backdrop || layer==s.host.layer) {
-        if (!AxsHomeBackdropGlassTestNativePlan(s,layer,@"backgroundColor",nil)) return NO;
-    }
-    if (backdrop) {
-        for (NSString *key in @[@"filters",@"backgroundFilters",@"compositingFilter"])
-            if (!AxsHomeBackdropGlassTestNativeOptionalPlan(s,layer,key,nil)) return NO;
-        if (backdrop && layer==s.host.layer) ++*backgrounds;
-    }
-    if (depth) for (CALayer *child in layer.sublayers.copy)
-        if (!AxsHomeBackdropGlassTestNativeLayerPlan(s,child,depth-1,budget,protected,backgrounds)) return NO;
+    if (AxsHomeBackdropGlassTestNativeForeground(layer.delegate)) return YES;
+    for (CALayer *child in layer.sublayers.copy)
+        if (AxsHomeBackdropGlassTestNativeCarriesForeground(child,budget)) return YES;
+    return NO;
+}
+static BOOL AxsHomeBackdropGlassTestNativeFilters(AxsHomeBackdropGlassTestNativeAttachment *s,id layer) {
+    for (NSString *key in @[@"filters",@"backgroundFilters",@"compositingFilter"])
+        if (!AxsHomeBackdropGlassTestNativeSet(s,layer,key,nil,YES)) return NO;
     return YES;
 }
-static BOOL AxsHomeBackdropGlassTestNativeProtectTree(UIView *view,NSMutableSet<CALayer *> *layers,
-                                                       NSUInteger depth,NSUInteger *budget) {
-    if (!*budget) return NO;
+static BOOL AxsHomeBackdropGlassTestNativeHide(AxsHomeBackdropGlassTestNativeAttachment *s,CALayer *layer) {
+    NSUInteger budget=1024;
+    if (layer==s.host.layer || AxsHomeBackdropGlassTestNativeCarriesForeground(layer,&budget)) return YES;
+    return AxsHomeBackdropGlassTestNativeSet(s,layer,@"opacity",@0.0,NO) &&
+        AxsHomeBackdropGlassTestNativeSet(s,layer,@"hidden",@YES,NO);
+}
+static BOOL AxsHomeBackdropGlassTestNativeLayerPass(AxsHomeBackdropGlassTestNativeAttachment *s,
+                                                   CALayer *layer,NSInteger depth,NSUInteger *budget) {
+    if (!layer || depth<0 || layer==s.glass.layer || AxsHomeBackdropGlassTestNativeOwn(layer.delegate)) return YES;
+    if ([layer.delegate isKindOfClass:UIView.class]) {
+        UIView *owner=(UIView *)layer.delegate;
+        if (owner!=s.host && owner.layer==layer &&
+            AxsHomeBackdropGlassTestOriginalRouteForHost(owner)!=AxsHomeBackdropGlassTestOriginalRouteNone) return YES;
+    }
+    if (!*budget || !AxsHomeBackdropGlassTestNativeLive(s,layer)) return NO;
     --*budget;
-    if (AxsHomeBackdropGlassTestNativeProtected(view)) { [layers addObject:view.layer]; return YES; }
-    if (!depth) return view.subviews.count==0;
-    for (UIView *child in view.subviews.copy)
-        if (!AxsHomeBackdropGlassTestNativeProtectTree(child,layers,depth-1,budget)) return NO;
+    NSString *name=AxsHomeBackdropGlassTestNativeName(layer);
+    if ([name containsString:@"Backdrop"]) {
+        if (!AxsHomeBackdropGlassTestNativeFilters(s,layer) || !AxsHomeBackdropGlassTestNativeHide(s,layer)) return NO;
+    } else if ([name containsString:@"VisualEffect"] || [name containsString:@"Material"]) {
+        if (!AxsHomeBackdropGlassTestNativeFilters(s,layer) ||
+            !AxsHomeBackdropGlassTestNativeSet(s,layer,@"backgroundColor",(__bridge id)UIColor.clearColor.CGColor,NO)) return NO;
+    }
+    for (CALayer *child in layer.sublayers.copy) {
+        if (child.superlayer!=layer) continue;
+        if (!AxsHomeBackdropGlassTestNativeLayerPass(s,child,depth-1,budget)) return NO;
+    }
     return YES;
 }
-static BOOL AxsHomeBackdropGlassTestNativeBuildPlan(AxsHomeBackdropGlassTestNativeAttachment *s) {
+static BOOL AxsHomeBackdropGlassTestNativeViewPass(AxsHomeBackdropGlassTestNativeAttachment *s,
+                                                  UIView *view,NSInteger depth,BOOL root,
+                                                  NSUInteger *viewBudget,NSUInteger *layerBudget) {
+    if (!view || depth<0 || view==s.glass || AxsHomeBackdropGlassTestNativeOwn(view)) return YES;
+    if (!root && AxsHomeBackdropGlassTestOriginalRouteForHost(view)!=AxsHomeBackdropGlassTestOriginalRouteNone)
+        return YES; /* Nested real hosts own their journal, never the parent's. */
+    if (!*viewBudget || !AxsHomeBackdropGlassTestNativeLive(s,view)) return NO;
+    --*viewBudget;
+    if (!AxsHomeBackdropGlassTestNativeSet(s,view,@"opaque",@NO,NO) ||
+        !AxsHomeBackdropGlassTestNativeColorPair(s,view) ||
+        !AxsHomeBackdropGlassTestNativeFilters(s,view.layer)) return NO;
+    if ([view isKindOfClass:UIVisualEffectView.class] &&
+        !AxsHomeBackdropGlassTestNativeSet(s,view,@"effect",nil,YES)) return NO;
+    NSString *name=AxsHomeBackdropGlassTestNativeName(view);
+    if ([name containsString:@"VisualEffect"] || [name containsString:@"Backdrop"] ||
+        [name containsString:@"Material"] || [name containsString:@"Platter"]) {
+        NSArray *keys=@[@"effect",@"backgroundEffect",@"filters",@"weighting",@"blurEnabled",@"allowsGroupBlending"];
+        for (NSUInteger i=0;i<keys.count;++i) {
+            id value=i<3 ? nil : i==3 ? @0.0 : @NO;
+            if (!AxsHomeBackdropGlassTestNativeSet(s,view,keys[i],value,YES)) return NO;
+        }
+        if (!root && !AxsHomeBackdropGlassTestNativeHide(s,view.layer)) return NO;
+    }
+    /* Enumerate AFTER effect setters; no cached descendants from the native tree. */
+    if (!AxsHomeBackdropGlassTestNativeLive(s,view)) return NO;
+    for (CALayer *child in view.layer.sublayers.copy) {
+        if (child.superlayer!=view.layer) continue;
+        if (!AxsHomeBackdropGlassTestNativeLayerPass(s,child,4,layerBudget)) return NO;
+    }
+    for (UIView *child in view.subviews.copy) {
+        if (child.superview!=view) continue;
+        if (!AxsHomeBackdropGlassTestNativeViewPass(s,child,depth-1,NO,viewBudget,layerBudget)) return NO;
+    }
+    return YES;
+}
+static CGFloat AxsHomeBackdropGlassTestNativeRadius(UIView *host,AxsHomeBackdropGlassTestNativeRoute route);
+static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTestNativeAttachment *s) {
     UIView *host=s.host;
-    NSMutableSet<CALayer *> *protected=[NSMutableSet set];
-    NSUInteger budget=256;
-    for (UIView *child in host.subviews.copy)
-        if (!AxsHomeBackdropGlassTestNativeProtectTree(child,protected,6,&budget)) return NO;
-    /* A protected descendant also protects every intervening layer, not just its
-       own UIView backing layer. A mixed background/foreground branch is untouched. */
-    for (CALayer *leaf in protected.allObjects)
-        for (CALayer *layer=leaf.superlayer;layer && layer!=host.layer;layer=layer.superlayer)
-            [protected addObject:layer];
-    if (protected.count && AxsHomeBackdropGlassTestNativeKind(host.layer,@"CABackdropLayer")) return NO;
-    NSUInteger backgrounds=0; budget=256;
-    if (!AxsHomeBackdropGlassTestNativeLayerPlan(s,host.layer,6,&budget,protected,&backgrounds) ||
-        !budget || !backgrounds) return NO;
-    /* Do not set UIVisualEffectView.effect=nil: it can recreate the content/glyph tree. */
-    /* Only the backing layer color is changed; changing UIView.backgroundColor as well
-       would invalidate its paired layer snapshot via UIKit setter side effects. */
-    return AxsHomeBackdropGlassTestNativePlan(s,host,@"opaque",@NO);
-}
-static BOOL AxsHomeBackdropGlassTestNativeOwned(AxsHomeBackdropGlassTestNativeAttachment *s) {
-    for (AxsHomeBackdropGlassTestNativeChange *r in s.changes) {
-        id current=nil;
-        if (!r.target || !AxsHomeBackdropGlassTestNativeRead(r.target,r.key,&current) ||
-            !AxsHomeBackdropGlassTestNativeEqual(current,r.applied)) return NO;
+    if (s.route==AxsHomeBackdropGlassTestNativeSearch) {
+        /* Original de3c precedes 4c88. Keep the paired colors as one journal
+         * record; clipsToBounds and masksToBounds share only the layer record. */
+        if (!AxsHomeBackdropGlassTestNativeColorPair(s,host) ||
+            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"backgroundColor",nil,NO) ||
+            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerRadius",@(AxsHomeBackdropGlassTestNativeRadius(host,s.route)),NO) ||
+            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"masksToBounds",@YES,NO) ||
+            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerCurve",kCACornerCurveContinuous,NO)) return NO;
     }
-    return YES;
-}
-static BOOL AxsHomeBackdropGlassTestNativePlanMatches(AxsHomeBackdropGlassTestNativeAttachment *s) {
-    AxsHomeBackdropGlassTestNativeAttachment *probe=[AxsHomeBackdropGlassTestNativeAttachment new];
-    probe.host=s.host; probe.changes=[NSMutableArray array];
-    /* No glass owner on probe: its dealloc must not detach the live layer. */
-    if (!AxsHomeBackdropGlassTestNativeBuildPlan(probe) || probe.changes.count!=s.changes.count) return NO;
-    for (AxsHomeBackdropGlassTestNativeChange *expected in probe.changes) {
-        BOOL matched=NO;
-        for (AxsHomeBackdropGlassTestNativeChange *prior in s.changes)
-            if (expected.target==prior.target && [expected.key isEqual:prior.key] &&
-                AxsHomeBackdropGlassTestNativeEqual(expected.applied,prior.applied)) { matched=YES; break; }
-        if (!matched) return NO;
+    NSUInteger views=512,layers=4096;
+    BOOL ok=AxsHomeBackdropGlassTestNativeViewPass(s,host,6,YES,&views,&layers) &&
+        AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"masksToBounds",@YES,NO);
+    if (ok && s.route==AxsHomeBackdropGlassTestNativeSearch) {
+        CGFloat radius=AxsHomeBackdropGlassTestNativeRadius(host,s.route);
+        ok=AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerRadius",@(radius),NO) &&
+            AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerCurve",kCACornerCurveContinuous,NO);
     }
-    return YES;
+    return ok;
 }
 static CGFloat AxsHomeBackdropGlassTestNativeRadius(UIView *host,AxsHomeBackdropGlassTestNativeRoute route) {
     CGFloat radius=host.layer.cornerRadius;
-    if (!(radius>0.0) && route==AxsHomeBackdropGlassTestNativeDock) {
-        for (UIView *p=host.superview;p;p=p.superview) {
-            if (AxsHomeBackdropGlassTestNativeKind(p,@"SBDockView") ||
-                AxsHomeBackdropGlassTestNativeKind(p,@"SBFloatingDockPlatterView")) {
-                id value=nil;
-                if (AxsHomeBackdropGlassTestNativeRead(p,@"dockCornerRadius",&value) &&
-                    [value respondsToSelector:@selector(doubleValue)]) radius=[value doubleValue];
-                if (!(radius>0.0)) radius=p.layer.cornerRadius;
-                break;
-            }
-        }
-    }
-    if (!(radius>0.0)) radius=(route==AxsHomeBackdropGlassTestNativeQuick ||
-        route==AxsHomeBackdropGlassTestNativeSearch) ? MIN(host.bounds.size.width,host.bounds.size.height)/2.0 : 13.0;
-    return isfinite(radius) ? fmin(radius,MIN(host.bounds.size.width,host.bounds.size.height)/2.0) : 0;
+    if (!(radius>0.0) && route==AxsHomeBackdropGlassTestNativeSearch) radius=CGRectGetHeight(host.bounds)/2.0;
+    if (!(radius>0.0)) radius=AxsHomeBackdropGlassTestOriginalRadius(host,(AxsHomeBackdropGlassTestOriginalRoute)route);
+    return isfinite(radius) && radius>0.0 ? radius : 0.0;
 }
 static NSDictionary *AxsHomeBackdropGlassTestNativeAnimationToken(CAAnimation *a) {
     NSMutableDictionary *d=[NSMutableDictionary dictionary];
@@ -314,23 +411,29 @@ static void AxsHomeBackdropGlassTestNativeRemove(UIView *host) {
         [s.glass.layer removeFromSuperlayer];
         complete=AxsHomeBackdropGlassTestNativeRestore(s);
     } @finally { [CATransaction commit]; }
+    s.pendingRestore=!complete;
     if (complete) objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    /* On failed restoration retain this state; detached-layer check retries and yields. */
+    /* A failed restoration retains its baseline and must complete before reuse. */
 }
 void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *host) {
     if (!host) return;
     if (!NSThread.isMainThread) { __weak UIView *weak=host;
         dispatch_async(dispatch_get_main_queue(),^{ if (weak) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(weak); }); return; }
     if ([objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey) boolValue]) return;
+    ++AxsHomeBackdropGlassTestNativeTransactionDepth;
     objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try { AxsHomeBackdropGlassTestNativeRemove(host); }
-    @finally { objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    @finally {
+        objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        --AxsHomeBackdropGlassTestNativeTransactionDepth;
+    }
 }
 void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
     if (!host) return;
     if (!NSThread.isMainThread) { __weak UIView *weak=host;
         dispatch_async(dispatch_get_main_queue(),^{ if (weak) AxsHomeBackdropGlassTestReconcileDockMaterial(weak); }); return; }
     if ([objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey) boolValue]) return;
+    ++AxsHomeBackdropGlassTestNativeTransactionDepth;
     objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try {
         AxsHomeBackdropGlassTestNativeRoute route=AxsHomeBackdropGlassTestNativeRouteFor(host);
@@ -344,12 +447,11 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
         AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
-        if (s && (s.route!=route || s.window!=host.window || s.glass.layer.superlayer!=host.layer ||
-                  !AxsHomeBackdropGlassTestNativeOwned(s))) {
-            /* Native/external ownership change: restore only ours and yield this event. */
-            AxsHomeBackdropGlassTestNativeRemove(host); return;
+        if (s && (s.pendingRestore || s.route!=route || s.window!=host.window)) {
+            AxsHomeBackdropGlassTestNativeRemove(host);
+            s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
+            if (s) return; // restoration failure, never discard its baseline
         }
-        BOOL fresh=!s;
         if (!s) {
             s=[AxsHomeBackdropGlassTestNativeAttachment new]; s.host=host; s.window=host.window; s.route=route;
             s.changes=[NSMutableArray array];
@@ -382,23 +484,50 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             }
             AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
             [glass axs_homeBackdropUpdateForHost:glass style:1];
-            if (![glass axs_homeBackdropNativeReady] ||
-                !(fresh ? AxsHomeBackdropGlassTestNativeBuildPlan(s) : AxsHomeBackdropGlassTestNativePlanMatches(s)) ||
-                !AxsHomeBackdropGlassTestNativeApply(s)) {
+            if (![glass axs_homeBackdropNativeReady]) {
                 AxsHomeBackdropGlassTestNativeRemove(host); return;
             }
+            /* Reapply the original neutralization on THIS live tree. Do not
+             * restore effect/blur just to clear it again on every layout: that
+             * would rebuild an otherwise stable UIKit material each time.
+             * The setters preserve still-owned baselines and rebase real native
+             * changes in place. Detached old subtree records are relinquished. */
+            NSMutableArray *liveChanges=[NSMutableArray array];
+            for (AxsHomeBackdropGlassTestNativeChange *change in s.changes)
+                if (change.target && AxsHomeBackdropGlassTestNativeLive(s,change.target))
+                    [liveChanges addObject:change];
+            s.changes=liveChanges;
+            if (!AxsHomeBackdropGlassTestNativeApplyOriginal(s) ||
+                host.window!=s.window || AxsHomeBackdropGlassTestNativeRouteFor(host)!=route) {
+                AxsHomeBackdropGlassTestNativeRemove(host); return;
+            }
+            /* Search de3c changes host radius/curve before 4c88. Recompute this
+             * event's glass geometry only after the native host geometry is set. */
+            glass.layer.cornerRadius=AxsHomeBackdropGlassTestNativeRadius(host,route);
+            glass.layer.cornerCurve=host.layer.cornerCurve;
+            glass.layer.maskedCorners=host.layer.maskedCorners;
+            AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
+            [glass axs_homeBackdropUpdateForHost:glass style:1];
+            if (![glass axs_homeBackdropNativeReady]) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
+            /* An effect setter may have reordered our layer. Never require a
+             * later lifecycle event to rediscover or reattach it. */
+            if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
+                [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+            }
+
         } @catch (__unused NSException *e) { AxsHomeBackdropGlassTestNativeRemove(host); }
         @finally { [CATransaction commit]; }
     } @catch (__unused NSException *e) { AxsHomeBackdropGlassTestNativeRemove(host); }
-    @finally { objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    @finally {
+        objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        --AxsHomeBackdropGlassTestNativeTransactionDepth;
+    }
 }
 static void AxsHomeBackdropGlassTestNativeScan(UIView *v,NSUInteger *budget,NSUInteger *count) {
     if (!v || !*budget || AxsHomeBackdropGlassTestNativeOwn(v)) return;
     --*budget;
-    if (AxsHomeBackdropGlassTestNativeKind(v,@"MTMaterialView") ||
-        AxsHomeBackdropGlassTestNativeKind(v,@"UIVisualEffectView")) {
-        if (AxsHomeBackdropGlassTestNativeRouteFor(v)!=AxsHomeBackdropGlassTestNativeNone) ++*count;
-        AxsHomeBackdropGlassTestReconcileDockMaterial(v);
+    if (AxsHomeBackdropGlassTestNativeRouteFor(v)!=AxsHomeBackdropGlassTestNativeNone) {
+        ++*count; AxsHomeBackdropGlassTestReconcileDockMaterial(v);
     }
     for (UIView *child in v.subviews.copy) {
         if (!*budget) break;
@@ -430,4 +559,113 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
     (void)AxsHomeBackdropGlassTestScanDockMaterials(objc_getClass("MTMaterialView") ?: UIView.class);
+    /* Preference changes must also restore detached/offwindow auxiliary dimming. */
+    for (UIView *root in AxsHomeBackdropGlassTestNativeNotificationRoots.allObjects)
+        AxsHomeBackdropGlassTestReconcileNotificationRoot(root);
+}
+
+/* Original notification helper bf18/c098/bcec. The dimming overlay is never
+ * treated as a glass host; only its known, foreground-free subtree may be hidden. */
+static char AxsHomeBackdropGlassTestNativeNotificationKey;
+static char AxsHomeBackdropGlassTestNativeNotificationBusyKey;
+static UIView *AxsHomeBackdropGlassTestNativeNotificationDimming(UIView *root) {
+    return AxsHomeBackdropGlassTestOriginalNotificationStackDimmingView(root);
+}
+static BOOL AxsHomeBackdropGlassTestNativeNotificationJournalOwns(AxsHomeBackdropGlassTestNativeAttachment *journal) {
+    for (AxsHomeBackdropGlassTestNativeChange *r in journal.changes) {
+        id target=r.target,current=nil;
+        if (!target || !AxsHomeBackdropGlassTestNativeRead(target,r.key,&current) ||
+            !AxsHomeBackdropGlassTestNativeEqual(current,r.applied)) return NO;
+        if (r.pairedLayer) {
+            id layerValue=nil;
+            if ([(UIView *)target layer]!=r.pairedLayer ||
+                !AxsHomeBackdropGlassTestNativeRead(r.pairedLayer,@"backgroundColor",&layerValue) ||
+                !AxsHomeBackdropGlassTestNativeEqual(layerValue,r.layerApplied)) return NO;
+        }
+    }
+    return YES;
+}
+static BOOL AxsHomeBackdropGlassTestNativeCollectNotificationHosts(UIView *view,
+    NSUInteger *budget,NSMutableArray<UIView *> *hosts) {
+    if (!view) return YES;
+    if (!*budget) return NO;
+    --*budget;
+    if (AxsHomeBackdropGlassTestNativeOwn(view)) return YES;
+    if (AxsHomeBackdropGlassTestNativeRouteFor(view)==AxsHomeBackdropGlassTestNativeNotification)
+        [hosts addObject:view];
+    for (UIView *child in view.subviews.copy)
+        if (!AxsHomeBackdropGlassTestNativeCollectNotificationHosts(child,budget,hosts)) return NO;
+    return YES;
+}
+void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
+    if (!root) return;
+    if (!NSThread.isMainThread) {
+        __weak UIView *weakRoot=root;
+        dispatch_async(dispatch_get_main_queue(),^{
+            if (weakRoot) AxsHomeBackdropGlassTestReconcileNotificationRoot(weakRoot);
+        }); return;
+    }
+    if ([objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationBusyKey) boolValue]) return;
+    ++AxsHomeBackdropGlassTestNativeTransactionDepth;
+    objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationBusyKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    @try {
+        AxsHomeBackdropGlassTestNativeAttachment *journal=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey);
+        AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+        BOOL active=settings.enabled && settings.bannerEnabled && root.window &&
+            AxsHomeBackdropGlassTestOriginalIsKind(root,@"NCNotificationShortLookView");
+        UIView *dimming=active ? AxsHomeBackdropGlassTestNativeNotificationDimming(root) : nil;
+        NSMutableArray<UIView *> *hosts=[NSMutableArray array];
+        NSUInteger budget=1024;
+        BOOL completeScan=active && dimming && dimming!=root && [dimming isDescendantOfView:root] &&
+            AxsHomeBackdropGlassTestNativeCollectNotificationHosts(root,&budget,hosts);
+        BOOL ready=NO,unsafeAncestor=NO;
+        if (completeScan) for (UIView *host in hosts) {
+            /* Protect every actual native host before using NativeReady; do not
+             * allow dimming to swallow a host that is still being rebuilt. */
+            if (host==dimming || [host isDescendantOfView:dimming]) unsafeAncestor=YES;
+            AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
+            if (s.route==AxsHomeBackdropGlassTestNativeNotification && s.glass &&
+                s.glass.layer.superlayer==host.layer && [s.glass axs_homeBackdropNativeReady]) ready=YES;
+        }
+        BOOL canHide=completeScan && !unsafeAncestor && ready;
+        if (canHide) {
+            NSUInteger foregroundBudget=1024;
+            canHide=!AxsHomeBackdropGlassTestNativeCarriesForeground(dimming.layer,&foregroundBudget);
+        }
+        if (!canHide) {
+            if (journal) {
+                if (!AxsHomeBackdropGlassTestNativeRestore(journal)) return;
+                objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            return;
+        }
+        if (journal && journal.host==root && journal.window==root.window &&
+            journal.auxiliaryLayer==dimming.layer && AxsHomeBackdropGlassTestNativeNotificationJournalOwns(journal)) return;
+        if (journal) {
+            if (!AxsHomeBackdropGlassTestNativeRestore(journal)) return;
+            objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        journal=[AxsHomeBackdropGlassTestNativeAttachment new];
+        journal.host=root; journal.window=root.window; journal.route=AxsHomeBackdropGlassTestNativeNotification;
+        journal.allowDetachedLayerRestore=YES; journal.auxiliaryLayer=dimming.layer;
+        journal.changes=[NSMutableArray array];
+        objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,journal,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!AxsHomeBackdropGlassTestNativeHide(journal,dimming.layer) || !journal.changes.count) {
+            if (AxsHomeBackdropGlassTestNativeRestore(journal))
+                objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return;
+        }
+        if (!AxsHomeBackdropGlassTestNativeNotificationRoots)
+            AxsHomeBackdropGlassTestNativeNotificationRoots=[NSHashTable weakObjectsHashTable];
+        [AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root];
+    } @catch (__unused NSException *exception) {
+        AxsHomeBackdropGlassTestNativeAttachment *journal=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey);
+        if (journal && AxsHomeBackdropGlassTestNativeRestore(journal))
+            objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } @finally {
+        [CATransaction commit];
+        objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        --AxsHomeBackdropGlassTestNativeTransactionDepth;
+    }
 }

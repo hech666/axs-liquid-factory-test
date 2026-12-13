@@ -8,5 +8,8 @@ FOUNDATION_EXPORT void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView 
 FOUNDATION_EXPORT NSUInteger AxsHomeBackdropGlassTestScanDockMaterials(Class dockClass);
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestRefreshAllHosts(void);
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestReconcileSubtree(UIView *root, NSUInteger budget);
+/* Original bf18/c098 notification dimming helper; never the glass host. */
+FOUNDATION_EXPORT BOOL AxsHomeBackdropGlassTestNativeTransactionActive(void);
+FOUNDATION_EXPORT void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root);
 
 NS_ASSUME_NONNULL_END

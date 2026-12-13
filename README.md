@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — rh8 native CA backend
+# Home Backdrop Glass Test — rh9 original system routes
 
-Private arm64e RootHide test tweak, package version `0.1.8+rh8`. Only SpringBoard is injected. No full-screen Home overlay, legacy screenshot factory, Metal render loop, or bundled original plugin binary is part of the tweak build.
+Private arm64e RootHide candidate, package version `0.1.9+rh9`. Only SpringBoard is injected. rh8 failed the user's device test; rh9 is a new candidate, not a claim that the issue is fixed. No full-screen Home overlay, screenshot factory, Metal render loop, or original plugin binary is built or shipped.
 
 ## Build boundary
 
@@ -10,9 +10,15 @@ Native geometry/backdrop code lives under `Sources/Native/`. It uses capability-
 
 ## Hooks and lifecycle
 
-Exact `MTMaterialView` and `UIVisualEffectView` instances reconcile after their original `layoutSubviews`, `didMoveToWindow`, `didMoveToSuperview`, and `traitCollectionDidChange:` implementations. Every class/method pair has an independent saved IMP. Inherited methods are materialized on the target class, never replaced on all UIView instances.
+The runtime table follows the original system-route registrations: standard and floating Dock `setBackgroundView:` / `layoutSubviews`; `MTMaterialView` color/traits/weight/blur/layout/window entries, with independent runtime argument ABI checks; notification short-look controller `viewDidAppear:` / `viewDidLayoutSubviews` and short-look view move/layout; and Quick button `layoutSubviews` only. There are no guessed Quick state/private-update hooks and no generic UIVisualEffectView hooks. Each method owns its saved IMP, inherited methods are materialized only on the target class, and the system method runs first.
 
-Known roots (`SBDockView`, `SBFloatingDockPlatterView`, `CSQuickActionsButton`, `NCNotificationShortLookView`, `NCNotificationListView`, `SBFolderScrollAccessoryView`) run a maximum-96-node subtree reconciliation after original layout. Root discovery is not permission to replace an unknown descendant: NativeOverlay must still validate it. Installation is retried only on launch, application activation, and bundle-load events, up to ten actual install passes. There is no retry timer or per-frame scan. Initial existing-host discovery occurs once when a window exists; settings-triggered refresh is a separate explicit operation.
+Dock selects the first original direct material child, or the floating background's first depth-six material descendant. Search requires the exact material class and eight-ancestor accessory scope. Notifications retain the original folder exclusions and NC ancestors. Quick re-reads its actual `_containerView` ivar and first depth-four effect descendant after each layout. A weak root-to-host map removes the previous glass when native host identity changes. Initial/activation/preference discovery is bounded and uses only these route predicates; no full-screen Home route is enabled.
+
+The recovered `a9bc/b040` order is applied inside that exact host: view/layer color, material effect/filter suppression, depth-six view traversal and depth-four layer traversal. ContentView is not categorically rejected. Foreground text, images, controls and their ancestors are never hidden. Background setters may rebuild the native subtree, so children are re-read afterwards; the glass layer is reattached at index zero in the same event. Repeated writes retain a paired color journal and execute the latest requested value, without first restoring and recreating a stable native effect every layout. Disable/offwindow/route replacement restores only values still equal to the tweak's writes. Optional unavailable KVC setters are skipped per key; read/write failures retain rollback state instead of discarding its baseline.
+
+Notification stack dimming is an auxiliary path, not a glass host. It is hidden only when discovered through the original property/ivar sequence, foreground-free, not an ancestor of the actual material/glass, and the corresponding glass is structurally ready. The auxiliary state is restored on settings/offwindow changes. This safe adaptation omits copying corners onto a hidden dimming overlay and does not set root view hidden/alpha. Repeated layout performs no captures or frame timers.
+
+Installation attempts happen only on launch, activation and real bundle-load events (maximum ten). Each activation also performs a bounded current-host refresh; it is supplementary to original layout callbacks. Private APIs, reversible-journal assumptions and the foreground safety adaptation remain device-test requirements, not proven equivalence to the original binary.
 
 ## Settings and compatibility
 

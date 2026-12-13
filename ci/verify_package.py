@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.8+rh8'
+VERSION = '0.1.9+rh9'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
@@ -72,14 +72,19 @@ def verify_sources():
     mesh = source('Sources/Native/' + NAME + 'NativeMesh.m')
     check('#if __has_feature(objc_arc)' in mesh and '#error' in mesh, 'Mesh ARC rejection guard missing')
     hooks = source('Hooks/' + NAME + 'Hooks.m')
-    for token in ('MTMaterialView', 'UIVisualEffectView', 'didMoveToSuperview', 'traitCollectionDidChange:',
-                  'SBDockView', 'SBFloatingDockPlatterView', 'CSQuickActionsButton',
-                  'NCNotificationShortLookView', 'NCNotificationListView', 'SBFolderScrollAccessoryView',
-                  'MaximumInstallEvents = 10', 'RootScanBudget = 96', 'UnwrapInheritedIMP',
-                  'NSBundleDidLoadNotification', 'ScannedExistingHosts=YES'):
-        check(token in hooks, 'Hook contract missing: ' + token)
+    routes = source('Headers/' + NAME + 'OriginalRoutes.h')
+    for token in ('MTMaterialView','setBackgroundColor:','traitCollectionDidChange:',
+                  'SBDockView','setBackgroundView:','SBFloatingDockPlatterView',
+                  'CSQuickActionsButton','NCNotificationShortLookViewController',
+                  'viewDidLayoutSubviews','NCNotificationShortLookView','didMoveToWindow',
+                  'viewDidAppear:','viewForPreview','OriginalQuickHost','OriginalDockHostForRoot',
+                  'OriginalRouteForHost','OriginalRouteEnabled','OriginalUnwrapIMP',
+                  'NSBundleDidLoadNotification','MaximumInstallEvents = 10'):
+        check(token in hooks + routes, 'Original route hook contract missing: ' + token)
+    for token in ('setSelected:', 'setHighlighted:', '_updateBackground', 'didMoveToSuperview',
+                  'UIVisualEffectView'):
+        check(token not in hooks, 'Unverified/non-original root hook found: ' + token)
     check('dispatch_after' not in hooks and 'NSTimer' not in hooks, 'No hook retry/frame timers')
-    check('isKindOfClass:owner' in hooks, 'Base-class hooks must also serve routed system subclasses')
     check('class_addMethod(cls,selector' in hooks, 'Must not modify inherited UIView method')
     header = source('Headers/' + NAME + 'Overlay.h')
     for api in ('ReconcileDockMaterial', 'RemoveDockMaterialOverlay', 'ScanDockMaterials',
@@ -96,7 +101,7 @@ def verify_sources():
     for formula in ('1.0+22.0*normalized', '40.0*normalized', '12.0*normalized'):
         check(formula in slider, 'Slider display mapping missing: ' + formula)
     control = source('control')
-    check('Version: ' + VERSION in control, 'Source version is not rh8')
+    check('Version: ' + VERSION in control, 'Source version is not rh9')
     print('SOURCE CONTRACTS VERIFIED (not compiled; device behavior untested)')
 
 
