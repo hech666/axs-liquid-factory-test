@@ -1,0 +1,4 @@
+packages/
+.theos/
+.theos-ci/
+.DS_Store

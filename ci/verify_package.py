@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+import plistlib, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+p=Path(sys.argv[1]).resolve()
+info=subprocess.check_output(['dpkg-deb','-f',str(p)],text=True)
+assert 'Package: com.axs.home-backdrop-glass-test' in info
+assert 'Architecture: iphoneos-arm64e' in info
+with tempfile.TemporaryDirectory() as td:
+ subprocess.check_call(['dpkg-deb','-x',str(p),td])
+ root=Path(td)
+ dylibs=list(root.rglob('AxsHomeBackdropGlassTest.dylib'))
+ assert len(dylibs)==1, dylibs
+ assert (dylibs[0].parent/'AxsHomeBackdropGlassTest.plist').is_file()
+ prefs=list(root.rglob('AxsHomeBackdropGlassTestPrefs.bundle'))
+ assert len(prefs)==1, prefs
+ bundle=prefs[0]
+ meta=plistlib.loads((bundle/'Info.plist').read_bytes())
+ assert meta['CFBundleExecutable']=='AxsHomeBackdropGlassTestPrefs'
+ spec=plistlib.loads((bundle/'Root.plist').read_bytes())
+ keys={x.get('key') for x in spec if isinstance(x,dict)}
+ required={'enabled','dockEnabled','refractionThickness','dispersion','blur'}
+ assert required<=keys,(required-keys)
+ assert (bundle/'AxsHomeBackdropGlassTestPrefs').is_file()
+ loaders=list(root.rglob('AxsHomeBackdropGlassTestPrefs.plist'))
+ assert len(loaders)==1, loaders
+ print('verified package:',p.name)
+ print('verified files: tweak dylib, injection filter, preference bundle, PreferenceLoader entry')
+ print('verified settings:',','.join(sorted(required)))

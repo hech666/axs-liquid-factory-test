@@ -1,0 +1,16 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef struct {
+    BOOL enabled;
+    BOOL dockEnabled;
+    CGFloat refractionThickness;
+    CGFloat dispersion;
+    CGFloat blur;
+} AxsHomeBackdropGlassTestSettings;
+
+FOUNDATION_EXPORT AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCurrentSettings(void);
+FOUNDATION_EXPORT void AxsHomeBackdropGlassTestStartPreferenceObserver(void);
+
+NS_ASSUME_NONNULL_END

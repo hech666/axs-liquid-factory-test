@@ -1,0 +1,14 @@
+TARGET = iphone:clang:16.5:15.0
+ARCHS = arm64e
+
+include $(THEOS)/makefiles/common.mk
+
+BUNDLE_NAME = AxsHomeBackdropGlassTestPrefs
+AxsHomeBackdropGlassTestPrefs_FILES = AxsHomeBackdropGlassTestPrefs/AxsHomeBackdropGlassTestRootListController.m
+AxsHomeBackdropGlassTestPrefs_CFLAGS = -fobjc-arc -I../Headers -IAxsHomeBackdropGlassTestPrefs
+AxsHomeBackdropGlassTestPrefs_FRAMEWORKS = UIKit Foundation CoreFoundation
+AxsHomeBackdropGlassTestPrefs_PRIVATE_FRAMEWORKS = Preferences
+AxsHomeBackdropGlassTestPrefs_INSTALL_PATH = /Library/PreferenceBundles
+AxsHomeBackdropGlassTestPrefs_RESOURCE_DIRS = AxsHomeBackdropGlassTestPrefs/Resources
+
+include $(THEOS_MAKE_PATH)/bundle.mk
