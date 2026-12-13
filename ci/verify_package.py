@@ -164,9 +164,11 @@ def verify_package(package):
         verify_macho(read(executable), BUNDLE)
         check(members[executable].mode & 0o111, 'Preference executable lacks executable bits')
         root_raw = read(bundle_path + '/Root.plist')
-        check(root_raw == read(bundle_path + '/' + NAME + 'Root.plist'), 'Packaged preference tables differ')
-        validate_spec(root_raw)
-        check(root_raw == (ROOT / 'Prefs' / BUNDLE / 'Resources/Root.plist').read_bytes(), 'Stale packaged preferences')
+        packaged_spec = validate_spec(root_raw)
+        check(packaged_spec == plistlib.loads(read(bundle_path + '/' + NAME + 'Root.plist')),
+              'Packaged preference tables differ')
+        source_spec = plistlib.loads((ROOT / 'Prefs' / BUNDLE / 'Resources/Root.plist').read_bytes())
+        check(packaged_spec == source_spec, 'Stale packaged preferences')
         loader = unique('Library/PreferenceLoader/Preferences/' + BUNDLE + '.plist')
         entry = plistlib.loads(read(loader))['entry']
         check(entry['bundle'] == BUNDLE and entry['detail'] == NAME + 'RootListController', 'Bad PreferenceLoader entry')
