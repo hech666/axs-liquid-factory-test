@@ -1,128 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>title</key>
-	<string>Home Backdrop Glass Test</string>
-	<key>items</key>
-	<array>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>视觉测试</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>启用液态背景</string>
-			<key>key</key>
-			<string>enabled</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>折射厚度（2—40）</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>label</key>
-			<string>折射厚度</string>
-			<key>key</key>
-			<string>refractionThickness</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.5</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>色散（0—30）</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>label</key>
-			<string>色散</string>
-			<key>key</key>
-			<string>dispersion</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.5</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>模糊（0—4）</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>label</key>
-			<string>模糊</string>
-			<key>key</key>
-			<string>blur</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.5</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Dock 栏液态效果</string>
-			<key>key</key>
-			<string>dockEnabled</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<false/>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSGroupCell</string><key>label</key><string>其他系统界面</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string><key>label</key><string>锁屏手电筒 / 相机</string>
-			<key>key</key><string>quickActionsEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string><key>label</key><string>横幅与通知</string>
-			<key>key</key><string>notificationEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string><key>label</key><string>桌面搜索胶囊</string>
-			<key>key</key><string>searchPillEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/>
-		</dict>
-	</array>
-</dict>
-</plist>
+<plist version="1.0"><dict>
+  <key>title</key><string>Home Backdrop Glass Test</string>
+  <key>items</key><array>
+    <dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>实时原生材质测试</string></dict>
+    <dict><key>cell</key><string>PSSwitchCell</string><key>label</key><string>启用液态背景</string><key>key</key><string>enabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><true/></dict>
+    <dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>折射边缘宽度（1—23）</string></dict>
+    <dict><key>cell</key><string>PSTitleValueCell</string><key>cellClass</key><string>AxsHomeBackdropGlassTestSliderCell</string><key>label</key><string>折射边缘宽度</string><key>key</key><string>refractionThickness</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><real>0.5</real><key>min</key><real>0.0</real><key>max</key><real>1.0</real></dict>
+    <dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>折射强度（0—40）</string></dict>
+    <dict><key>cell</key><string>PSTitleValueCell</string><key>cellClass</key><string>AxsHomeBackdropGlassTestSliderCell</string><key>label</key><string>折射强度</string><key>key</key><string>dispersion</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><real>0.5</real><key>min</key><real>0.0</real><key>max</key><real>1.0</real></dict>
+    <dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>模糊（0—12，默认 6）</string></dict>
+    <dict><key>cell</key><string>PSTitleValueCell</string><key>cellClass</key><string>AxsHomeBackdropGlassTestSliderCell</string><key>label</key><string>模糊</string><key>key</key><string>blur</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><real>0.5</real><key>min</key><real>0.0</real><key>max</key><real>1.0</real></dict>
+    <dict><key>cell</key><string>PSSwitchCell</string><key>label</key><string>Dock 栏液态效果</string><key>key</key><string>dockEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/></dict>
+    <dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>其他系统界面</string></dict>
+    <dict><key>cell</key><string>PSSwitchCell</string><key>label</key><string>锁屏手电筒 / 相机</string><key>key</key><string>quickActionsEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/></dict>
+    <dict><key>cell</key><string>PSSwitchCell</string><key>label</key><string>横幅与通知</string><key>key</key><string>notificationEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/></dict>
+    <dict><key>cell</key><string>PSSwitchCell</string><key>label</key><string>桌面搜索胶囊</string><key>key</key><string>searchPillEnabled</string><key>defaults</key><string>com.axs.home-backdrop-glass-test</string><key>default</key><false/></dict>
+  </array>
+</dict></plist>

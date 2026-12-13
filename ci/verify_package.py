@@ -1,55 +1,189 @@
 #!/usr/bin/env python3
-import plistlib, subprocess, sys, tarfile, tempfile
-from pathlib import Path
-p=Path(sys.argv[1]).resolve()
-# Regression for Preferences iOS 16: this delegate callback is optional on the superclass.
-source=(Path(__file__).resolve().parents[1]/'Prefs/AxsHomeBackdropGlassTestPrefs/AxsHomeBackdropGlassTestRootListController.m').read_text()
-protected='if ([PSListController instancesRespondToSelector:_cmd]) {\n        [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];\n    }'
-assert protected in source, 'Optional superclass delegate callback must be guarded'
-print('verified guarded superclass callback; device execution still required')
-info=subprocess.check_output(['dpkg-deb','-f',str(p)],text=True)
-assert 'Package: com.axs.home-backdrop-glass-test' in info
-assert 'Architecture: iphoneos-arm64e' in info
-with tempfile.TemporaryDirectory() as td:
- subprocess.check_call(['dpkg-deb','-x',str(p),td])
- root=Path(td)
- dylibs=list(root.rglob('AxsHomeBackdropGlassTest.dylib'))
- assert len(dylibs)==1, dylibs
- assert (dylibs[0].parent/'AxsHomeBackdropGlassTest.plist').is_file()
- prefs=list(root.rglob('AxsHomeBackdropGlassTestPrefs.bundle'))
- assert len(prefs)==1, prefs
- bundle=prefs[0]
- meta=plistlib.loads((bundle/'Info.plist').read_bytes())
- assert meta['CFBundleExecutable']=='AxsHomeBackdropGlassTestPrefs'
- spec=plistlib.loads((bundle/'Root.plist').read_bytes())
- items=spec['items'] if isinstance(spec,dict) else spec
- keys={x.get('key') for x in items if isinstance(x,dict)}
- required={'enabled','dockEnabled','quickActionsEnabled','notificationEnabled','searchPillEnabled','refractionThickness','dispersion','blur'}
- assert required<=keys,(required-keys)
- overlay=(Path(__file__).resolve().parents[1]/'Sources/AxsHomeBackdropGlassTestOverlay.m').read_text()
- hooks=(Path(__file__).resolve().parents[1]/'Hooks/AxsHomeBackdropGlassTestHooks.m').read_text()
- assert 'PLPlatterView' in overlay and 'SBBannerWindow' in overlay and 'BNContentViewController' in overlay
- assert 'SBFolderScrollAccessoryView' in overlay and 'CSQuickActionsButton' in overlay
- assert 'contentView' in overlay and 'AxsHomeBackdropGlassTestFindQuickBackdrop' in overlay
- assert 'AxsLiquidFactoryCaptureModeBackdrop' in overlay and 'AxsLiquidFactoryCaptureModeClippedBackdrop' in overlay
- assert 'preferredFramesPerSecond' in overlay and 'didMoveToWindow' in hooks
- assert 'SBSwitcherAppSuggestionBannerView' in overlay
- assert 'SBHomeScreenBackdropView' not in hooks
- overlay_root=Path(__file__).resolve().parents[1]
- glass=(overlay_root/'Sources/Factory/Core/AxsLiquidFactoryGlassView.m').read_text()
- assert 'frame=host.frame' in overlay and 'frame=host.bounds' not in overlay
- assert '[glass captureBackground]' not in overlay and 'renderStateHandler=^(BOOL ready)' in overlay
- assert glass.index('setupBufferWithWidth:width height:height') < glass.index('if (_autoCapture && captureDue)') < glass.index('[self captureBackground]')
- assert 'if (excluded) excluded.hidden = savedHidden' in glass
- assert 'waitUntilCompleted' not in glass
- assert 'axs_encodeBlurToCommandBuffer:cb' in glass
- assert 'submittedGeneration == strongSelf->_axsRenderGeneration' in glass
- bridge=(overlay_root/'Sources/Factory/Core/AxsLiquidFactoryZeroCopyBridge.m').read_text()
- assert 'CGContextClearRect' in bridge and 'if (!hasVisiblePixels) return nil' in bridge
- assert 'AxsHomeBackdropGlassTestFindQuickBackdrop(fx,0)' in overlay
- assert (bundle/'AxsHomeBackdropGlassTestPrefs').is_file()
- loaders=list(root.rglob('AxsHomeBackdropGlassTestPrefs.plist'))
- assert len(loaders)==1, loaders
- print('verified package:',p.name)
- print('verified files: tweak dylib, injection filter, preference bundle, PreferenceLoader entry')
- print('verified settings:',','.join(sorted(required)))
+"""Static source/package contracts only. Never install or assert a visual PASS."""
+import argparse
+import io
+import plistlib
+import re
+import struct
+import subprocess
+import tarfile
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[1]
+NAME = 'AxsHomeBackdropGlassTest'
+BUNDLE = NAME + 'Prefs'
+DOMAIN = 'com.axs.home-backdrop-glass-test'
+VERSION = '0.1.8+rh8'
+SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled'}
+CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def source(relative):
+    return (ROOT / relative).read_text()
+
+
+def validate_spec(raw):
+    spec = plistlib.loads(raw)
+    items = spec['items'] if isinstance(spec, dict) else spec
+    keyed = [item for item in items if isinstance(item, dict) and 'key' in item]
+    by_key = {item['key']: item for item in keyed}
+    check(len(keyed) == len(by_key), 'Duplicate settings keys')
+    check(SWITCHES | set(CONTROLS) | {'enabled'} <= set(by_key), 'Missing settings')
+    check(by_key['enabled']['default'] is True, 'Master default changed')
+    for key in SWITCHES:
+        check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
+    for key, label in CONTROLS.items():
+        item = by_key[key]
+        check(item['label'] == label and item['cellClass'] == NAME + 'SliderCell', 'Wrong slider: ' + key)
+        check(item['min'] == 0 and item['max'] == 1 and item['default'] == 0.5, 'Normalized storage changed')
+    check(all(item['defaults'] == DOMAIN for item in keyed), 'Settings domain changed')
+    return spec
+
+
+def verify_sources():
+    make = source('Makefile').replace('\\\n', ' ')
+    match = re.search(r'^' + NAME + r'_FILES\s*=\s*(.*)$', make, re.M)
+    check(match is not None, 'Explicit source list missing')
+    files = match.group(1).split()
+    expected = {'Hooks/' + NAME + 'Hooks.m', 'Sources/' + NAME + 'Preferences.m',
+                'Sources/' + NAME + 'NativeOverlay.m'}
+    expected |= {'Sources/Native/' + NAME + suffix + '.m'
+                 for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
+    check(set(files) == expected and len(files) == 6, 'Only six native translation units may build')
+    check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
+    frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
+    check(frameworks and set(frameworks.group(1).split()) ==
+          {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'QuartzCore'}, 'Framework boundary changed')
+    check('Sources/Native/' + NAME + 'NativeMesh.m_CFLAGS += -fno-objc-arc' in make, 'Mesh must use MRC')
+    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
+    native = '\n'.join(source(name) for name in files)
+    check('CABackdropLayer' in native and 'CAFilter' in native, 'Native CA capability checks missing')
+    for token in ('MTLCreateSystemDefaultDevice', 'captureBackground]', 'renderInContext:',
+                  'drawViewHierarchyInRect:', 'CADisplayLink', 'preferredFramesPerSecond',
+                  'captureInterval', '#import <Metal'):
+        check(token not in native, 'Legacy render/capture path in native target: ' + token)
+    mesh = source('Sources/Native/' + NAME + 'NativeMesh.m')
+    check('#if __has_feature(objc_arc)' in mesh and '#error' in mesh, 'Mesh ARC rejection guard missing')
+    hooks = source('Hooks/' + NAME + 'Hooks.m')
+    for token in ('MTMaterialView', 'UIVisualEffectView', 'didMoveToSuperview', 'traitCollectionDidChange:',
+                  'SBDockView', 'SBFloatingDockPlatterView', 'CSQuickActionsButton',
+                  'NCNotificationShortLookView', 'NCNotificationListView', 'SBFolderScrollAccessoryView',
+                  'MaximumInstallEvents = 10', 'RootScanBudget = 96', 'UnwrapInheritedIMP',
+                  'NSBundleDidLoadNotification', 'ScannedExistingHosts=YES'):
+        check(token in hooks, 'Hook contract missing: ' + token)
+    check('dispatch_after' not in hooks and 'NSTimer' not in hooks, 'No hook retry/frame timers')
+    check('isKindOfClass:owner' in hooks, 'Base-class hooks must also serve routed system subclasses')
+    check('class_addMethod(cls,selector' in hooks, 'Must not modify inherited UIView method')
+    header = source('Headers/' + NAME + 'Overlay.h')
+    for api in ('ReconcileDockMaterial', 'RemoveDockMaterialOverlay', 'ScanDockMaterials',
+                'RefreshAllHosts', 'ReconcileSubtree'):
+        check(NAME + api in header, 'Public overlay API missing: ' + api)
+    controller = source('Prefs/' + BUNDLE + '/' + NAME + 'RootListController.m')
+    protected = 'if ([PSListController instancesRespondToSelector:_cmd]) {\n        [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];\n    }'
+    check(protected in controller, 'Optional superclass callback must remain guarded')
+    resources = ROOT / 'Prefs' / BUNDLE / 'Resources'
+    raw = (resources / 'Root.plist').read_bytes()
+    check(raw == (resources / (NAME + 'Root.plist')).read_bytes(), 'Preference tables must be identical')
+    validate_spec(raw)
+    slider = source('Prefs/' + BUNDLE + '/' + NAME + 'SliderCell.m')
+    for formula in ('1.0+22.0*normalized', '40.0*normalized', '12.0*normalized'):
+        check(formula in slider, 'Slider display mapping missing: ' + formula)
+    control = source('control')
+    check('Version: ' + VERSION in control, 'Source version is not rh8')
+    print('SOURCE CONTRACTS VERIFIED (not compiled; device behavior untested)')
+
+
+def verify_macho(raw, label):
+    check(len(raw) >= 32 and raw[:4] == b'\xcf\xfa\xed\xfe', label + ': expected thin 64-bit Mach-O')
+    cpu, subtype, _, commands, command_bytes = struct.unpack_from('<IIIII', raw, 4)
+    check(cpu == 0x100000c and subtype & 0xffffff == 2, label + ': expected arm64e')
+    check(command_bytes <= len(raw) - 32, label + ': truncated load commands')
+    offset = 32
+    for _ in range(commands):
+        check(offset + 8 <= 32 + command_bytes, label + ': bad load command')
+        command, size = struct.unpack_from('<II', raw, offset)
+        check(size >= 8 and offset + size <= 32 + command_bytes, label + ': bad load-command size')
+        if command in (0xc, 0x80000018, 0x8000001f, 0x80000023):
+            check(size >= 24, label + ': bad dylib command')
+            name_offset = struct.unpack_from('<I', raw, offset + 8)[0]
+            check(24 <= name_offset < size, label + ': bad dylib name')
+            dependency = raw[offset + name_offset:offset + size].split(b'\0')[0]
+            check(not any(name in dependency for name in (b'/Metal', b'/CoreVideo', b'AxsLiquidFactory')),
+                  label + ': legacy dependency ' + repr(dependency))
+        offset += size
+    check(offset == 32 + command_bytes, label + ': load-command length mismatch')
+
+
+def verify_package(package):
+    metadata = subprocess.check_output(['dpkg-deb', '-f', str(package)], text=True)
+    fields = dict(line.split(': ', 1) for line in metadata.splitlines() if ': ' in line and not line[0].isspace())
+    check(fields.get('Package') == DOMAIN and fields.get('Version') == VERSION, 'Wrong package/version')
+    check(fields.get('Architecture') == 'iphoneos-arm64e', 'Wrong package architecture')
+    check('mobilesubstrate' in fields.get('Depends', '') and 'preferenceloader' in fields.get('Depends', ''),
+          'Required install dependencies missing')
+    # Inspect the data tar in memory; no install, extraction, maintainer scripts, or device changes.
+    data = subprocess.check_output(['dpkg-deb', '--fsys-tarfile', str(package)])
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:') as archive:
+        members = {}
+        for entry in archive.getmembers():
+            path = PurePosixPath(entry.name)
+            check(not path.is_absolute() and '..' not in path.parts, 'Unsafe payload path')
+            check(entry.isfile() or entry.isdir() or entry.issym(), 'Unsupported payload object')
+            if entry.issym():
+                target = PurePosixPath(entry.linkname)
+                check(not target.is_absolute() and '..' not in target.parts, 'Unsafe payload symlink')
+            name = str(path)
+            check(name not in members, 'Duplicate payload path: ' + name)
+            members[name] = entry
+        def unique(suffix):
+            found = [name for name in members if name == suffix or name.endswith('/' + suffix)]
+            check(len(found) == 1, 'Missing/duplicate payload: ' + suffix)
+            return found[0]
+        def read(name):
+            check(members[name].isfile(), 'Required payload is not a regular file: ' + name)
+            return archive.extractfile(members[name]).read()
+        dylib = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + '.dylib')
+        dylib_raw = read(dylib)
+        verify_macho(dylib_raw, NAME)
+        check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
+        check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
+        injection = plistlib.loads(read(dylib[:-6] + '.plist'))
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'Injection must be SpringBoard-only')
+        info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
+        bundle_path = str(PurePosixPath(info_path).parent)
+        meta = plistlib.loads(read(info_path))
+        check(meta['CFBundleExecutable'] == BUNDLE, 'Wrong preference executable')
+        executable = bundle_path + '/' + BUNDLE
+        verify_macho(read(executable), BUNDLE)
+        check(members[executable].mode & 0o111, 'Preference executable lacks executable bits')
+        root_raw = read(bundle_path + '/Root.plist')
+        check(root_raw == read(bundle_path + '/' + NAME + 'Root.plist'), 'Packaged preference tables differ')
+        validate_spec(root_raw)
+        check(root_raw == (ROOT / 'Prefs' / BUNDLE / 'Resources/Root.plist').read_bytes(), 'Stale packaged preferences')
+        loader = unique('Library/PreferenceLoader/Preferences/' + BUNDLE + '.plist')
+        entry = plistlib.loads(read(loader))['entry']
+        check(entry['bundle'] == BUNDLE and entry['detail'] == NAME + 'RootListController', 'Bad PreferenceLoader entry')
+        # Unknown source/object/legacy artifacts must not be accidentally shipped.
+        check(not any(name.endswith(('.m', '.o', '.metallib')) for name in members), 'Source/object/shader artifact in payload')
+    print('PACKAGE STRUCTURE VERIFIED:', package.name)
+    print('NOT INSTALLED; signature trust, SpringBoard loading, appearance and animation remain UNVERIFIED')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('package', nargs='?', type=Path)
+    parser.add_argument('--source-only', action='store_true')
+    args = parser.parse_args()
+    check(args.source_only != (args.package is not None), 'Choose --source-only OR one deb path')
+    verify_sources()
+    if args.package:
+        verify_package(args.package.resolve())
+
+
+if __name__ == '__main__':
+    main()

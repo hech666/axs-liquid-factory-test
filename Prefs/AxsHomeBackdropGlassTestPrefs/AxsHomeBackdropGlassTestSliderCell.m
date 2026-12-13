@@ -66,7 +66,16 @@
     [self axs_homeBackdropGlassTestUpdateLabel];
 }
 - (void)axs_homeBackdropGlassTestUpdateLabel {
-    NSString *text = [NSString stringWithFormat:@"%.2f", self.axs_slider.value];
+    // Preferences remain normalized for backwards-compatible stored keys.
+    NSString *key=[self.specifier propertyForKey:@"key"];
+    double normalized=fmax(0.0,fmin(1.0,(double)self.axs_slider.value));
+    double display=normalized;
+    BOOL mapped=YES;
+    if ([key isEqualToString:@"refractionThickness"]) display=1.0+22.0*normalized;
+    else if ([key isEqualToString:@"dispersion"]) display=40.0*normalized;
+    else if ([key isEqualToString:@"blur"]) display=12.0*normalized;
+    else mapped=NO;
+    NSString *text=[NSString stringWithFormat:mapped ? @"%.1f" : @"%.2f",display];
     self.axs_valueLabel.text = text;
     self.axs_slider.accessibilityValue = text;
 }
