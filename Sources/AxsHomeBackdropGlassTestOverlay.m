@@ -25,7 +25,7 @@ static AxsLiquidFactoryConfiguration AxsHomeBackdropGlassTestConfiguration(CGFlo
     c.backgroundTextureSizeCoefficient=1.0; c.backgroundTextureScaleCoefficient=0.2; c.backgroundTextureBlurRadius=4.0*b;
     const float tint[4]={1.0f,1.0f,1.0f,0.10f}; memcpy(&c.tintColor,tint,sizeof(tint)); c.hasTintColor=1; c.useDynamicRegularTint=0; return c;
 }
-typedef NS_ENUM(NSInteger,AxsHomeBackdropGlassTestRoute){ AxsHomeBackdropGlassTestRouteNone=0,AxsHomeBackdropGlassTestRouteDock,AxsHomeBackdropGlassTestRouteQuick,AxsHomeBackdropGlassTestRouteBanner,AxsHomeBackdropGlassTestRouteSearch };
+typedef NS_ENUM(NSInteger,AxsHomeBackdropGlassTestRoute){ AxsHomeBackdropGlassTestRouteNone=0,AxsHomeBackdropGlassTestRouteDock,AxsHomeBackdropGlassTestRouteQuick,AxsHomeBackdropGlassTestRouteBanner,AxsHomeBackdropGlassTestRouteNotification,AxsHomeBackdropGlassTestRouteSearch };
 static UIView *AxsHomeBackdropGlassTestAncestor(UIView *v,NSString *name) { for(UIView*a=v.superview;a;a=a.superview) if([AxsHomeBackdropGlassTestClassName(a) isEqualToString:name]) return a; return nil; }
 static BOOL AxsHomeBackdropGlassTestResponderHas(id start,NSString *name) { for(UIResponder*r=start;r;r=r.nextResponder) if([NSStringFromClass(object_getClass(r)) isEqualToString:name]) return YES; return NO; }
 static UIView *AxsHomeBackdropGlassTestFindQuickBackdrop(UIView *root,NSUInteger depth) { if(!root||depth>2)return nil; for(UIView*c in root.subviews){NSString*n=AxsHomeBackdropGlassTestClassName(c);if([n containsString:@"Backdrop"]&&![n containsString:@"AxsHomeBackdropGlassTest"])return c;UIView*m=AxsHomeBackdropGlassTestFindQuickBackdrop(c,depth+1);if(m)return m;}return nil; }
