@@ -173,6 +173,16 @@ static void AxsHomeBackdropGlassTestOriginalReplaceRootHost(UIView *root,UIView 
     if (!AxsHomeBackdropGlassTestOriginalRootHosts)
         AxsHomeBackdropGlassTestOriginalRootHosts=[NSMapTable weakToWeakObjectsMapTable];
     UIView *previous=[AxsHomeBackdropGlassTestOriginalRootHosts objectForKey:root];
+    if (!host && previous && route==AxsHomeBackdropGlassTestOriginalRouteQuick && root.window &&
+        AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings)) {
+        /* A real button layout can straddle a native container rebuild. Retain
+         * the last live, exact Quick host only while it remains under the
+         * current original _containerView; a later original layout will select
+         * and replace it when the new effect host exists. */
+        UIView *container=AxsHomeBackdropGlassTestOriginalQuickContainer(root);
+        if (container && previous.window==root.window && [previous isDescendantOfView:container])
+            return;
+    }
     if (previous && previous!=host) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(previous);
     if (!host || !root.window || !AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings)) {
         if (host) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);

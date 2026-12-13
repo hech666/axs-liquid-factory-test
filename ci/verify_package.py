@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.9+rh9'
+VERSION = '0.1.10+rh10'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
@@ -100,8 +100,21 @@ def verify_sources():
     slider = source('Prefs/' + BUNDLE + '/' + NAME + 'SliderCell.m')
     for formula in ('1.0+22.0*normalized', '40.0*normalized', '12.0*normalized'):
         check(formula in slider, 'Slider display mapping missing: ' + formula)
+    hooks = source('Hooks/' + NAME + 'Hooks.m')
+    native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
+    check('if (!host && previous && route==AxsHomeBackdropGlassTestOriginalRouteQuick && root.window &&\n        AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))' in hooks,
+          'Quick transition host retention missing')
+    check('route!=AxsHomeBackdropGlassTestNativeDock &&' in native_overlay and
+          '(host.hidden || host.alpha<=0 || b.size.width<=1 || b.size.height<=1)' in native_overlay,
+          'Non-Dock transition retention missing')
+    check('BOOL ready=completeScan && hosts.count>0,unsafeAncestor=NO;' in native_overlay and
+          'if (!hostReady) ready=NO;' in native_overlay,
+          'All notification material hosts must be ready before dimming hide')
+    check('BOOL pending=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey)!=nil;' in native_overlay and
+          '[AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root]' in native_overlay,
+          'Failed notification journal must stay eligible for refresh')
     control = source('control')
-    check('Version: ' + VERSION in control, 'Source version is not rh9')
+    check('Version: ' + VERSION in control, 'Source version is not rh10')
     print('SOURCE CONTRACTS VERIFIED (not compiled; device behavior untested)')
 
 

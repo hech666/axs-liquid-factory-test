@@ -438,11 +438,19 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         if (route!=AxsHomeBackdropGlassTestNativeNone) [AxsHomeBackdropGlassTestNativeHosts addObject:host];
         CGRect b=host.bounds;
         AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
-        if (!AxsHomeBackdropGlassTestNativeEnabled(route,settings) || host.hidden || host.alpha<=0 ||
+        if (!AxsHomeBackdropGlassTestNativeEnabled(route,settings) || !host.window ||
             !isfinite(b.origin.x) || !isfinite(b.origin.y) || !isfinite(b.size.width) || !isfinite(b.size.height) ||
-            b.size.width<=1 || b.size.height<=1 || b.size.width>4096 || b.size.height>4096) {
+            !isfinite(host.alpha) || b.size.width>4096 || b.size.height>4096) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
+        /* Quick activation, Search presentation and notification stacking can
+         * transiently hide/fade/collapse the same live material host. Do not
+         * destroy its journal/glass on that intermediate event: the parent
+         * visibility or host clipping suppresses pixels, and the next original
+         * layout updates geometry without waiting for an unrelated later pass.
+         * Dock behavior remains unchanged. */
+        if (route!=AxsHomeBackdropGlassTestNativeDock &&
+            (host.hidden || host.alpha<=0 || b.size.width<=1 || b.size.height<=1)) return;
         AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
         if (s && (s.pendingRestore || s.route!=route || s.window!=host.window)) {
             AxsHomeBackdropGlassTestNativeRemove(host);
@@ -616,14 +624,15 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
         NSUInteger budget=1024;
         BOOL completeScan=active && dimming && dimming!=root && [dimming isDescendantOfView:root] &&
             AxsHomeBackdropGlassTestNativeCollectNotificationHosts(root,&budget,hosts);
-        BOOL ready=NO,unsafeAncestor=NO;
+        BOOL ready=completeScan && hosts.count>0,unsafeAncestor=NO;
         if (completeScan) for (UIView *host in hosts) {
             /* Protect every actual native host before using NativeReady; do not
              * allow dimming to swallow a host that is still being rebuilt. */
             if (host==dimming || [host isDescendantOfView:dimming]) unsafeAncestor=YES;
             AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
-            if (s.route==AxsHomeBackdropGlassTestNativeNotification && s.glass &&
-                s.glass.layer.superlayer==host.layer && [s.glass axs_homeBackdropNativeReady]) ready=YES;
+            BOOL hostReady=s.route==AxsHomeBackdropGlassTestNativeNotification && s.glass &&
+                s.glass.layer.superlayer==host.layer && [s.glass axs_homeBackdropNativeReady];
+            if (!hostReady) ready=NO;
         }
         BOOL canHide=completeScan && !unsafeAncestor && ready;
         if (canHide) {
@@ -635,6 +644,7 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
                 if (!AxsHomeBackdropGlassTestNativeRestore(journal)) return;
                 objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
+            [AxsHomeBackdropGlassTestNativeNotificationRoots removeObject:root];
             return;
         }
         if (journal && journal.host==root && journal.window==root.window &&
@@ -651,6 +661,11 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
         if (!AxsHomeBackdropGlassTestNativeHide(journal,dimming.layer) || !journal.changes.count) {
             if (AxsHomeBackdropGlassTestNativeRestore(journal))
                 objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            BOOL pending=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey)!=nil;
+            if (pending && !AxsHomeBackdropGlassTestNativeNotificationRoots)
+                AxsHomeBackdropGlassTestNativeNotificationRoots=[NSHashTable weakObjectsHashTable];
+            if (pending) [AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root];
+            else [AxsHomeBackdropGlassTestNativeNotificationRoots removeObject:root];
             return;
         }
         if (!AxsHomeBackdropGlassTestNativeNotificationRoots)
@@ -660,6 +675,12 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
         AxsHomeBackdropGlassTestNativeAttachment *journal=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey);
         if (journal && AxsHomeBackdropGlassTestNativeRestore(journal))
             objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        BOOL pending=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey)!=nil;
+        if (pending) {
+            if (!AxsHomeBackdropGlassTestNativeNotificationRoots)
+                AxsHomeBackdropGlassTestNativeNotificationRoots=[NSHashTable weakObjectsHashTable];
+            [AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root];
+        } else [AxsHomeBackdropGlassTestNativeNotificationRoots removeObject:root];
     } @finally {
         [CATransaction commit];
         objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
