@@ -17,7 +17,8 @@ with tempfile.TemporaryDirectory() as td:
  meta=plistlib.loads((bundle/'Info.plist').read_bytes())
  assert meta['CFBundleExecutable']=='AxsHomeBackdropGlassTestPrefs'
  spec=plistlib.loads((bundle/'Root.plist').read_bytes())
- keys={x.get('key') for x in spec if isinstance(x,dict)}
+ items=spec['items'] if isinstance(spec,dict) else spec
+ keys={x.get('key') for x in items if isinstance(x,dict)}
  required={'enabled','dockEnabled','refractionThickness','dispersion','blur'}
  assert required<=keys,(required-keys)
  assert (bundle/'AxsHomeBackdropGlassTestPrefs').is_file()

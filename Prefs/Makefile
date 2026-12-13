@@ -4,9 +4,9 @@ ARCHS = arm64e
 include $(THEOS)/makefiles/common.mk
 
 BUNDLE_NAME = AxsHomeBackdropGlassTestPrefs
-AxsHomeBackdropGlassTestPrefs_FILES = AxsHomeBackdropGlassTestPrefs/AxsHomeBackdropGlassTestRootListController.m
+AxsHomeBackdropGlassTestPrefs_FILES = AxsHomeBackdropGlassTestPrefs/AxsHomeBackdropGlassTestRootListController.m AxsHomeBackdropGlassTestPrefs/AxsHomeBackdropGlassTestSliderCell.m
 AxsHomeBackdropGlassTestPrefs_CFLAGS = -fobjc-arc -I../Headers -IAxsHomeBackdropGlassTestPrefs
-AxsHomeBackdropGlassTestPrefs_FRAMEWORKS = UIKit Foundation CoreFoundation
+AxsHomeBackdropGlassTestPrefs_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics
 AxsHomeBackdropGlassTestPrefs_PRIVATE_FRAMEWORKS = Preferences
 AxsHomeBackdropGlassTestPrefs_INSTALL_PATH = /Library/PreferenceBundles
 AxsHomeBackdropGlassTestPrefs_RESOURCE_DIRS = AxsHomeBackdropGlassTestPrefs/Resources
