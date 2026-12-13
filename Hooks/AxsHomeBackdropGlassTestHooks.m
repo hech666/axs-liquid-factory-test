@@ -109,8 +109,8 @@ static BOOL AxsHomeBackdropGlassTestOriginalSignature(Method method,
 static BOOL AxsHomeBackdropGlassTestOriginalInstall(AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
     if (slot->installed) return YES;
     Class cls=objc_getClass(slot->className);
-    if (!cls || !AxsHomeBackdropGlassTestOriginalIsUIViewClass(cls) &&
-        ![NSStringFromClass(cls) isEqualToString:@"NCNotificationShortLookViewController"]) return NO;
+    if (!cls || (!AxsHomeBackdropGlassTestOriginalIsUIViewClass(cls) &&
+        ![NSStringFromClass(cls) isEqualToString:@"NCNotificationShortLookViewController"])) return NO;
     SEL selector=sel_registerName(slot->selectorName);
     Method method=class_getInstanceMethod(cls,selector);
     AxsHomeBackdropGlassTestOriginalArgKind kind;

@@ -22,9 +22,6 @@ BOOL AxsHomeBackdropGlassTestNativeTransactionActive(void) {
     return NSThread.isMainThread && AxsHomeBackdropGlassTestNativeTransactionDepth>0;
 }
 
-static BOOL AxsHomeBackdropGlassTestNativeKind(id value, NSString *name) {
-    Class cls=NSClassFromString(name); return cls && [value isKindOfClass:cls];
-}
 static NSString *AxsHomeBackdropGlassTestNativeName(id value) {
     return value ? NSStringFromClass(object_getClass(value)) : @"";
 }
