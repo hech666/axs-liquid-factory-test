@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.13+rh13'
+VERSION = '0.1.14+rh14-notification'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -190,7 +190,7 @@ def verify_sources():
           '[AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root]' in native_overlay,
           'Failed notification journal must stay eligible for refresh')
     control = source('control')
-    check('Version: ' + VERSION in control, 'Source version is not rh11')
+    check('Version: ' + VERSION in control, 'Source package version does not match verifier constant')
     print('SOURCE CONTRACTS VERIFIED (not compiled; device behavior untested)')
 
 

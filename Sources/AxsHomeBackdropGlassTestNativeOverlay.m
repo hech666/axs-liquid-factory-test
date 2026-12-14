@@ -80,6 +80,7 @@ static BOOL AxsHomeBackdropGlassTestNativeEqual(id a,id b) { return a==b || [a i
 @property(nonatomic) AxsHomeBackdropGlassTestNativeRoute route;
 @property(nonatomic) BOOL pendingRestore;
 @property(nonatomic) BOOL allowDetachedLayerRestore;
+@property(nonatomic) BOOL notificationEstablished;
 @property(nonatomic,weak) CALayer *auxiliaryLayer;
 @end
 @implementation AxsHomeBackdropGlassTestNativeAttachment
@@ -507,6 +508,12 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         AxsHomeBackdropGlassTestNativeView *glass=s.glass;
+        /* For notifications only, remember whether this attachment was visibly
+         * healthy before the current UIKit lifecycle update mutates its CA state.
+         * A later transient readback failure must not tear down a known-good card. */
+        BOOL notificationWasReady=route==AxsHomeBackdropGlassTestNativeNotification &&
+            (s.notificationEstablished ||
+             (glass.layer.superlayer==host.layer && !glass.layer.hidden && [glass axs_homeBackdropNativeReady]));
         [CATransaction begin]; [CATransaction setDisableActions:YES];
         @try {
             glass.frame=b;
@@ -554,7 +561,25 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
                  * Reinstall cache-backed filters/mesh once before native fallback. */
                 nativeReady=[glass axs_homeBackdropRebuildForHost:glass style:1];
             }
-            if (!nativeReady) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
+            if (!nativeReady) {
+                /* A notification attachment which was healthy before this exact
+                 * layout may see transient CA/filter readback while UIKit rebuilds
+                 * its material subtree. Preserve that live layer/journal for this
+                 * pass instead of restoring native material and making glass vanish.
+                 * New attachments still fail closed; other routes are unchanged. */
+                BOOL keepNotification=route==AxsHomeBackdropGlassTestNativeNotification &&
+                    notificationWasReady && host.window==s.window &&
+                    AxsHomeBackdropGlassTestNativeRouteFor(host)==route && glass.layer.superlayer==host.layer;
+                if (keepNotification) {
+                    glass.layer.hidden=NO;
+                    if (host.layer.sublayers.firstObject!=glass.layer) {
+                        [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+                    }
+                    return;
+                }
+                AxsHomeBackdropGlassTestNativeRemove(host); return;
+            }
+            if (route==AxsHomeBackdropGlassTestNativeNotification) s.notificationEstablished=YES;
             /* An effect setter may have reordered our layer. Never require a
              * later lifecycle event to rediscover or reattach it. */
             if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
@@ -660,10 +685,13 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
             objc_getAssociatedObject(material,&AxsHomeBackdropGlassTestNativeStateKey) : nil;
         BOOL materialReady=materialState.route==AxsHomeBackdropGlassTestNativeNotification && materialState.glass &&
             materialState.glass.layer.superlayer==material.layer && [materialState.glass axs_homeBackdropNativeReady];
+        BOOL materialRetained=materialState.route==AxsHomeBackdropGlassTestNativeNotification &&
+            materialState.notificationEstablished && materialState.glass &&
+            materialState.glass.layer.superlayer==material.layer && !materialState.glass.layer.hidden;
         /* Original bcec operates on one preview's selected backgroundMaterialView
          * (or first depth-6 MTMaterialView), not every MTMaterialView in every
          * card beneath the ShortLook root. */
-        BOOL canHide=candidate && materialReady;
+        BOOL canHide=candidate && (materialReady || materialRetained);
         if (canHide) {
             NSUInteger foregroundBudget=1024;
             canHide=!AxsHomeBackdropGlassTestNativeCarriesForeground(dimming.layer,&foregroundBudget);

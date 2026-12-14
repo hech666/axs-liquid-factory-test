@@ -1,6 +1,6 @@
 # Home Backdrop Glass Test — rh13 lifecycle persistence candidate
 
-Private arm64e RootHide source candidate, package version `0.1.13+rh13`. It is isolated from rh12 and retains the proven Folder source unchanged. Dock route code is explicitly out of scope. The rh12 user test found only Folder improved; this candidate addresses separately audited non-Dock lifecycle paths and is not a claim that any remaining route is device-proven. No original plugin binary is built or shipped.
+Private arm64e RootHide source candidate, package version `0.1.14+rh14-notification`. It is isolated from rh12 and retains the proven Folder source unchanged. Dock route code is explicitly out of scope. The rh12 user test found only Folder improved; this candidate addresses separately audited non-Dock lifecycle paths and is not a claim that any remaining route is device-proven. No original plugin binary is built or shipped.
 
 ## Build boundary
 
