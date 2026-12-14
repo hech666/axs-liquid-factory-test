@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.16+rh16-search-persistence'
+VERSION = '0.1.17+rh17-search-readiness'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -198,6 +198,31 @@ def verify_sources():
           'Search retention must require established same-host glass, keep disable/invalid/other-route cleanup, and reuse after rewindow')
     check(native_overlay.find('if (!nativeReady) {') < native_overlay.find('s.searchEstablished=YES;'),
           'Search must not become established before a successful native update')
+    readiness_failure = native_overlay.split('if (!nativeReady) {', 1)[1].split(
+        'BOOL keepNotification=', 1)[0]
+    check('BOOL searchWasReady=route==AxsHomeBackdropGlassTestNativeSearch &&' in native_overlay and
+          's.searchEstablished && !s.pendingRestore && host.window==s.window' in native_overlay and
+          'glass.layer.superlayer==host.layer && !glass.layer.hidden' in native_overlay and
+          'BOOL keepSearch=route==AxsHomeBackdropGlassTestNativeSearch && searchWasReady &&' in readiness_failure and
+          '[glass axs_homeBackdropRendererStructurallyValid]' in readiness_failure and
+          'AxsHomeBackdropGlassTestNativeRouteFor(host)==route && glass.layer.superlayer==host.layer' in readiness_failure and
+          'if (keepSearch) {' in readiness_failure and
+          'glass.layer.hidden=NO;' in readiness_failure and
+          'host.layer.sublayers.firstObject!=glass.layer' in readiness_failure and
+          readiness_failure.find('if (keepSearch) {') < readiness_failure.find('return;'),
+          'Only previously visible, established same-window Search glass survives readiness failure')
+    native_view = source('Sources/Native/' + NAME + 'NativeView.m')
+    renderer = native_view.split('- (BOOL)axs_homeBackdropRendererStructurallyValid {', 1)[1].split(
+        '- (BOOL)axs_homeBackdropNativeReady {', 1)[0]
+    strict_ready = native_view.split('- (BOOL)axs_homeBackdropNativeReady {', 1)[1].split(
+        '- (void)axs_homeBackdropUpdateForHost:', 1)[0]
+    check(all(token in renderer for token in ('cachedMeshEnabled','cachedMeshTransform','backdropLayer.hidden',
+          'CGSizeEqualToSize','FilterStructure','AttachedMeshMatches','superlayer')) and
+          '_filtersConfigured' not in renderer and
+          '_AxsHomeBackdropGlassTestNative_filtersConfigured' in strict_ready and
+          'cachedShellPrepared' in strict_ready and
+          '[glass axs_homeBackdropRendererStructurallyValid]' in readiness_failure,
+          'KeepSearch must require live filter/backdrop/mesh structure while preserving strict NativeReady gate')
     check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
           '@property(nonatomic,weak) id object;' in hooks and
           '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and

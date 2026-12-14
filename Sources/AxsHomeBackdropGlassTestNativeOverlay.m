@@ -558,6 +558,13 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         BOOL notificationWasReady=route==AxsHomeBackdropGlassTestNativeNotification &&
             (s.notificationEstablished ||
              (glass.layer.superlayer==host.layer && !glass.layer.hidden && [glass axs_homeBackdropNativeReady]));
+        /* If an established Search glass was visible before this UIKit update,
+         * a transient filter/mesh readback miss must not tear down its journal.
+         * New or already-hidden attachments remain fail-closed. */
+        BOOL searchWasReady=route==AxsHomeBackdropGlassTestNativeSearch &&
+            s.searchEstablished && !s.pendingRestore && host.window==s.window &&
+            AxsHomeBackdropGlassTestNativeRouteFor(host)==route &&
+            glass.layer.superlayer==host.layer && !glass.layer.hidden;
         [CATransaction begin]; [CATransaction setDisableActions:YES];
         @try {
             glass.frame=b;
@@ -611,6 +618,21 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
                  * its material subtree. Preserve that live layer/journal for this
                  * pass instead of restoring native material and making glass vanish.
                  * New attachments still fail closed; other routes are unchanged. */
+                BOOL keepSearch=route==AxsHomeBackdropGlassTestNativeSearch && searchWasReady &&
+                    s.searchEstablished && !s.pendingRestore && host.window==s.window &&
+                    AxsHomeBackdropGlassTestNativeRouteFor(host)==route && glass.layer.superlayer==host.layer &&
+                    [glass axs_homeBackdropRendererStructurallyValid];
+                if (keepSearch) {
+                    /* Only keep the prior Search attachment when the live CA
+                     * filters/backdrop/mesh still pass structural readback.
+                     * If renderer state is absent or invalid, fall through to
+                     * NativeRemove and restore the native journal (fail closed). */
+                    glass.layer.hidden=NO;
+                    if (host.layer.sublayers.firstObject!=glass.layer) {
+                        [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+                    }
+                    return;
+                }
                 BOOL keepNotification=route==AxsHomeBackdropGlassTestNativeNotification &&
                     notificationWasReady && host.window==s.window &&
                     AxsHomeBackdropGlassTestNativeRouteFor(host)==route && glass.layer.superlayer==host.layer;

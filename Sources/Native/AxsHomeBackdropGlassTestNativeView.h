@@ -12,7 +12,10 @@ __attribute__((visibility("hidden")))
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 // Always source:nil, main scope. Call after every bounds/radius/corners/trait change.
 - (void)axs_homeBackdropUpdateForHost:(UIView *)host style:(NSInteger)style;
-// Structural attachment/readback only. NOT pixels, first-frame or compositing proof.
+// Structural check of the live backdrop/filter/mesh state, independent of the cached flag.
+// This is not proof of pixels, compositing, or visual correctness.
+- (BOOL)axs_homeBackdropRendererStructurallyValid;
+// Strict attachment/configuration contract; not pixels or first-frame proof.
 - (BOOL)axs_homeBackdropNativeReady;
 // Explicit single retry for non-Dock route owners; ordinary updates are unchanged.
 - (BOOL)axs_homeBackdropRebuildForHost:(UIView *)host style:(NSInteger)style;

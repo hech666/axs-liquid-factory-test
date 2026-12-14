@@ -792,6 +792,25 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     self.layer.hidden=YES;
     [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
 }
+- (BOOL)axs_homeBackdropRendererStructurallyValid {
+    if (![NSThread isMainThread] || !self.AxsHomeBackdropGlassTestNative_cachedMeshEnabled ||
+        self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences || self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences ||
+        self.AxsHomeBackdropGlassTestNative_cachedUsesManualBackdrop || !self.AxsHomeBackdropGlassTestNative_cachedMeshTransform) return NO;
+    CGSize size=self.bounds.size;
+    if (!isfinite(size.width) || !isfinite(size.height) || size.width<=1 || size.height<=1 ||
+        !CGSizeEqualToSize(size,self.AxsHomeBackdropGlassTestNative_cachedMeshSize)) return NO;
+    if (self.AxsHomeBackdropGlassTestNative_contentView.layer.superlayer!=self.layer ||
+        self.AxsHomeBackdropGlassTestNative_backdropLayer.superlayer!=self.AxsHomeBackdropGlassTestNative_contentView.layer ||
+        ![self.AxsHomeBackdropGlassTestNative_backdropLayer isKindOfClass:NSClassFromString(@"CABackdropLayer")] ||
+        self.AxsHomeBackdropGlassTestNative_backdropLayer.hidden) return NO;
+    double blur=self.blurRadiusOverride ? self.blurRadiusOverride.doubleValue :
+        AxsHomeBackdropGlassTestNative_GlassBlur(self.AxsHomeBackdropGlassTestNative_cachedStyle,0,self.AxsHomeBackdropGlassTestNative_configurationNumbers);
+    if (!AxsHomeBackdropGlassTestNativeFilterStructure(self.AxsHomeBackdropGlassTestNative_backdropLayer,self.AxsHomeBackdropGlassTestNative_cachedStyle==0 || self.backdropColorMatrixOverride.count==20,blur)) return NO;
+    @try {
+        id mesh=[self.AxsHomeBackdropGlassTestNative_backdropLayer valueForKey:@"meshTransform"];
+        return AxsHomeBackdropGlassTestNativeAttachedMeshMatches(mesh,self.AxsHomeBackdropGlassTestNative_cachedMeshTransform);
+    } @catch (NSException *exception) { (void)exception; return NO; }
+}
 - (BOOL)axs_homeBackdropNativeReady {
     if (![NSThread isMainThread] || !_AxsHomeBackdropGlassTestNative_filtersConfigured ||
         !self.AxsHomeBackdropGlassTestNative_cachedShellPrepared || !self.AxsHomeBackdropGlassTestNative_cachedMeshEnabled ||
