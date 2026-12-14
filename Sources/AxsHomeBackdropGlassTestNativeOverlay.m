@@ -81,6 +81,7 @@ static BOOL AxsHomeBackdropGlassTestNativeEqual(id a,id b) { return a==b || [a i
 @property(nonatomic) BOOL pendingRestore;
 @property(nonatomic) BOOL allowDetachedLayerRestore;
 @property(nonatomic) BOOL notificationEstablished;
+@property(nonatomic) BOOL searchEstablished;
 @property(nonatomic,weak) CALayer *auxiliaryLayer;
 @end
 @implementation AxsHomeBackdropGlassTestNativeAttachment
@@ -459,6 +460,22 @@ BOOL AxsHomeBackdropGlassTestCanRetainNotificationMaterial(UIView *host) {
     return s && !s.pendingRestore && s.route==AxsHomeBackdropGlassTestNativeNotification &&
         s.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer;
 }
+/* Original 79b0/7a08 -> dd14: a missing window or accessory ancestor just
+ * returns, retaining the glass associated with that same material instance.
+ * Never transfer a retained search attachment to a different concrete route. */
+BOOL AxsHomeBackdropGlassTestCanRetainSearchMaterial(UIView *host) {
+    if (!host || !NSThread.isMainThread) return NO;
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    if (!settings.enabled || !settings.searchPillEnabled) return NO;
+    CGRect b=host.bounds;
+    if (!isfinite(b.origin.x) || !isfinite(b.origin.y) || !isfinite(b.size.width) ||
+        !isfinite(b.size.height) || !isfinite(host.alpha) || b.size.width>4096 || b.size.height>4096) return NO;
+    AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
+    if (!s || s.pendingRestore || s.route!=AxsHomeBackdropGlassTestNativeSearch ||
+        !s.searchEstablished || !s.glass || s.glass.layer.superlayer!=host.layer) return NO;
+    AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(host);
+    return route==AxsHomeBackdropGlassTestOriginalRouteNone || route==AxsHomeBackdropGlassTestOriginalRouteSearch;
+}
 void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *host) {
     if (!host) return;
     if (!NSThread.isMainThread) { __weak UIView *weak=host;
@@ -490,21 +507,28 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             isfinite(b.size.width) && isfinite(b.size.height) && isfinite(host.alpha) &&
             b.size.width<=4096 && b.size.height<=4096;
         BOOL establishedNotification=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host);
+        BOOL establishedSearch=AxsHomeBackdropGlassTestCanRetainSearchMaterial(host);
         if (!supportedGeometry) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
         /* Match original Liquidify: a material that temporarily leaves the
          * notification route/window is a no-op, not a teardown. Its attached,
          * established glass and journal survive until a real matching layout. */
         if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;
+        if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedSearch) return;
         if (!AxsHomeBackdropGlassTestNativeEnabled(route,settings) || !host.window) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
         if (s && (s.pendingRestore || s.route!=route ||
-            (s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification)))) {
+            (s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification) &&
+             !(route==AxsHomeBackdropGlassTestNativeSearch && establishedSearch)))) {
             AxsHomeBackdropGlassTestNativeRemove(host);
             s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
             if (s) return; // restoration failure, never discard its baseline
         }
         if (s && route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification && s.window!=host.window)
+            s.window=host.window;
+        /* dd14/4c88 reuses the same search material association after reattachment;
+         * refresh window-derived scale/traits below instead of restoring/recreating. */
+        if (s && route==AxsHomeBackdropGlassTestNativeSearch && establishedSearch && s.window!=host.window)
             s.window=host.window;
         /* Original 0x4c88 does not gate Quick/Search/Notification on host alpha.
          * The exact host may be in UIKit's fade transition; retaining its glass
@@ -600,6 +624,7 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
                 AxsHomeBackdropGlassTestNativeRemove(host); return;
             }
             if (route==AxsHomeBackdropGlassTestNativeNotification) s.notificationEstablished=YES;
+            if (route==AxsHomeBackdropGlassTestNativeSearch) s.searchEstablished=YES;
             /* An effect setter may have reordered our layer. Never require a
              * later lifecycle event to rediscover or reattach it. */
             if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
@@ -648,7 +673,10 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
     for (UIView *host in AxsHomeBackdropGlassTestNativeHosts.allObjects) {
         BOOL transientNotificationMiss=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host) &&
             AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeNone;
-        if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
+        BOOL transientSearchMiss=AxsHomeBackdropGlassTestCanRetainSearchMaterial(host) &&
+            AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeNone;
+        if (!transientNotificationMiss && !transientSearchMiss)
+            AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
     (void)AxsHomeBackdropGlassTestScanDockMaterials(objc_getClass("MTMaterialView") ?: UIView.class);

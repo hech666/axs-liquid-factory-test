@@ -7,6 +7,8 @@ FOUNDATION_EXPORT void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *mat
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *materialView);
 /* Preserve a known-good notification attachment across transient route/window misses. */
 FOUNDATION_EXPORT BOOL AxsHomeBackdropGlassTestCanRetainNotificationMaterial(UIView *materialView);
+/* Search Pill's original global MTMaterialView callbacks are no-op on route/window misses. */
+FOUNDATION_EXPORT BOOL AxsHomeBackdropGlassTestCanRetainSearchMaterial(UIView *materialView);
 FOUNDATION_EXPORT NSUInteger AxsHomeBackdropGlassTestScanDockMaterials(Class dockClass);
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestRefreshAllHosts(void);
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestReconcileSubtree(UIView *root, NSUInteger budget);

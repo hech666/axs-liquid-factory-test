@@ -245,6 +245,9 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
              * next original layout/window event will reuse and reconcile it. */
             BOOL notificationRouteMiss=route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window;
             if (notificationRouteMiss && AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)) return;
+            /* Search dd14 is also a no-op on a temporary missing window/ancestor.
+             * Keep only the same established search host, never a different route. */
+            if (notificationRouteMiss && AxsHomeBackdropGlassTestCanRetainSearchMaterial(view)) return;
             if (!view.window || !AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))
                 AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(view);
             else AxsHomeBackdropGlassTestReconcileDockMaterial(view);
