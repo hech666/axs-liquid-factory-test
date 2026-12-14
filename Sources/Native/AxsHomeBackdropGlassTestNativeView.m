@@ -826,5 +826,17 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     } @catch (NSException *exception) { (void)exception; _AxsHomeBackdropGlassTestNative_filtersConfigured=NO; self.layer.hidden=YES; }
 }
 
+// Used only by explicit non-Dock route owners after an update readback failed.
+// Cached geometry can still match after UIKit/CA has reset the live filter/mesh.
+// Reinstall once in the same transaction; never enqueue retries or relax readiness.
+- (BOOL)axs_homeBackdropRebuildForHost:(UIView *)host style:(NSInteger)style {
+    if (![NSThread isMainThread] || !host || (style!=0 && style!=1)) return NO;
+    _AxsHomeBackdropGlassTestNative_filtersConfigured=NO;
+    self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
+    self.AxsHomeBackdropGlassTestNative_cachedShellPrepared=NO;
+    [self axs_homeBackdropUpdateForHost:host style:style];
+    return [self axs_homeBackdropNativeReady];
+}
+
 // ARC emits original .cxx_destruct (0x19658) for the 31 strong ivars, in reverse declaration order.
 @end

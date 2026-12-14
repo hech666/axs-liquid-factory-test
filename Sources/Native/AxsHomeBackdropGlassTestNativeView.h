@@ -14,6 +14,8 @@ __attribute__((visibility("hidden")))
 - (void)axs_homeBackdropUpdateForHost:(UIView *)host style:(NSInteger)style;
 // Structural attachment/readback only. NOT pixels, first-frame or compositing proof.
 - (BOOL)axs_homeBackdropNativeReady;
+// Explicit single retry for non-Dock route owners; ordinary updates are unchanged.
+- (BOOL)axs_homeBackdropRebuildForHost:(UIView *)host style:(NSInteger)style;
 @property (nonatomic, strong, nullable) NSNumber *blurRadiusOverride;
 @property (nonatomic, strong, nullable) NSNumber *refractionStrengthOverride;
 @property (nonatomic, strong, nullable) NSNumber *refractionHeightOverride;

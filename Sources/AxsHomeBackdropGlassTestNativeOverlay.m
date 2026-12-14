@@ -485,18 +485,19 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
             if (s) return; // restoration failure, never discard its baseline
         }
-        /* Restore rh9's Dock semantics exactly: hidden, faded, or collapsed
-         * Dock hosts remove the overlay and restore their journal. Quick/Search/
-         * Notification keep transient fades/collapse, but their matched material
-         * host is allowed through while hidden so original hidden:NO can run. */
+        /* Original 0x4c88 does not gate Quick/Search/Notification on host alpha.
+         * The exact host may be in UIKit's fade transition; retaining its glass
+         * and running the real update here avoids waiting for a later layout.
+         * Dock semantics remain unchanged: faded/collapsed hosts restore native. */
         BOOL routeMayUnhide=route==AxsHomeBackdropGlassTestNativeQuick ||
             route==AxsHomeBackdropGlassTestNativeSearch ||
             route==AxsHomeBackdropGlassTestNativeNotification;
-        BOOL transientAlphaOrGeometry=host.alpha<=0 || b.size.width<=1 || b.size.height<=1;
-        if (!routeMayUnhide && (host.hidden || transientAlphaOrGeometry)) {
+        BOOL transientGeometry=b.size.width<=1 || b.size.height<=1;
+        if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry)) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
-        if (routeMayUnhide && transientAlphaOrGeometry) return;
+        if (routeMayUnhide && transientGeometry) return;
+
         if (!s) {
             s=[AxsHomeBackdropGlassTestNativeAttachment new]; s.host=host; s.window=host.window; s.route=route;
             s.changes=[NSMutableArray array];
@@ -547,7 +548,13 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             glass.layer.maskedCorners=host.layer.maskedCorners;
             AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
             [glass axs_homeBackdropUpdateForHost:glass style:1];
-            if (![glass axs_homeBackdropNativeReady]) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
+            BOOL nativeReady=[glass axs_homeBackdropNativeReady];
+            if (!nativeReady && routeMayUnhide) {
+                /* Same-event recovery for Quick/Search/Notification only.
+                 * Reinstall cache-backed filters/mesh once before native fallback. */
+                nativeReady=[glass axs_homeBackdropRebuildForHost:glass style:1];
+            }
+            if (!nativeReady) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
             /* An effect setter may have reordered our layer. Never require a
              * later lifecycle event to rediscover or reattach it. */
             if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.12+rh12'
+VERSION = '0.1.13+rh13'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -165,14 +165,19 @@ def verify_sources():
     check('if (!host && previous && route==AxsHomeBackdropGlassTestOriginalRouteQuick && root.window &&\n        AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))' in hooks,
           'Quick transition host retention missing')
     check('BOOL routeMayUnhide=' in native_overlay and
-          'if (!routeMayUnhide && (host.hidden || transientAlphaOrGeometry))' in native_overlay and
-          'if (routeMayUnhide && transientAlphaOrGeometry) return;' in native_overlay and
+          'BOOL transientGeometry=b.size.width<=1 || b.size.height<=1;' in native_overlay and
+          'if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry))' in native_overlay and
+          'if (routeMayUnhide && transientGeometry) return;' in native_overlay and
+          'Original 0x4c88 does not gate Quick/Search/Notification on host alpha' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)' in native_overlay,
-          'Exact non-Dock host visibility journal / Dock transient semantics missing')
+          'Quick/Search/Notification must retain transient alpha while preserving Dock semantics')
     check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
           '@property(nonatomic,weak) id object;' in hooks and
-          'AxsHomeBackdropGlassTestOriginalDrainingRechecks' in hooks,
-          'Bounded weak single-main-queue lifecycle recheck missing')
+          '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and
+          'pending.object==object && pending.action==slot->action' in hooks and
+          'if (AxsHomeBackdropGlassTestOriginalInReconcile ||\n        AxsHomeBackdropGlassTestNativeTransactionActive())' in hooks and
+          'AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);' in hooks,
+          'Per-batch bounded lifecycle recheck and nested replacement-host recovery missing')
     check('AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(root)' in native_overlay and
           'material && AxsHomeBackdropGlassTestOriginalRouteForHost(material)==AxsHomeBackdropGlassTestOriginalRouteNotification' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,view,@"hidden",@YES,NO)' in native_overlay and

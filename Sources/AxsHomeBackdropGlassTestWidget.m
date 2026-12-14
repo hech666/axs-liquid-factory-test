@@ -412,7 +412,13 @@ static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) 
     [state.controllers addObject:controller];
     /* Ambiguous shared root: one journal/one glass, but no guessed ownership. */
     if (state.controllers.count>1) state.conflicted=YES;
-    if (state.conflicted) { (void)AxsHomeBackdropGlassTestWidgetRestore(state); return; }
+    if (state.conflicted) {
+        /* A shared-root conflict is temporary once only one observed owner
+         * remains; resume only after every old journal entry is restored. */
+        BOOL restored=AxsHomeBackdropGlassTestWidgetRestore(state);
+        if (!restored || state.controllers.count!=1) return;
+        state.conflicted=NO;
+    }
     CGRect bounds=root.bounds;
     CGFloat w=bounds.size.width,h=bounds.size.height;
     if (!isfinite(w) || !isfinite(h) || !isfinite(bounds.origin.x) || !isfinite(bounds.origin.y)) {
@@ -436,7 +442,18 @@ static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) 
     AxsHomeBackdropGlassTestNativeView *glass = state.glass;
     if (!glass) return;
     CGFloat radius = background.layer.cornerRadius;
-    if (!isfinite(radius) || radius <= 0.0) radius = root.layer.cornerRadius;
+    if (!isfinite(radius) || radius <= 0.0) {
+        radius = root.layer.cornerRadius;
+        /* Do not feed our previously clamped radius back into the next
+         * layout. Use the native baseline only while we still own this value;
+         * an external radius change remains the next layout's input. */
+        for (AxsHomeBackdropGlassTestWidgetChange *change in state.changes) {
+            if (change.installed && change.target==root.layer && [change.key isEqual:@"cornerRadius"] &&
+                AxsHomeBackdropGlassTestWidgetEqual(@(radius),change.applied)) {
+                radius=[change.original doubleValue]; break;
+            }
+        }
+    }
     if (!isfinite(radius) || radius <= 0.0) radius = 22.0;
     radius = MIN(radius, MIN(w,h)*0.5);
     glass.userInteractionEnabled = NO; glass.opaque = NO;
@@ -543,7 +560,11 @@ static void AxsHomeBackdropGlassTestWidgetInstall(AxsHomeBackdropGlassTestWidget
             @catch (__unused NSException *exception) { suppress=NO; }
             if (suppress) return 2;
             if (NSThread.isMainThread) (void)AxsHomeBackdropGlassTestWidgetRestore(AxsHomeBackdropGlassTestWidgetGetState(object,NO));
-            return ((NSInteger(*)(id,SEL))slot->original)(object,slot->selector);
+            NSInteger result=((NSInteger(*)(id,SEL))slot->original)(object,slot->selector);
+            /* A stale journal/geometry takes the native path, not a permanent
+             * teardown. Re-evaluate after UIKit has installed its new values. */
+            AxsHomeBackdropGlassTestWidgetAfter(object);
+            return result;
         });
     } else if (slot->argument == AxsHomeBackdropGlassTestWidgetNoArgument) {
         replacement = imp_implementationWithBlock(^(__unsafe_unretained UIViewController *object) {
@@ -555,6 +576,7 @@ static void AxsHomeBackdropGlassTestWidgetInstall(AxsHomeBackdropGlassTestWidget
                 if (suppress) return;
                 if (NSThread.isMainThread) (void)AxsHomeBackdropGlassTestWidgetRestore(AxsHomeBackdropGlassTestWidgetGetState(object,NO));
                 ((void(*)(id,SEL))slot->original)(object,slot->selector);
+                AxsHomeBackdropGlassTestWidgetAfter(object);
                 return;
             }
             ((void(*)(id,SEL))slot->original)(object,slot->selector);

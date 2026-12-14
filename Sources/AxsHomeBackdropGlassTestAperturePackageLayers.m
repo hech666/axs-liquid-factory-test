@@ -246,7 +246,7 @@ static BOOL AxsHomeBackdropGlassTestPackageMaskToAlpha(
         id contents = layer.contents;
         if (!contents) return NO;
         id cached = objc_getAssociatedObject(layer, AxsHomeBackdropGlassTestPackageMaskCacheKey);
-        if (cached && AxsHomeBackdropGlassTestPackageEqual(contents, cached)) {
+        if (cached && contents == cached) {
             AxsHomeBackdropGlassTestPackageTouchContents(journal, layer);
             return YES;
         }
@@ -280,6 +280,16 @@ static BOOL AxsHomeBackdropGlassTestPackageCleanLayer(
         CALayer *layer, AxsHomeBackdropGlassTestPackageJournal *journal) {
     if (!layer || !journal) return NO;
     @try {
+        // Original 0x26b1c leaves a cleared dark background nil on later calls.
+        // Keep a still-owned clear seen even though nil no longer decodes as dark;
+        // otherwise the unseen-generation sweep restores black every second call.
+        for (AxsHomeBackdropGlassTestPackageChange *change in journal.changes) {
+            if (change.target == layer && change.installed &&
+                [change.key isEqualToString:@"backgroundColor"] &&
+                AxsHomeBackdropGlassTestPackageChangeEqual(change,
+                    AxsHomeBackdropGlassTestPackageRead(layer, change.key), change.applied))
+                change.generation = journal.generation;
+        }
         Class backdropLayerClass = NSClassFromString(@"CABackdropLayer");
         CGRect bounds = layer.bounds;
         if ((backdropLayerClass && [layer isKindOfClass:backdropLayerClass]) ||

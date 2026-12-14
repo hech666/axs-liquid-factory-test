@@ -303,7 +303,7 @@ static void AxsHomeBackdropGlassTestOriginalQueueRecheck(id object,
     if (!AxsHomeBackdropGlassTestOriginalRechecks)
         AxsHomeBackdropGlassTestOriginalRechecks=[NSMutableArray array];
     for (AxsHomeBackdropGlassTestOriginalRecheck *pending in AxsHomeBackdropGlassTestOriginalRechecks)
-        if (pending.object==object) return; /* One record per live object in this batch. */
+        if (pending.object==object && pending.action==slot->action) return;
     if (AxsHomeBackdropGlassTestOriginalRechecks.count>=32) return;
     AxsHomeBackdropGlassTestOriginalRecheck *pending=[AxsHomeBackdropGlassTestOriginalRecheck new];
     pending.object=object; pending.action=slot->action;
@@ -333,12 +333,16 @@ static void AxsHomeBackdropGlassTestOriginalDrainRechecks(void) {
             @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
         }
     } @finally {
+        /* Dedup and the limit belong to this drain, not SpringBoard's lifetime.
+         * Keep records while draining to break nested cycles, then release them
+         * so the next real lifecycle event can enqueue the same object again. */
+        [AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];
         AxsHomeBackdropGlassTestOriginalDrainingRechecks=NO;
     }
 }
 static void AxsHomeBackdropGlassTestOriginalAfter(id object,
     AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
-    if (!object || AxsHomeBackdropGlassTestOriginalInReconcile) return;
+    if (!object || !slot) return;
     if (!NSThread.isMainThread) {
         __weak id weakObject=object;
         dispatch_async(dispatch_get_main_queue(),^{
@@ -348,11 +352,12 @@ static void AxsHomeBackdropGlassTestOriginalAfter(id object,
         return;
     }
     if (slot->owner && ![object isKindOfClass:slot->owner]) return;
-    if (AxsHomeBackdropGlassTestNativeTransactionActive()) {
-        /* Own setter callbacks are intentionally ignored; only exact original
-         * layout/window/ShortLook callbacks survive this active native pass. */
-        if (!AxsHomeBackdropGlassTestOriginalDrainingRechecks)
-            AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
+    if (AxsHomeBackdropGlassTestOriginalInReconcile ||
+        AxsHomeBackdropGlassTestNativeTransactionActive()) {
+        /* Never run Process recursively. Queue only original layout/window/
+         * ShortLook events; setter callbacks remain excluded. During a drain,
+         * unique replacement hosts append to the bounded current batch. */
+        AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
         return;
     }
     AxsHomeBackdropGlassTestOriginalInReconcile=YES;

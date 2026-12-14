@@ -256,11 +256,10 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(
     if (!change.installed) return YES;
     UIView *target = change.target;
     CALayer *layer = change.layer;
-    if (!target || !layer || target.layer != layer ||
-        (change.kind != AxsHomeBackdropGlassTestApertureChangeNeutralization &&
-         !AxsHomeBackdropGlassTestApertureLiveInContainer(state, target))) {
-        // Neutralization restores the exact weakly journaled UIView even after
-        // host replacement detached it; property comparison still guards ownership.
+    if (!target || !layer || target.layer != layer) {
+        // Both kinds restore the exact weakly journaled UIView, including an
+        // evidenced sibling background parent or a view detached by replacement.
+        // Per-property comparisons below still guard ownership.
         change.installed = NO;
         return YES;
     }
@@ -393,9 +392,25 @@ static BOOL AxsHomeBackdropGlassTestApertureNeutralize(
             [layer valueForKey:@"backgroundFilters"] == nil;
     } @catch (__unused NSException *exception) { return NO; }
 }
+// Exact role predicates at 0x2a774..0x2a8e0: controller background parents
+// are hidden unless identical to root; the selected MTMaterialView is hidden
+// unless it is the aperture container. Protect the host/foreground and ancestors.
+static BOOL AxsHomeBackdropGlassTestApertureBackgroundTargetAllowed(
+        AxsHomeBackdropGlassTestApertureState *state, UIView *host, UIView *target) {
+    if (!state || !target) return NO;
+    UIView *container = state.container;
+    if (!container || !host || target == host ||
+        target == container || target == state.glass ||
+        [container isDescendantOfView:target] || [host isDescendantOfView:target] ||
+        (state.glass && [state.glass isDescendantOfView:target])) return NO;
+    if (target == state.backgroundParent || target == state.subbackgroundParent)
+        return target != state.rootParent;
+    Class materialClass = NSClassFromString(@"MTMaterialView");
+    return materialClass && [target isKindOfClass:materialClass];
+}
 static BOOL AxsHomeBackdropGlassTestApertureSetHidden(
         AxsHomeBackdropGlassTestApertureState *state, UIView *target) {
-    if (!target || !AxsHomeBackdropGlassTestApertureLiveInContainer(state, target)) return NO;
+    if (!AxsHomeBackdropGlassTestApertureBackgroundTargetAllowed(state, state.host, target)) return NO;
     CALayer *layer = target.layer;
     if (!layer) return NO;
     AxsHomeBackdropGlassTestApertureChange *change =
@@ -451,15 +466,21 @@ static void AxsHomeBackdropGlassTestApertureRestoreState(
 }
 static NSArray<UIView *> *AxsHomeBackdropGlassTestAperturePureBackgrounds(
         AxsHomeBackdropGlassTestApertureState *state, UIView *host) {
-    // The original route chooses the first MTMaterialView below subbackground,
-    // then background, then the controller root; it hides only that native material.
+    // Original controller callback hides its two dedicated background parents
+    // as well as the first material found in subbackground/background/root order.
+    NSMutableArray<UIView *> *targets = [NSMutableArray array];
+    for (UIView *parent in @[state.backgroundParent ?: (id)NSNull.null,
+                             state.subbackgroundParent ?: (id)NSNull.null]) {
+        if (parent == (id)NSNull.null) continue;
+        if (AxsHomeBackdropGlassTestApertureBackgroundTargetAllowed(state, host, parent) &&
+            ![targets containsObject:parent]) [targets addObject:parent];
+    }
     UIView *material = AxsHomeBackdropGlassTestApertureFindMaterial(state.subbackgroundParent);
     if (!material) material = AxsHomeBackdropGlassTestApertureFindMaterial(state.backgroundParent);
     if (!material) material = AxsHomeBackdropGlassTestApertureFindMaterial(state.rootParent);
-    if (!material || material == state.rootParent || material == state.container || material == host ||
-        [host isDescendantOfView:material]) return @[];
-    if (![material isDescendantOfView:state.container]) return @[];
-    return @[material];
+    if (AxsHomeBackdropGlassTestApertureBackgroundTargetAllowed(state, host, material) &&
+        ![targets containsObject:material]) [targets addObject:material];
+    return targets;
 }
 static void AxsHomeBackdropGlassTestApertureRestoreStaleBackgrounds(
         AxsHomeBackdropGlassTestApertureState *state, NSArray<UIView *> *keep) {
