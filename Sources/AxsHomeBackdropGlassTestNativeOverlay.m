@@ -449,6 +449,16 @@ static void AxsHomeBackdropGlassTestNativeRemove(UIView *host) {
     if (complete) objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     /* A failed restoration retains its baseline and must complete before reuse. */
 }
+/* Keep only an established, still-attached notification glass across a transient
+ * route/window miss. Explicit feature disable and pending restore still clean up. */
+BOOL AxsHomeBackdropGlassTestCanRetainNotificationMaterial(UIView *host) {
+    if (!host || !NSThread.isMainThread) return NO;
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    if (!settings.enabled || !settings.bannerEnabled) return NO;
+    AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
+    return s && !s.pendingRestore && s.route==AxsHomeBackdropGlassTestNativeNotification &&
+        s.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer;
+}
 void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *host) {
     if (!host) return;
     if (!NSThread.isMainThread) { __weak UIView *weak=host;
@@ -475,17 +485,27 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         if (route!=AxsHomeBackdropGlassTestNativeNone) [AxsHomeBackdropGlassTestNativeHosts addObject:host];
         CGRect b=host.bounds;
         AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
-        if (!AxsHomeBackdropGlassTestNativeEnabled(route,settings) || !host.window ||
-            !isfinite(b.origin.x) || !isfinite(b.origin.y) || !isfinite(b.size.width) || !isfinite(b.size.height) ||
-            !isfinite(host.alpha) || b.size.width>4096 || b.size.height>4096) {
+        AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
+        BOOL supportedGeometry=isfinite(b.origin.x) && isfinite(b.origin.y) &&
+            isfinite(b.size.width) && isfinite(b.size.height) && isfinite(host.alpha) &&
+            b.size.width<=4096 && b.size.height<=4096;
+        BOOL establishedNotification=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host);
+        if (!supportedGeometry) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
+        /* Match original Liquidify: a material that temporarily leaves the
+         * notification route/window is a no-op, not a teardown. Its attached,
+         * established glass and journal survive until a real matching layout. */
+        if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;
+        if (!AxsHomeBackdropGlassTestNativeEnabled(route,settings) || !host.window) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
-        AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
-        if (s && (s.pendingRestore || s.route!=route || s.window!=host.window)) {
+        if (s && (s.pendingRestore || s.route!=route ||
+            (s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification)))) {
             AxsHomeBackdropGlassTestNativeRemove(host);
             s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
             if (s) return; // restoration failure, never discard its baseline
         }
+        if (s && route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification && s.window!=host.window)
+            s.window=host.window;
         /* Original 0x4c88 does not gate Quick/Search/Notification on host alpha.
          * The exact host may be in UIKit's fade transition; retaining its glass
          * and running the real update here avoids waiting for a later layout.
@@ -626,7 +646,9 @@ NSUInteger AxsHomeBackdropGlassTestScanDockMaterials(Class ignoredClass) {
 void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{AxsHomeBackdropGlassTestRefreshAllHosts();}); return; }
     for (UIView *host in AxsHomeBackdropGlassTestNativeHosts.allObjects) {
-        AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
+        BOOL transientNotificationMiss=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host) &&
+            AxsHomeBackdropGlassTestNativeRouteForHost(host)==AxsHomeBackdropGlassTestNativeNone;
+        if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
     (void)AxsHomeBackdropGlassTestScanDockMaterials(objc_getClass("MTMaterialView") ?: UIView.class);

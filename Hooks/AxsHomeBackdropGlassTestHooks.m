@@ -240,6 +240,11 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
         case AxsHomeBackdropGlassTestOriginalActionMaterial: {
             if (!view) return;
             AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
+            /* Original notification gates simply return on a transient missing
+             * route/window. Do not tear down a known-good attachment here; the
+             * next original layout/window event will reuse and reconcile it. */
+            BOOL notificationRouteMiss=route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window;
+            if (notificationRouteMiss && AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)) return;
             if (!view.window || !AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))
                 AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(view);
             else AxsHomeBackdropGlassTestReconcileDockMaterial(view);

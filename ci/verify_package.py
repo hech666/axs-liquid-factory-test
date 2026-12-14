@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.14+rh14-notification'
+VERSION = '0.1.15+rh15-notification'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -171,6 +171,15 @@ def verify_sources():
           'Original 0x4c88 does not gate Quick/Search/Notification on host alpha' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)' in native_overlay,
           'Quick/Search/Notification must retain transient alpha while preserving Dock semantics')
+    check('AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)' in hooks and
+          'route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window' in hooks and
+          'AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host)' in native_overlay and
+          's.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer' in native_overlay and
+          'if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;' in native_overlay and
+          '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))' in native_overlay and
+          'BOOL transientNotificationMiss=' in native_overlay and
+          'if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);' in native_overlay,
+          'Established notification attachment must survive transient window/route misses only')
     check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
           '@property(nonatomic,weak) id object;' in hooks and
           '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and
