@@ -647,7 +647,7 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{AxsHomeBackdropGlassTestRefreshAllHosts();}); return; }
     for (UIView *host in AxsHomeBackdropGlassTestNativeHosts.allObjects) {
         BOOL transientNotificationMiss=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host) &&
-            AxsHomeBackdropGlassTestNativeRouteForHost(host)==AxsHomeBackdropGlassTestNativeNone;
+            AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeNone;
         if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
