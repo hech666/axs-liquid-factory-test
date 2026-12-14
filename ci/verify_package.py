@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.11+rh11'
+VERSION = '0.1.12+rh12'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -56,12 +56,12 @@ def verify_sources():
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'Widget', 'Folder')}
-    check(set(files) == expected and len(files) == 9, 'Unexpected translation unit set')
+                 for suffix in ('Aperture', 'AperturePackageLayers', 'Widget', 'Folder')}
+    check(set(files) == expected and len(files) == 10, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
-          {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'QuartzCore'}, 'Framework boundary changed')
+          {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')
     check('Sources/Native/' + NAME + 'NativeMesh.m_CFLAGS += -fno-objc-arc' in make, 'Mesh must use MRC')
     check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
     native = '\n'.join(source(name) for name in files)
@@ -77,15 +77,18 @@ def verify_sources():
     hooks = source('Hooks/' + NAME + 'Hooks.m')
     routes = source('Headers/' + NAME + 'OriginalRoutes.h')
     aperture = source('Sources/' + NAME + 'Aperture.m')
+    aperture_package = source('Sources/' + NAME + 'AperturePackageLayers.m')
     widget = source('Sources/' + NAME + 'Widget.m')
     folder = source('Sources/' + NAME + 'Folder.m')
     preferences = source('Sources/' + NAME + 'Preferences.m')
     native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
     for token in ('AxsHomeBackdropGlassTestInstallApertureHooks();',
+                  'AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks();',
                   'AxsHomeBackdropGlassTestInstallWidgetHooks();',
                   'AxsHomeBackdropGlassTestInstallFolderHooks();'):
         check(token in hooks, 'Missing bounded route installation: ' + token)
     for token in ('AxsHomeBackdropGlassTestRefreshAperture();',
+                  'AxsHomeBackdropGlassTestRefreshAperturePackageLayers();',
                   'AxsHomeBackdropGlassTestRefreshWidgets();',
                   'AxsHomeBackdropGlassTestRefreshFolders();'):
         check(token in native_overlay, 'Missing activation/preferences refresh: ' + token)
@@ -106,21 +109,28 @@ def verify_sources():
         check(token in aperture, 'Aperture view/layer restoration contract missing: ' + token)
     check('AxsHomeBackdropGlassTestApertureApplySafe' in aperture and
           'AxsHomeBackdropGlassTestApertureReconciling = YES;' in aperture and
+          'AxsHomeBackdropGlassTestApertureNeutralize' in aperture and
+          'AxsHomeBackdropGlassTestApertureNeutralize(state, container)' in aperture and
+          'AxsHomeBackdropGlassTestApertureNeutralize(state, host)' in aperture and
+          'insertSubview:glass atIndex:0' in aperture and
           'settings.enabled && settings.dynamicIslandEnabled' not in aperture.split(
               'static void AxsHomeBackdropGlassTestApertureInstallOnMain(void)')[1].split(
               'void AxsHomeBackdropGlassTestInstallApertureHooks')[0],
-          'Aperture safe refresh or off-state later-install contract missing')
+          'Aperture safe refresh, original 2e248 neutralization, and off-state later-install contract missing')
     check('AxsHomeBackdropGlassTestFolderShouldSuppress' not in folder and
           '((void(*)(id,SEL,BOOL))slot->original)(obj,slot->selector,value);' in folder and
-          '![glass axs_homeBackdropNativeReady] ||\n                !AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget)' in folder,
+          'AxsHomeBackdropGlassTestFolderSuppress(root,s,&preflightBudget,NO)' in folder and
+          'AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget,YES)' in folder and
+          'phaseReady=[glass axs_homeBackdropNativeReady]' in folder,
           'Folder native visibility must wait for ready glass and preserve incoming setHidden')
     final_folder_update = folder.rfind('[glass axs_homeBackdropUpdateForHost:glass style:1];')
     check(final_folder_update >= 0 and
-          'if (![glass axs_homeBackdropNativeReady])' in folder[final_folder_update:],
+          'phaseReady=[glass axs_homeBackdropNativeReady]' in folder[final_folder_update:] and
+          'if (!phaseReady || !AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget,YES))' in folder[final_folder_update:],
           'Folder final glass update must restore native material on failure')
     folder_suppress=folder.split('static BOOL AxsHomeBackdropGlassTestFolderSuppress',1)[1].split('static CGFloat AxsHomeBackdropGlassTestFolderRadius',1)[0]
     check(0<=folder_suppress.find('r.installed=YES;')<folder_suppress.find('v.hidden=YES;'), 'Folder must journal before hide')
-    check('SpringBoard-only subset' in widget and
+    check('com.apple.springboard' in widget and
           'class_addMethod(cls,selector,replacement,types)' in widget,
           'Widget route scope or inherited-method safety contract missing')
     for token in ('MTMaterialView','setBackgroundColor:','traitCollectionDidChange:',
@@ -163,9 +173,14 @@ def verify_sources():
           '@property(nonatomic,weak) id object;' in hooks and
           'AxsHomeBackdropGlassTestOriginalDrainingRechecks' in hooks,
           'Bounded weak single-main-queue lifecycle recheck missing')
-    check('BOOL ready=completeScan && hosts.count>0,unsafeAncestor=NO;' in native_overlay and
-          'if (!hostReady) ready=NO;' in native_overlay,
-          'All notification material hosts must be ready before dimming hide')
+    check('AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(root)' in native_overlay and
+          'material && AxsHomeBackdropGlassTestOriginalRouteForHost(material)==AxsHomeBackdropGlassTestOriginalRouteNotification' in native_overlay and
+          'AxsHomeBackdropGlassTestNativeSet(s,view,@"hidden",@YES,NO)' in native_overlay and
+          'AxsHomeBackdropGlassTestNativeSet(s,view,@"alpha",@0.0,NO)' in native_overlay and
+          'AxsHomeBackdropGlassTestNativeSet(s,layer,@"opacity",@0.0,NO)' in native_overlay and
+          'BOOL syncedCorners=' in native_overlay and
+          'CollectNotificationHosts' not in native_overlay,
+          'Notification dimming must follow original single-preview host, UIView hidden/alpha and corners')
     check('BOOL pending=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey)!=nil;' in native_overlay and
           '[AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root]' in native_overlay,
           'Failed notification journal must stay eligible for refresh')

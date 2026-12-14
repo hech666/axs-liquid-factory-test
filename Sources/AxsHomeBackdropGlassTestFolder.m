@@ -10,9 +10,11 @@
 #include <string.h>
 
 /* Isolated SpringBoard-only 0x67f4-0x6974 / 0x8418 route adaptation.
- * Glass belongs to the exact folder root, NOT its descendant MTMaterialView.
+ * 0x87f0 owns a UIView at index zero of the exact folder root, NOT a
+ * layer-only attachment or an overlay inside its descendant MTMaterialView.
+ * Preserve its root-first phase, then 0x8418's material-first reconciliation.
  * Original 0x8028's two-second display-link corner driver is deliberately NOT
- * ported: prepare/cleanup reconcile once, plus one coalesced lifecycle recheck.
+ * ported: only the existing prepare/cleanup and lifecycle events reconcile.
  * No App Library category pods, full-screen Home, global UIView hooks or timers.
  * The unrelated controller-background weighting preference is not implemented. */
 static char AxsHomeBackdropGlassTestFolderStateKey;
@@ -22,6 +24,18 @@ static BOOL AxsHomeBackdropGlassTestFolderDraining;
 static NSUInteger AxsHomeBackdropGlassTestFolderInstallEvents;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestFolderRoots;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestFolderPending;
+
+/* A UIView now owns the layer attachment. Remove BOTH before dropping its
+ * root-owned state; a failed detach must keep that owner/journal for retry. */
+static BOOL AxsHomeBackdropGlassTestFolderDetach(AxsHomeBackdropGlassTestNativeView *glass) {
+    if (!glass) return YES;
+    BOOL complete=YES;
+    @try { [glass removeFromSuperview]; }
+    @catch (__unused NSException *exception) { complete=NO; }
+    @try { [glass.layer removeFromSuperlayer]; }
+    @catch (__unused NSException *exception) { complete=NO; }
+    return complete && !glass.superview && !glass.layer.superlayer;
+}
 
 @interface AxsHomeBackdropGlassTestFolderChange : NSObject
 @property(nonatomic,weak) UIView *view;
@@ -40,7 +54,7 @@ static NSHashTable<UIView *> *AxsHomeBackdropGlassTestFolderPending;
 @property(nonatomic) BOOL pendingRestore;
 @end
 @implementation AxsHomeBackdropGlassTestFolderState
-- (void)dealloc { [_glass.layer removeFromSuperlayer]; }
+- (void)dealloc { (void)AxsHomeBackdropGlassTestFolderDetach(_glass); }
 @end
 
 static BOOL AxsHomeBackdropGlassTestFolderEnabled(void) {
@@ -134,8 +148,7 @@ static BOOL AxsHomeBackdropGlassTestFolderRestoreChange(AxsHomeBackdropGlassTest
 static BOOL AxsHomeBackdropGlassTestFolderRemove(UIView *root) {
     AxsHomeBackdropGlassTestFolderState *s=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestFolderStateKey);
     if (!s) return YES;
-    [s.glass.layer removeFromSuperlayer];
-    BOOL complete=YES;
+    BOOL complete=AxsHomeBackdropGlassTestFolderDetach(s.glass);
     for (AxsHomeBackdropGlassTestFolderChange *r in s.changes.reverseObjectEnumerator)
         if (!AxsHomeBackdropGlassTestFolderRestoreChange(r)) complete=NO;
     s.pendingRestore=!complete;
@@ -147,7 +160,7 @@ static BOOL AxsHomeBackdropGlassTestFolderRemove(UIView *root) {
 }
 
 static BOOL AxsHomeBackdropGlassTestFolderSuppress(UIView *root,
-        AxsHomeBackdropGlassTestFolderState *s,NSUInteger *budget) {
+        AxsHomeBackdropGlassTestFolderState *s,NSUInteger *budget,BOOL apply) {
     NSMutableArray<UIView *> *materials=[NSMutableArray array];
     NSMutableArray<UIView *> *stack=[NSMutableArray arrayWithArray:root.subviews];
     while (stack.count) {
@@ -159,6 +172,13 @@ static BOOL AxsHomeBackdropGlassTestFolderSuppress(UIView *root,
         else [stack addObjectsFromArray:v.subviews.copy]; /* original stops at MTMaterialView */
     }
     NSMutableSet *live=[NSMutableSet setWithArray:materials];
+    if (!apply) {
+        for (UIView *v in materials) {
+            NSUInteger layerBudget=512;
+            if (AxsHomeBackdropGlassTestFolderForeground(v.layer,&layerBudget)) return NO;
+        }
+        return YES;
+    }
     for (AxsHomeBackdropGlassTestFolderChange *r in s.changes.copy) {
         UIView *v=r.view;
         if (!v || ![live containsObject:v]) {
@@ -171,11 +191,10 @@ static BOOL AxsHomeBackdropGlassTestFolderSuppress(UIView *root,
         AxsHomeBackdropGlassTestFolderChange *r=objc_getAssociatedObject(v,&AxsHomeBackdropGlassTestFolderChangeKey);
         NSUInteger layerBudget=512;
         if (AxsHomeBackdropGlassTestFolderForeground(layer,&layerBudget)) {
-            if (r && r.installed) {
-                if (!AxsHomeBackdropGlassTestFolderRestoreChange(r)) return NO;
-                [s.changes removeObject:r];
-            }
-            continue;
+            /* Fail closed for the WHOLE folder instance. Retain the journal
+             * so Remove can compare-before-write restore every stock material;
+             * never leave stock visible behind an active glass view. */
+            return NO;
         }
         if (r && r.installed && v.hidden && layer.hidden) continue;
         BOOL before=v.hidden, layerBefore=v.layer.hidden;
@@ -200,6 +219,18 @@ static CGFloat AxsHomeBackdropGlassTestFolderRadius(UIView *root,UIView *materia
         r=scaled>1.0?scaled:14.0; /* original binary64 radius constant */
     }
     if (r<=0.0) r=39.0; /* folder background's recovered 0x69638 default */
+    return isfinite(r)?r:0.0;
+}
+static CGFloat AxsHomeBackdropGlassTestFolderSettledRadius(UIView *root,UIView *material,BOOL icon) {
+    CGFloat r=material.layer.cornerRadius;
+    if (r<=0.0) r=root.layer.cornerRadius;
+    if (r<=0.0 && icon) {
+        CGRect b=root.bounds;
+        CGFloat small=b.size.width<b.size.height?b.size.width:b.size.height;
+        CGFloat scaled=small*0x1.ca233a0000000p-3;
+        r=scaled>1.0?scaled:14.0;
+    }
+    if (r<=0.0) r=39.0;
     return isfinite(r)?r:0.0;
 }
 static void AxsHomeBackdropGlassTestFolderCopyAnimations(CALayer *src,CALayer *dst,BOOL cornersOnly) {
@@ -248,39 +279,80 @@ static void AxsHomeBackdropGlassTestFolderApply(UIView *root) {
         NSUInteger budget=512,findBudget=512; BOOL complete=YES;
         UIView *material=AxsHomeBackdropGlassTestFolderFindMaterial(root,8,&findBudget,&complete);
         if (!complete || s.window!=root.window) { (void)AxsHomeBackdropGlassTestFolderRemove(root); return; }
+        NSUInteger preflightBudget=512;
+        if (!AxsHomeBackdropGlassTestFolderSuppress(root,s,&preflightBudget,NO)) {
+            (void)AxsHomeBackdropGlassTestFolderRemove(root); return;
+        }
         AxsHomeBackdropGlassTestNativeView *glass=s.glass;
+        CGFloat visibleAlpha=glass.alpha;
         CGFloat radius=AxsHomeBackdropGlassTestFolderRadius(root,material,icon);
-        [CATransaction begin]; [CATransaction setDisableActions:YES];
+        UIView *visualSource=material?:root;
+        BOOL phaseReady=NO;
         @try {
-            glass.frame=root.bounds; glass.contentScaleFactor=root.window.screen.scale;
-            glass.layer.contentsScale=root.window.screen.scale;
-            glass.overrideUserInterfaceStyle=root.traitCollection.userInterfaceStyle;
-            glass.layer.cornerRadius=radius; glass.layer.cornerCurve=(material?:root).layer.cornerCurve;
-            glass.layer.maskedCorners=(material?:root).layer.maskedCorners; glass.clipsToBounds=YES;
-            CGFloat edge=1+22*settings.refractionThickness, strength=40*settings.dispersion;
-            BOOL modern=[NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17,0,0}];
-            glass.refractionHeightOverride=@(edge); glass.refractionStrengthOverride=@(strength);
-            glass.blurRadiusOverride=@((modern?4.0:12.0)*settings.blur);
-            if (glass.layer.superlayer!=root.layer || root.layer.sublayers.firstObject!=glass.layer) {
-                [glass.layer removeFromSuperlayer]; [root.layer insertSublayer:glass.layer atIndex:0];
+            [CATransaction begin]; [CATransaction setDisableActions:YES];
+            @try {
+                /* Keep the owned glass closed through setup and the
+                 * foreground-safe native suppression, without animating it. */
+                glass.hidden=YES; glass.alpha=0.0;
+                glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+                glass.frame=root.bounds; glass.contentScaleFactor=root.window.screen.scale;
+                glass.layer.contentsScale=root.window.screen.scale;
+                glass.overrideUserInterfaceStyle=root.traitCollection.userInterfaceStyle;
+                glass.layer.cornerRadius=radius; glass.layer.cornerCurve=visualSource.layer.cornerCurve;
+                glass.layer.maskedCorners=visualSource.layer.maskedCorners; glass.clipsToBounds=YES;
+                CGFloat edge=1+22*settings.refractionThickness, strength=40*settings.dispersion;
+                BOOL modern=[NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17,0,0}];
+                glass.refractionHeightOverride=@(edge); glass.refractionStrengthOverride=@(strength);
+                glass.blurRadiusOverride=@((modern?4.0:12.0)*settings.blur);
+                if (glass.superview!=root || root.subviews.firstObject!=glass ||
+                    glass.layer.superlayer!=root.layer || root.layer.sublayers.firstObject!=glass.layer) {
+                    /* 0x87f0 owns a UIView at root.subviews[0], not a bare
+                     * CALayer; detach any legacy layer-only attachment. */
+                    [glass removeFromSuperview]; [glass.layer removeFromSuperlayer];
+                    [root insertSubview:glass atIndex:0];
+                }
+                if (glass.superview==root && root.subviews.firstObject==glass &&
+                    glass.layer.superlayer==root.layer && root.layer.sublayers.firstObject==glass.layer) {
+                    /* 0x87f0: root ALL animations, material corner subset,
+                     * then native update. Copies preserve CA timing but have
+                     * nil delegates so no duplicate completion callbacks. */
+                    AxsHomeBackdropGlassTestFolderCopyAnimations(root.layer,glass.layer,NO);
+                    if (material) AxsHomeBackdropGlassTestFolderCopyAnimations(material.layer,glass.layer,YES);
+                    [glass axs_homeBackdropUpdateForHost:glass style:1];
+                    phaseReady=[glass axs_homeBackdropNativeReady];
+                }
+            } @finally { [CATransaction commit]; }
+            if (!phaseReady) { (void)AxsHomeBackdropGlassTestFolderRemove(root); return; }
+
+            /* 0x8418 second phase: material radius wins; copy its complete
+             * animation set plus corner subset, properties and alpha, update. */
+            phaseReady=NO;
+            [CATransaction begin]; [CATransaction setDisableActions:YES];
+            @try {
+                if (material) {
+                    glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderSettledRadius(root,material,icon);
+                    glass.layer.maskedCorners=material.layer.maskedCorners;
+                    glass.layer.cornerCurve=material.layer.cornerCurve;
+                    if (glass.alpha!=material.alpha) glass.alpha=material.alpha;
+                    visibleAlpha=material.alpha;
+                    glass.alpha=0.0;
+                    AxsHomeBackdropGlassTestFolderCopyAnimations(material.layer,glass.layer,NO);
+                    AxsHomeBackdropGlassTestFolderCopyAnimations(material.layer,glass.layer,YES);
+                } else {
+                    glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderSettledRadius(root,nil,icon);
+                }
+                [glass axs_homeBackdropUpdateForHost:glass style:1];
+                phaseReady=[glass axs_homeBackdropNativeReady];
+            } @finally { [CATransaction commit]; }
+            if (!phaseReady || !AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget,YES)) {
+                (void)AxsHomeBackdropGlassTestFolderRemove(root); return;
             }
-            [glass axs_homeBackdropUpdateForHost:glass style:1];
-            if (![glass axs_homeBackdropNativeReady] ||
-                !AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget)) {
-                [glass.layer removeFromSuperlayer]; (void)AxsHomeBackdropGlassTestFolderRemove(root); return;
-            }
-            AxsHomeBackdropGlassTestFolderCopyAnimations(root.layer,glass.layer,NO);
-            if (material) AxsHomeBackdropGlassTestFolderCopyAnimations(material.layer,glass.layer,YES);
-            glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderRadius(root,material,icon);
-            [glass axs_homeBackdropUpdateForHost:glass style:1];
-            if (![glass axs_homeBackdropNativeReady]) {
-                [glass.layer removeFromSuperlayer];
-                (void)AxsHomeBackdropGlassTestFolderRemove(root);
-                return;
-            }
+            [CATransaction begin]; [CATransaction setDisableActions:YES];
+            @try { glass.hidden=NO; glass.alpha=visibleAlpha; }
+            @finally { [CATransaction commit]; }
         } @catch (__unused NSException *exception) {
             (void)AxsHomeBackdropGlassTestFolderRemove(root);
-        } @finally { [CATransaction commit]; }
+        }
     } @finally { AxsHomeBackdropGlassTestFolderBusy=NO; }
 }
 
@@ -369,8 +441,14 @@ static BOOL AxsHomeBackdropGlassTestFolderInstallOne(AxsHomeBackdropGlassTestFol
     slot->owner=cls;slot->selector=sel;slot->original=original;
     if (slot->arg==AxsHomeBackdropGlassTestFolderArgNone) {
         slot->replacement=imp_implementationWithBlock(^(__unsafe_unretained id obj){
+            BOOL cleanup=slot->event==AxsHomeBackdropGlassTestFolderEventAnimator &&
+                strcmp(slot->sel,"_cleanupAnimation")==0;
+            /* Liquidify 0x81a0 reads/synchronizes targetIconView BEFORE the
+             * original cleanup invalidates transition state. Prepare remains
+             * the ordinary original-then-reconcile sequence. */
+            if (cleanup) AxsHomeBackdropGlassTestFolderDispatch(obj,slot->event);
             ((void(*)(id,SEL))slot->original)(obj,slot->selector);
-            AxsHomeBackdropGlassTestFolderDispatch(obj,slot->event);
+            if (!cleanup) AxsHomeBackdropGlassTestFolderDispatch(obj,slot->event);
         });
     } else if (slot->arg==AxsHomeBackdropGlassTestFolderArgBool) {
         slot->replacement=imp_implementationWithBlock(^(__unsafe_unretained id obj,BOOL value){
@@ -384,7 +462,10 @@ static BOOL AxsHomeBackdropGlassTestFolderInstallOne(AxsHomeBackdropGlassTestFol
         });
     }
     if (!slot->replacement) return NO;
-    (void)class_replaceMethod(cls,sel,slot->replacement,types);
+    /* class_addMethod materializes an inherited selector on the exact target
+     * class; only replace a method already owned by that class. */
+    if (!class_addMethod(cls,sel,slot->replacement,types))
+        (void)class_replaceMethod(cls,sel,slot->replacement,types);
     Method installed=class_getInstanceMethod(cls,sel);
     if (!installed||method_getImplementation(installed)!=slot->replacement) return NO;
     slot->installed=YES; return YES;

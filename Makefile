@@ -13,6 +13,7 @@ AxsHomeBackdropGlassTest_FILES = \
     Sources/AxsHomeBackdropGlassTestPreferences.m \
     Sources/AxsHomeBackdropGlassTestNativeOverlay.m \
     Sources/AxsHomeBackdropGlassTestAperture.m \
+    Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
     Sources/AxsHomeBackdropGlassTestWidget.m \
     Sources/AxsHomeBackdropGlassTestFolder.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
@@ -23,7 +24,7 @@ AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Na
 Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m_CFLAGS += -fno-objc-arc
-AxsHomeBackdropGlassTest_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics QuartzCore
+AxsHomeBackdropGlassTest_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

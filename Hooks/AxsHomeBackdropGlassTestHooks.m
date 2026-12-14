@@ -2,6 +2,7 @@
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestOriginalRoutes.h"
 #import "AxsHomeBackdropGlassTestAperture.h"
+#import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import "AxsHomeBackdropGlassTestWidget.h"
 #import "AxsHomeBackdropGlassTestFolder.h"
 #import <objc/runtime.h>
@@ -297,7 +298,7 @@ static BOOL AxsHomeBackdropGlassTestOriginalRecheckEvent(id object,
 static void AxsHomeBackdropGlassTestOriginalDrainRechecks(void);
 static void AxsHomeBackdropGlassTestOriginalQueueRecheck(id object,
     AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
-    if (!NSThread.isMainThread || AxsHomeBackdropGlassTestOriginalDrainingRechecks ||
+    if (!NSThread.isMainThread ||
         !AxsHomeBackdropGlassTestOriginalRecheckEvent(object,slot)) return;
     if (!AxsHomeBackdropGlassTestOriginalRechecks)
         AxsHomeBackdropGlassTestOriginalRechecks=[NSMutableArray array];
@@ -307,7 +308,8 @@ static void AxsHomeBackdropGlassTestOriginalQueueRecheck(id object,
     AxsHomeBackdropGlassTestOriginalRecheck *pending=[AxsHomeBackdropGlassTestOriginalRecheck new];
     pending.object=object; pending.action=slot->action;
     [AxsHomeBackdropGlassTestOriginalRechecks addObject:pending];
-    if (AxsHomeBackdropGlassTestOriginalRecheckScheduled) return;
+    if (AxsHomeBackdropGlassTestOriginalRecheckScheduled ||
+        AxsHomeBackdropGlassTestOriginalDrainingRechecks) return;
     AxsHomeBackdropGlassTestOriginalRecheckScheduled=YES;
     dispatch_async(dispatch_get_main_queue(),^{ AxsHomeBackdropGlassTestOriginalDrainRechecks(); });
 }
@@ -315,15 +317,16 @@ static void AxsHomeBackdropGlassTestOriginalDrainRechecks(void) {
     NSCAssert(NSThread.isMainThread,@"Drain original lifecycle rechecks on main thread");
     AxsHomeBackdropGlassTestOriginalRecheckScheduled=NO;
     if (AxsHomeBackdropGlassTestOriginalDrainingRechecks) return;
-    NSArray<AxsHomeBackdropGlassTestOriginalRecheck *> *batch=AxsHomeBackdropGlassTestOriginalRechecks.copy;
-    [AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];
     AxsHomeBackdropGlassTestOriginalDrainingRechecks=YES;
     @try {
+        /* Keep processed records until this batch ends: identity dedup permits
+         * a newly rebuilt OTHER host, but never re-enters the same object.
+         * Count includes appended events and is capped at 32 by QueueRecheck. */
         NSUInteger processed=0;
-        for (AxsHomeBackdropGlassTestOriginalRecheck *pending in batch) {
+        while (processed<AxsHomeBackdropGlassTestOriginalRechecks.count && processed<32) {
+            AxsHomeBackdropGlassTestOriginalRecheck *pending=AxsHomeBackdropGlassTestOriginalRechecks[processed++];
             id object=pending.object;
-            if (!object || processed>=32) continue;
-            ++processed;
+            if (!object) continue;
             AxsHomeBackdropGlassTestOriginalInReconcile=YES;
             @try { AxsHomeBackdropGlassTestOriginalProcess(object,pending.action); }
             @catch (__unused NSException *exception) { /* Keep native state and journal ownership intact. */ }
@@ -412,6 +415,7 @@ static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
     if (!AxsHomeBackdropGlassTestOriginalDidInitialScan)
         AxsHomeBackdropGlassTestOriginalDidInitialScan=AxsHomeBackdropGlassTestOriginalScanWindows();
     AxsHomeBackdropGlassTestInstallApertureHooks();
+    AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks();
     AxsHomeBackdropGlassTestInstallWidgetHooks();
     AxsHomeBackdropGlassTestInstallFolderHooks();
 }

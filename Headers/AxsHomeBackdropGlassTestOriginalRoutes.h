@@ -172,6 +172,16 @@ static inline UIView * _Nullable AxsHomeBackdropGlassTestOriginalNotificationSta
     if (!view) view = AxsHomeBackdropGlassTestOriginalIvarView(manager, "_stackDimmingView");
     return view;
 }
+static inline UIView * _Nullable AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(id preview) {
+    if (![preview isKindOfClass:UIView.class]) return nil;
+    /* Liquidify 0xbcec first asks the preview for backgroundMaterialView; only
+     * if absent does it DFS MTMaterialView to depth 6. Do not select an
+     * arbitrary later card from a whole ShortLook subtree. */
+    UIView *view=AxsHomeBackdropGlassTestOriginalKVCView(preview,@"backgroundMaterialView");
+    if (view) return view;
+    Class materialClass=NSClassFromString(@"MTMaterialView");
+    return materialClass ? AxsHomeBackdropGlassTestOriginalFindDescendant(preview,materialClass,6) : nil;
+}
 /* Notification controller lookup (0xbb78): KVC viewForPreview first, then
    view only when UIKit says it is already loaded. Never call loadView. */
 static inline UIView * _Nullable AxsHomeBackdropGlassTestOriginalNotificationViewForController(id controller) {

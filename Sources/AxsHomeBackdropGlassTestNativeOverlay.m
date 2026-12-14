@@ -3,6 +3,7 @@
 #import "AxsHomeBackdropGlassTestNativeView.h"
 #import "AxsHomeBackdropGlassTestOriginalRoutes.h"
 #import "AxsHomeBackdropGlassTestAperture.h"
+#import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import "AxsHomeBackdropGlassTestWidget.h"
 #import "AxsHomeBackdropGlassTestFolder.h"
 #import <objc/runtime.h>
@@ -104,9 +105,13 @@ static BOOL AxsHomeBackdropGlassTestNativeRestore(AxsHomeBackdropGlassTestNative
     for (AxsHomeBackdropGlassTestNativeChange *r in s.changes.reverseObjectEnumerator) {
         id target=r.target,current=nil;
         if (!r.installed) continue;
-        BOOL detachedAuxiliary=s.allowDetachedLayerRestore && [target isKindOfClass:CALayer.class] &&
+        BOOL detachedAuxiliaryLayer=s.allowDetachedLayerRestore && [target isKindOfClass:CALayer.class] &&
             ([r.key isEqual:@"opacity"] || [r.key isEqual:@"hidden"]);
-        if (!target || (!AxsHomeBackdropGlassTestNativeLive(s,target) && !detachedAuxiliary)) {
+        BOOL detachedAuxiliaryView=s.allowDetachedLayerRestore && [target isKindOfClass:UIView.class] &&
+            [(UIView *)target layer]==s.auxiliaryLayer &&
+            ([r.key isEqual:@"hidden"] || [r.key isEqual:@"alpha"]);
+        if (!target || (!AxsHomeBackdropGlassTestNativeLive(s,target) &&
+            !detachedAuxiliaryLayer && !detachedAuxiliaryView)) {
             r.installed=NO; continue;
         }
         if (!AxsHomeBackdropGlassTestNativeRead(target,r.key,&current)) { complete=NO; continue; }
@@ -277,6 +282,17 @@ static BOOL AxsHomeBackdropGlassTestNativeFilters(AxsHomeBackdropGlassTestNative
 static BOOL AxsHomeBackdropGlassTestNativeHide(AxsHomeBackdropGlassTestNativeAttachment *s,CALayer *layer) {
     NSUInteger budget=1024;
     if (layer==s.host.layer || AxsHomeBackdropGlassTestNativeCarriesForeground(layer,&budget)) return YES;
+    /* Liquidify's notification 0xbcec hides the stack-dimming UIView itself:
+     * hidden=YES, alpha=0, and layer.opacity=0. Do not substitute a private
+     * layer.hidden write; UIKit can recreate that layer state during layout. */
+    if (s.route==AxsHomeBackdropGlassTestNativeNotification && layer==s.auxiliaryLayer) {
+        id delegate=layer.delegate;
+        if (![delegate isKindOfClass:UIView.class] || ((UIView *)delegate).layer!=layer) return NO;
+        UIView *view=(UIView *)delegate;
+        return AxsHomeBackdropGlassTestNativeSet(s,view,@"hidden",@YES,NO) &&
+            AxsHomeBackdropGlassTestNativeSet(s,view,@"alpha",@0.0,NO) &&
+            AxsHomeBackdropGlassTestNativeSet(s,layer,@"opacity",@0.0,NO);
+    }
     return AxsHomeBackdropGlassTestNativeSet(s,layer,@"opacity",@0.0,NO) &&
         AxsHomeBackdropGlassTestNativeSet(s,layer,@"hidden",@YES,NO);
 }
@@ -353,9 +369,6 @@ static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTest
         isfinite(bounds.size.width) && isfinite(bounds.size.height) &&
         bounds.size.width>1.0 && bounds.size.height>1.0 &&
         bounds.size.width<=4096.0 && bounds.size.height<=4096.0;
-    if (routeMayUnhide && host.window && host.window==s.window && finitePositiveBounds &&
-        AxsHomeBackdropGlassTestNativeRouteFor(host)==s.route &&
-        !AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)) return NO;
     if (s.route==AxsHomeBackdropGlassTestNativeSearch) {
         /* Original de3c precedes 4c88. Keep the paired colors as one journal
          * record; clipsToBounds and masksToBounds share only the layer record. */
@@ -366,8 +379,13 @@ static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTest
             !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerCurve",kCACornerCurveContinuous,NO)) return NO;
     }
     NSUInteger views=512,layers=4096;
-    BOOL ok=AxsHomeBackdropGlassTestNativeViewPass(s,host,6,YES,&views,&layers) &&
-        AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"masksToBounds",@YES,NO);
+    BOOL ok=AxsHomeBackdropGlassTestNativeViewPass(s,host,6,YES,&views,&layers);
+    /* Match 4e34 -> 4e40 -> 4e4c: neutralize the current native tree,
+     * then show/clip only the exact routed host, before updating glass. */
+    if (ok && routeMayUnhide && host.window && host.window==s.window && finitePositiveBounds &&
+        AxsHomeBackdropGlassTestNativeRouteFor(host)==s.route)
+        ok=AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO);
+    if (ok) ok=AxsHomeBackdropGlassTestNativeSet(s,host,@"clipsToBounds",@YES,NO);
     if (ok && s.route==AxsHomeBackdropGlassTestNativeSearch) {
         CGFloat radius=AxsHomeBackdropGlassTestNativeRadius(host,s.route);
         ok=AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerRadius",@(radius),NO) &&
@@ -509,16 +527,10 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
                 [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
             }
-            AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
-            [glass axs_homeBackdropUpdateForHost:glass style:1];
-            if (![glass axs_homeBackdropNativeReady]) {
-                AxsHomeBackdropGlassTestNativeRemove(host); return;
-            }
-            /* Reapply the original neutralization on THIS live tree. Do not
-             * restore effect/blur just to clear it again on every layout: that
-             * would rebuild an otherwise stable UIKit material each time.
-             * The setters preserve still-owned baselines and rebase real native
-             * changes in place. Detached old subtree records are relinquished. */
+            /* Original 4c88 performs a9bc before the first update. The factory
+             * has already probed required CA capabilities; keep all native writes
+             * journaled in this transaction and restore if the final update fails.
+             * Do not restore/recreate effect trees merely to clear them again. */
             NSMutableArray *liveChanges=[NSMutableArray array];
             for (AxsHomeBackdropGlassTestNativeChange *change in s.changes)
                 if (change.target && AxsHomeBackdropGlassTestNativeLive(s,change.target))
@@ -590,6 +602,7 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
     for (UIView *root in AxsHomeBackdropGlassTestNativeNotificationRoots.allObjects)
         AxsHomeBackdropGlassTestReconcileNotificationRoot(root);
     AxsHomeBackdropGlassTestRefreshAperture();
+    AxsHomeBackdropGlassTestRefreshAperturePackageLayers();
     AxsHomeBackdropGlassTestRefreshWidgets();
     AxsHomeBackdropGlassTestRefreshFolders();
 }
@@ -615,18 +628,6 @@ static BOOL AxsHomeBackdropGlassTestNativeNotificationJournalOwns(AxsHomeBackdro
     }
     return YES;
 }
-static BOOL AxsHomeBackdropGlassTestNativeCollectNotificationHosts(UIView *view,
-    NSUInteger *budget,NSMutableArray<UIView *> *hosts) {
-    if (!view) return YES;
-    if (!*budget) return NO;
-    --*budget;
-    if (AxsHomeBackdropGlassTestNativeOwn(view)) return YES;
-    if (AxsHomeBackdropGlassTestNativeRouteFor(view)==AxsHomeBackdropGlassTestNativeNotification)
-        [hosts addObject:view];
-    for (UIView *child in view.subviews.copy)
-        if (!AxsHomeBackdropGlassTestNativeCollectNotificationHosts(child,budget,hosts)) return NO;
-    return YES;
-}
 void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
     if (!root) return;
     if (!NSThread.isMainThread) {
@@ -645,21 +646,17 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
         BOOL active=settings.enabled && settings.bannerEnabled && root.window &&
             AxsHomeBackdropGlassTestOriginalIsKind(root,@"NCNotificationShortLookView");
         UIView *dimming=active ? AxsHomeBackdropGlassTestNativeNotificationDimming(root) : nil;
-        NSMutableArray<UIView *> *hosts=[NSMutableArray array];
-        NSUInteger budget=1024;
-        BOOL completeScan=active && dimming && dimming!=root && [dimming isDescendantOfView:root] &&
-            AxsHomeBackdropGlassTestNativeCollectNotificationHosts(root,&budget,hosts);
-        BOOL ready=completeScan && hosts.count>0,unsafeAncestor=NO;
-        if (completeScan) for (UIView *host in hosts) {
-            /* Protect every actual native host before using NativeReady; do not
-             * allow dimming to swallow a host that is still being rebuilt. */
-            if (host==dimming || [host isDescendantOfView:dimming]) unsafeAncestor=YES;
-            AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
-            BOOL hostReady=s.route==AxsHomeBackdropGlassTestNativeNotification && s.glass &&
-                s.glass.layer.superlayer==host.layer && [s.glass axs_homeBackdropNativeReady];
-            if (!hostReady) ready=NO;
-        }
-        BOOL canHide=completeScan && !unsafeAncestor && ready;
+        UIView *material=active ? AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(root) : nil;
+        BOOL candidate=active && dimming && dimming!=root && [dimming isDescendantOfView:root] &&
+            material && AxsHomeBackdropGlassTestOriginalRouteForHost(material)==AxsHomeBackdropGlassTestOriginalRouteNotification;
+        AxsHomeBackdropGlassTestNativeAttachment *materialState=candidate ?
+            objc_getAssociatedObject(material,&AxsHomeBackdropGlassTestNativeStateKey) : nil;
+        BOOL materialReady=materialState.route==AxsHomeBackdropGlassTestNativeNotification && materialState.glass &&
+            materialState.glass.layer.superlayer==material.layer && [materialState.glass axs_homeBackdropNativeReady];
+        /* Original bcec operates on one preview's selected backgroundMaterialView
+         * (or first depth-6 MTMaterialView), not every MTMaterialView in every
+         * card beneath the ShortLook root. */
+        BOOL canHide=candidate && materialReady;
         if (canHide) {
             NSUInteger foregroundBudget=1024;
             canHide=!AxsHomeBackdropGlassTestNativeCarriesForeground(dimming.layer,&foregroundBudget);
@@ -673,7 +670,11 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
             return;
         }
         if (journal && journal.host==root && journal.window==root.window &&
-            journal.auxiliaryLayer==dimming.layer && AxsHomeBackdropGlassTestNativeNotificationJournalOwns(journal)) return;
+            journal.auxiliaryLayer==dimming.layer &&
+            fabs(dimming.layer.cornerRadius-material.layer.cornerRadius)<0.001 &&
+            dimming.layer.maskedCorners==material.layer.maskedCorners &&
+            AxsHomeBackdropGlassTestNativeEqual(dimming.layer.cornerCurve,material.layer.cornerCurve) &&
+            AxsHomeBackdropGlassTestNativeNotificationJournalOwns(journal)) return;
         if (journal) {
             if (!AxsHomeBackdropGlassTestNativeRestore(journal)) return;
             objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -683,7 +684,13 @@ void AxsHomeBackdropGlassTestReconcileNotificationRoot(UIView *root) {
         journal.allowDetachedLayerRestore=YES; journal.auxiliaryLayer=dimming.layer;
         journal.changes=[NSMutableArray array];
         objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,journal,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        if (!AxsHomeBackdropGlassTestNativeHide(journal,dimming.layer) || !journal.changes.count) {
+        /* Recovered bcec: make the stack dimming surface follow the selected
+         * notification material's exact radius, masked corners and curve. */
+        BOOL syncedCorners=
+            AxsHomeBackdropGlassTestNativeSet(journal,dimming.layer,@"cornerRadius",@(material.layer.cornerRadius),NO) &&
+            AxsHomeBackdropGlassTestNativeSet(journal,dimming.layer,@"maskedCorners",@(material.layer.maskedCorners),NO) &&
+            AxsHomeBackdropGlassTestNativeSet(journal,dimming.layer,@"cornerCurve",material.layer.cornerCurve,NO);
+        if (!syncedCorners || !AxsHomeBackdropGlassTestNativeHide(journal,dimming.layer) || !journal.changes.count) {
             if (AxsHomeBackdropGlassTestNativeRestore(journal))
                 objc_setAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             BOOL pending=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey)!=nil;
