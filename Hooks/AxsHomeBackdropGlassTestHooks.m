@@ -23,7 +23,8 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestOriginalHookAction) {
     AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot,
     AxsHomeBackdropGlassTestOriginalActionQuickRoot,
     AxsHomeBackdropGlassTestOriginalActionNotificationRoot,
-    AxsHomeBackdropGlassTestOriginalActionNotificationController
+    AxsHomeBackdropGlassTestOriginalActionNotificationController,
+    AxsHomeBackdropGlassTestOriginalActionSearch
 };
 typedef struct {
     const char *className;
@@ -59,8 +60,9 @@ static AxsHomeBackdropGlassTestOriginalHookSlot AxsHomeBackdropGlassTestOriginal
     OH("NCNotificationShortLookViewController","viewDidLayoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionNotificationController),
     OH("NCNotificationShortLookView","didMoveToWindow",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionNotificationRoot),
     OH("NCNotificationShortLookView","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionNotificationRoot),
-    /* Search route: real MTMaterialView window/layout callbacks. */
-    OH("MTMaterialView","didMoveToWindow",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionMaterial),
+    /* Original 79b0/7a08, after the notification layout wrapper. */
+    OH("MTMaterialView","didMoveToWindow",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionSearch),
+    OH("MTMaterialView","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionSearch),
     /* Quick route: the only Quick root selector in original Liquidify. */
     OH("CSQuickActionsButton","layoutSubviews",AxsHomeBackdropGlassTestOriginalArgNone,AxsHomeBackdropGlassTestOriginalActionQuickRoot)
 };
@@ -76,6 +78,8 @@ static NSMapTable<UIView *,UIView *> *AxsHomeBackdropGlassTestOriginalRootHosts;
 static NSMutableArray<AxsHomeBackdropGlassTestOriginalRecheck *> *AxsHomeBackdropGlassTestOriginalRechecks;
 static BOOL AxsHomeBackdropGlassTestOriginalRecheckScheduled;
 static BOOL AxsHomeBackdropGlassTestOriginalDrainingRechecks;
+static BOOL AxsHomeBackdropGlassTestOriginalSearchEnabledAtStartup;
+static BOOL AxsHomeBackdropGlassTestOriginalSearchStartupResolved;
 
 static BOOL AxsHomeBackdropGlassTestOriginalIsUIViewClass(Class cls) {
     for (Class c=cls;c;c=class_getSuperclass(c)) if (c==UIView.class) return YES;
@@ -128,7 +132,9 @@ static BOOL AxsHomeBackdropGlassTestOriginalInstall(AxsHomeBackdropGlassTestOrig
     Method method=class_getInstanceMethod(cls,selector);
     AxsHomeBackdropGlassTestOriginalArgKind kind;
     if (!method || !AxsHomeBackdropGlassTestOriginalSignature(method,slot->argKind,&kind)) return NO;
-    IMP prior=AxsHomeBackdropGlassTestOriginalUnwrapIMP(method_getImplementation(method),selector);
+    BOOL search=slot->action==AxsHomeBackdropGlassTestOriginalActionSearch;
+    IMP prior=search ? method_getImplementation(method) :
+        AxsHomeBackdropGlassTestOriginalUnwrapIMP(method_getImplementation(method),selector);
     const char *types=method_getTypeEncoding(method);
     if (!prior || !types) return NO;
     slot->owner=cls; slot->selector=selector; slot->original=prior;
@@ -164,7 +170,8 @@ static BOOL AxsHomeBackdropGlassTestOriginalInstall(AxsHomeBackdropGlassTestOrig
     /* Materialize inherited methods on the requested runtime class only. */
     if (!class_addMethod(cls,selector,replacement,types)) {
         IMP actual=class_replaceMethod(cls,selector,replacement,types);
-        if (actual && actual!=replacement) slot->original=AxsHomeBackdropGlassTestOriginalUnwrapIMP(actual,selector) ?: prior;
+        if (actual && actual!=replacement) slot->original=search ? actual :
+            (AxsHomeBackdropGlassTestOriginalUnwrapIMP(actual,selector) ?: prior);
     }
     slot->installed=YES;
     return YES;
@@ -239,15 +246,14 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
             break;
         case AxsHomeBackdropGlassTestOriginalActionMaterial: {
             if (!view) return;
+            if (AxsHomeBackdropGlassTestSearchMatches(view) ||
+                AxsHomeBackdropGlassTestSearchOwns(view)) return;
             AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
             /* Original notification gates simply return on a transient missing
              * route/window. Do not tear down a known-good attachment here; the
              * next original layout/window event will reuse and reconcile it. */
             BOOL notificationRouteMiss=route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window;
             if (notificationRouteMiss && AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)) return;
-            /* Search dd14 is also a no-op on a temporary missing window/ancestor.
-             * Keep only the same established search host, never a different route. */
-            if (notificationRouteMiss && AxsHomeBackdropGlassTestCanRetainSearchMaterial(view)) return;
             if (!view.window || !AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))
                 AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(view);
             else AxsHomeBackdropGlassTestReconcileDockMaterial(view);
@@ -260,6 +266,8 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
             }
             break;
         }
+        case AxsHomeBackdropGlassTestOriginalActionSearch:
+            return; /* Search is driven only by its two real callbacks. */
         case AxsHomeBackdropGlassTestOriginalActionNotificationController:
             /* Original 0xbb78 prefers viewForPreview; never force-load a controller view. */
             view=AxsHomeBackdropGlassTestOriginalNotificationViewForController(object);
@@ -277,13 +285,6 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
             break;
     }
 }
-static BOOL AxsHomeBackdropGlassTestOriginalSearchOwnsMaterial(UIView *view) {
-    if (!view) return NO;
-    AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
-    return route==AxsHomeBackdropGlassTestOriginalRouteSearch ||
-        (route==AxsHomeBackdropGlassTestOriginalRouteNone &&
-         AxsHomeBackdropGlassTestCanRetainSearchMaterial(view));
-}
 static BOOL AxsHomeBackdropGlassTestOriginalIsSearchLifecycleSelector(SEL selector) {
     return selector==@selector(layoutSubviews) || selector==@selector(didMoveToWindow);
 }
@@ -298,9 +299,6 @@ static BOOL AxsHomeBackdropGlassTestOriginalRecheckEvent(id object,
                 AxsHomeBackdropGlassTestOriginalIsKind(view,@"CSQuickActionsButton");
         case AxsHomeBackdropGlassTestOriginalActionMaterial: {
             if (!view || !AxsHomeBackdropGlassTestOriginalIsSearchLifecycleSelector(slot->selector)) return NO;
-            /* Search is queued only if its real UIKit event re-enters our own
-             * transaction; the ordinary post-IMP path remains synchronous once. */
-            if (AxsHomeBackdropGlassTestOriginalSearchOwnsMaterial(view)) return YES;
             AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
             return route==AxsHomeBackdropGlassTestOriginalRouteQuick ||
                 route==AxsHomeBackdropGlassTestOriginalRouteNotification;
@@ -363,6 +361,17 @@ static void AxsHomeBackdropGlassTestOriginalDrainRechecks(void) {
 static void AxsHomeBackdropGlassTestOriginalAfter(id object,
     AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
     if (!object || !slot) return;
+    if (slot->owner && ![object isKindOfClass:slot->owner]) return;
+    if (slot->action==AxsHomeBackdropGlassTestOriginalActionSearch) {
+        /* Original IMP has returned. Search has no reconciliation busy gate,
+         * main-queue handoff, retained-readiness condition, or follow-up pass. */
+        if (AxsHomeBackdropGlassTestSearchMatches(object))
+            AxsHomeBackdropGlassTestProcessOriginalSearchMaterial(object);
+        return;
+    }
+    if (slot->action==AxsHomeBackdropGlassTestOriginalActionMaterial &&
+        (AxsHomeBackdropGlassTestSearchMatches(object) ||
+         AxsHomeBackdropGlassTestSearchOwns(object))) return;
     if (!NSThread.isMainThread) {
         __weak id weakObject=object;
         dispatch_async(dispatch_get_main_queue(),^{
@@ -371,29 +380,16 @@ static void AxsHomeBackdropGlassTestOriginalAfter(id object,
         });
         return;
     }
-    if (slot->owner && ![object isKindOfClass:slot->owner]) return;
-    UIView *material=[object isKindOfClass:UIView.class] ? object : nil;
-    BOOL searchOwned=slot->action==AxsHomeBackdropGlassTestOriginalActionMaterial &&
-        AxsHomeBackdropGlassTestOriginalSearchOwnsMaterial(material);
-    BOOL searchLifecycle=searchOwned && AxsHomeBackdropGlassTestOriginalIsSearchLifecycleSelector(slot->selector);
-    /* Liquidify's Search feature registers only didMoveToWindow/layoutSubviews.
-     * Other shared MTMaterialView setter hooks belong to Dock/Notifications; do
-     * not let weighting/blur/background/trait changes re-enter Search reconcile. */
-    if (searchOwned && !searchLifecycle) return;
     if (AxsHomeBackdropGlassTestOriginalInReconcile ||
         AxsHomeBackdropGlassTestNativeTransactionActive()) {
-        /* A genuinely nested native event is deferred once by the existing
-         * bounded queue rather than lost or recursively invoking our setters.
-         * Search has no unconditional follow-up pass after ordinary events. */
         AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
         return;
     }
     AxsHomeBackdropGlassTestOriginalInReconcile=YES;
     @try { AxsHomeBackdropGlassTestOriginalProcess(object,slot->action); }
-    @catch (__unused NSException *exception) { /* Native method already ran; leave it intact. */ }
+    @catch (__unused NSException *exception) { }
     @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
-    /* The original Search wrapper is synchronous and has no next-main-queue recheck. */
-    if (!searchLifecycle && !AxsHomeBackdropGlassTestOriginalDrainingRechecks)
+    if (!AxsHomeBackdropGlassTestOriginalDrainingRechecks)
         AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
 }
 
@@ -406,7 +402,11 @@ static void AxsHomeBackdropGlassTestOriginalScanKnownRoots(UIView *view,NSUInteg
     else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"SBFloatingDockPlatterView")) action=AxsHomeBackdropGlassTestOriginalActionFloatingDockRoot;
     else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"CSQuickActionsButton")) action=AxsHomeBackdropGlassTestOriginalActionQuickRoot;
     else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"NCNotificationShortLookView")) action=AxsHomeBackdropGlassTestOriginalActionNotificationRoot;
-    else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"MTMaterialView")) action=AxsHomeBackdropGlassTestOriginalActionMaterial;
+    else if (AxsHomeBackdropGlassTestOriginalIsKind(view,@"MTMaterialView")) {
+        if (AxsHomeBackdropGlassTestSearchMatches(view) ||
+            AxsHomeBackdropGlassTestSearchOwns(view)) matched=NO;
+        else action=AxsHomeBackdropGlassTestOriginalActionMaterial;
+    }
     else matched=NO;
     if (matched) AxsHomeBackdropGlassTestOriginalProcess(view,action);
     for (UIView *child in view.subviews.copy) {
@@ -436,13 +436,24 @@ static BOOL AxsHomeBackdropGlassTestOriginalScanWindows(void) {
 
 static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
     NSCAssert(NSThread.isMainThread,@"Install original-route hooks on main thread");
+    if (!AxsHomeBackdropGlassTestOriginalSearchStartupResolved) {
+        AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+        AxsHomeBackdropGlassTestOriginalSearchEnabledAtStartup=settings.enabled && settings.searchPillEnabled;
+        AxsHomeBackdropGlassTestOriginalSearchStartupResolved=YES;
+    }
     BOOL complete=YES;
     for (NSUInteger i=0;i<AxsHomeBackdropGlassTestOriginalHookCount;++i)
         if (!AxsHomeBackdropGlassTestOriginalHookSlots[i].installed) complete=NO;
     if (!complete && AxsHomeBackdropGlassTestOriginalInstallEvents<AxsHomeBackdropGlassTestOriginalMaximumInstallEvents) {
         ++AxsHomeBackdropGlassTestOriginalInstallEvents;
-        for (NSUInteger i=0;i<AxsHomeBackdropGlassTestOriginalHookCount;++i)
-            (void)AxsHomeBackdropGlassTestOriginalInstall(&AxsHomeBackdropGlassTestOriginalHookSlots[i]);
+        for (NSUInteger i=0;i<AxsHomeBackdropGlassTestOriginalHookCount;++i) {
+            AxsHomeBackdropGlassTestOriginalHookSlot *slot=&AxsHomeBackdropGlassTestOriginalHookSlots[i];
+            if (slot->action==AxsHomeBackdropGlassTestOriginalActionSearch &&
+                !AxsHomeBackdropGlassTestOriginalSearchEnabledAtStartup) {
+                slot->installed=YES; continue;
+            }
+            (void)AxsHomeBackdropGlassTestOriginalInstall(slot);
+        }
     }
     if (!AxsHomeBackdropGlassTestOriginalDidInitialScan)
         AxsHomeBackdropGlassTestOriginalDidInitialScan=AxsHomeBackdropGlassTestOriginalScanWindows();

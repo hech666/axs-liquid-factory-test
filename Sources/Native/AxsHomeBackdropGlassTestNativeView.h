@@ -8,12 +8,15 @@ __attribute__((visibility("hidden")))
 // initWithFrame: follows UIView's nonnull initializer contract; the namespaced factory
 // reports capability failure with nil and remains main-thread-only.
 + (nullable instancetype)axs_homeBackdropCreateWithFrame:(CGRect)frame;
+// Search-only factory: original lifecycle is selected before any renderer setup.
+// Required CA classes and backdrop allocation remain mandatory.
++ (nullable instancetype)axs_homeBackdropCreateSearchWithFrame:(CGRect)frame;
 - (instancetype)initWithFrame:(CGRect)frame;
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 // Always source:nil, main scope. Call after every bounds/radius/corners/trait change.
 - (void)axs_homeBackdropUpdateForHost:(UIView *)host style:(NSInteger)style;
-// Opt in only after Search has been established and native readiness succeeded.
-// The original lifecycle entry points are main-thread-only.
+// Reports factory-selected lifecycle; never promotes an ordinary renderer.
+// Search wrappers execute synchronously in UIKit's lifecycle without readiness gating.
 - (BOOL)axs_homeBackdropUseOriginalSearchLifecycle;
 - (void)axs_homeBackdropUpdateOriginalSearchForHost:(UIView *)host style:(NSInteger)style;
 // Structural check of the live backdrop/filter/mesh state, independent of the cached flag.
