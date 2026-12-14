@@ -277,6 +277,16 @@ static void AxsHomeBackdropGlassTestOriginalProcess(id object,
             break;
     }
 }
+static BOOL AxsHomeBackdropGlassTestOriginalSearchOwnsMaterial(UIView *view) {
+    if (!view) return NO;
+    AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
+    return route==AxsHomeBackdropGlassTestOriginalRouteSearch ||
+        (route==AxsHomeBackdropGlassTestOriginalRouteNone &&
+         AxsHomeBackdropGlassTestCanRetainSearchMaterial(view));
+}
+static BOOL AxsHomeBackdropGlassTestOriginalIsSearchLifecycleSelector(SEL selector) {
+    return selector==@selector(layoutSubviews) || selector==@selector(didMoveToWindow);
+}
 static BOOL AxsHomeBackdropGlassTestOriginalRecheckEvent(id object,
     AxsHomeBackdropGlassTestOriginalHookSlot *slot) {
     if (!object || !slot) return NO;
@@ -287,10 +297,12 @@ static BOOL AxsHomeBackdropGlassTestOriginalRecheckEvent(id object,
             return selector==@selector(layoutSubviews) &&
                 AxsHomeBackdropGlassTestOriginalIsKind(view,@"CSQuickActionsButton");
         case AxsHomeBackdropGlassTestOriginalActionMaterial: {
-            if (!view || (selector!=@selector(layoutSubviews) && selector!=@selector(didMoveToWindow))) return NO;
+            if (!view || !AxsHomeBackdropGlassTestOriginalIsSearchLifecycleSelector(slot->selector)) return NO;
+            /* Search is queued only if its real UIKit event re-enters our own
+             * transaction; the ordinary post-IMP path remains synchronous once. */
+            if (AxsHomeBackdropGlassTestOriginalSearchOwnsMaterial(view)) return YES;
             AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(view);
             return route==AxsHomeBackdropGlassTestOriginalRouteQuick ||
-                route==AxsHomeBackdropGlassTestOriginalRouteSearch ||
                 route==AxsHomeBackdropGlassTestOriginalRouteNotification;
         }
         case AxsHomeBackdropGlassTestOriginalActionNotificationRoot:
@@ -360,11 +372,19 @@ static void AxsHomeBackdropGlassTestOriginalAfter(id object,
         return;
     }
     if (slot->owner && ![object isKindOfClass:slot->owner]) return;
+    UIView *material=[object isKindOfClass:UIView.class] ? object : nil;
+    BOOL searchOwned=slot->action==AxsHomeBackdropGlassTestOriginalActionMaterial &&
+        AxsHomeBackdropGlassTestOriginalSearchOwnsMaterial(material);
+    BOOL searchLifecycle=searchOwned && AxsHomeBackdropGlassTestOriginalIsSearchLifecycleSelector(slot->selector);
+    /* Liquidify's Search feature registers only didMoveToWindow/layoutSubviews.
+     * Other shared MTMaterialView setter hooks belong to Dock/Notifications; do
+     * not let weighting/blur/background/trait changes re-enter Search reconcile. */
+    if (searchOwned && !searchLifecycle) return;
     if (AxsHomeBackdropGlassTestOriginalInReconcile ||
         AxsHomeBackdropGlassTestNativeTransactionActive()) {
-        /* Never run Process recursively. Queue only original layout/window/
-         * ShortLook events; setter callbacks remain excluded. During a drain,
-         * unique replacement hosts append to the bounded current batch. */
+        /* A genuinely nested native event is deferred once by the existing
+         * bounded queue rather than lost or recursively invoking our setters.
+         * Search has no unconditional follow-up pass after ordinary events. */
         AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
         return;
     }
@@ -372,9 +392,8 @@ static void AxsHomeBackdropGlassTestOriginalAfter(id object,
     @try { AxsHomeBackdropGlassTestOriginalProcess(object,slot->action); }
     @catch (__unused NSException *exception) { /* Native method already ran; leave it intact. */ }
     @finally { AxsHomeBackdropGlassTestOriginalInReconcile=NO; }
-    /* A single weak, coalesced next-main-queue pass catches replacements which
-     * occur just after UIKit's original layout. The drain never schedules itself. */
-    if (!AxsHomeBackdropGlassTestOriginalDrainingRechecks)
+    /* The original Search wrapper is synchronous and has no next-main-queue recheck. */
+    if (!searchLifecycle && !AxsHomeBackdropGlassTestOriginalDrainingRechecks)
         AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);
 }
 

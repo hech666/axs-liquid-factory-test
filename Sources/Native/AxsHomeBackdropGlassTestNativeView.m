@@ -11,6 +11,10 @@
 #include "AxsHomeBackdropGlassTestNativeAssets.h"
 
 char AxsHomeBackdropGlassTestNativeAnimationTokenMapKey;
+static char AxsHomeBackdropGlassTestNativeOriginalSearchLifecycleKey;
+static BOOL AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(id view) {
+    return [objc_getAssociatedObject(view,&AxsHomeBackdropGlassTestNativeOriginalSearchLifecycleKey) boolValue];
+}
 static NSCache *AxsHomeBackdropGlassTestNative_MeshCache;
 static id AxsHomeBackdropGlassTestNative_LightLUT;
 static id AxsHomeBackdropGlassTestNative_DarkLUT;
@@ -623,12 +627,16 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 - (void)setRefractionHeightOverride:(NSNumber *)value {
     if (value && (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue))) return;
     if ([_refractionHeightOverride isEqual:value]) return;
-    _refractionHeightOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; self.layer.hidden=YES; [self setNeedsLayout];
+    _refractionHeightOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self)) self.layer.hidden=YES;
+    [self setNeedsLayout];
 }
 - (void)setRefractionStrengthOverride:(NSNumber *)value {
     if (value && (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue))) return;
     if ([_refractionStrengthOverride isEqual:value]) return;
-    _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; self.layer.hidden=YES; [self setNeedsLayout];
+    _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self)) self.layer.hidden=YES;
+    [self setNeedsLayout];
 }
 // 0x173a0. Original raw double tables: 0x6da90/0x6db30/0x6dbd0.
 - (void)AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:(NSInteger)style {
@@ -789,7 +797,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     }
     _AxsHomeBackdropGlassTestNative_configurationNumbers=[clean copy];
     self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
-    self.layer.hidden=YES;
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self)) self.layer.hidden=YES;
     [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
 }
 - (BOOL)axs_homeBackdropRendererStructurallyValid {
@@ -855,6 +863,26 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     self.AxsHomeBackdropGlassTestNative_cachedShellPrepared=NO;
     [self axs_homeBackdropUpdateForHost:host style:style];
     return [self axs_homeBackdropNativeReady];
+}
+
+- (BOOL)axs_homeBackdropUseOriginalSearchLifecycle {
+    if (![NSThread isMainThread] || ![self axs_homeBackdropNativeReady]) return NO;
+    objc_setAssociatedObject(self,&AxsHomeBackdropGlassTestNativeOriginalSearchLifecycleKey,
+                             @YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    self.layer.hidden=NO;
+    return YES;
+}
+- (void)axs_homeBackdropUpdateOriginalSearchForHost:(UIView *)host style:(NSInteger)style {
+    if (![NSThread isMainThread] || !AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self) ||
+        !host || style!=1) return;
+    CALayer *hostLayer=host.layer;
+    CGRect bounds=self.bounds;
+    if (!hostLayer || !isfinite(hostLayer.cornerRadius) ||
+        !isfinite(bounds.origin.x) || !isfinite(bounds.origin.y) ||
+        !isfinite(bounds.size.width) || !isfinite(bounds.size.height) ||
+        bounds.size.width<=0.0 || bounds.size.height<=0.0 ||
+        bounds.size.width>4096.0 || bounds.size.height>4096.0) return;
+    [self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil];
 }
 
 // ARC emits original .cxx_destruct (0x19658) for the 31 strong ivars, in reverse declaration order.

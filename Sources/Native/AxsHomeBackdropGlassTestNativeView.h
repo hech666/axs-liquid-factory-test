@@ -12,6 +12,10 @@ __attribute__((visibility("hidden")))
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 // Always source:nil, main scope. Call after every bounds/radius/corners/trait change.
 - (void)axs_homeBackdropUpdateForHost:(UIView *)host style:(NSInteger)style;
+// Opt in only after Search has been established and native readiness succeeded.
+// The original lifecycle entry points are main-thread-only.
+- (BOOL)axs_homeBackdropUseOriginalSearchLifecycle;
+- (void)axs_homeBackdropUpdateOriginalSearchForHost:(UIView *)host style:(NSInteger)style;
 // Structural check of the live backdrop/filter/mesh state, independent of the cached flag.
 // This is not proof of pixels, compositing, or visual correctness.
 - (BOOL)axs_homeBackdropRendererStructurallyValid;

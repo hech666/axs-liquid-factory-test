@@ -82,6 +82,7 @@ static BOOL AxsHomeBackdropGlassTestNativeEqual(id a,id b) { return a==b || [a i
 @property(nonatomic) BOOL allowDetachedLayerRestore;
 @property(nonatomic) BOOL notificationEstablished;
 @property(nonatomic) BOOL searchEstablished;
+@property(nonatomic,copy) NSDictionary *searchAppliedState;
 @property(nonatomic,weak) CALayer *auxiliaryLayer;
 @end
 @implementation AxsHomeBackdropGlassTestNativeAttachment
@@ -357,6 +358,17 @@ static BOOL AxsHomeBackdropGlassTestNativeViewPass(AxsHomeBackdropGlassTestNativ
     return YES;
 }
 static CGFloat AxsHomeBackdropGlassTestNativeRadius(UIView *host,AxsHomeBackdropGlassTestNativeRoute route);
+static BOOL AxsHomeBackdropGlassTestNativeApplySearchDe3c(AxsHomeBackdropGlassTestNativeAttachment *s) {
+    UIView *host=s.host;
+    if (!host || s.route!=AxsHomeBackdropGlassTestNativeSearch) return NO;
+    /* Exact dd14/de3c order before the 4c88 positive-size guard. */
+    return AxsHomeBackdropGlassTestNativeColorPair(s,host) &&
+        AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"backgroundColor",nil,NO) &&
+        AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerRadius",@(AxsHomeBackdropGlassTestNativeRadius(host,s.route)),NO) &&
+        AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"masksToBounds",@YES,NO) &&
+        AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerCurve",kCACornerCurveContinuous,NO) &&
+        AxsHomeBackdropGlassTestNativeSet(s,host,@"clipsToBounds",@YES,NO);
+}
 static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTestNativeAttachment *s) {
     UIView *host=s.host;
     /* Liquidify's original 4c88→a9bc neutralization sets hidden:NO on the
@@ -371,21 +383,20 @@ static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTest
         isfinite(bounds.size.width) && isfinite(bounds.size.height) &&
         bounds.size.width>1.0 && bounds.size.height>1.0 &&
         bounds.size.width<=4096.0 && bounds.size.height<=4096.0;
-    if (s.route==AxsHomeBackdropGlassTestNativeSearch) {
-        /* Original de3c precedes 4c88. Keep the paired colors as one journal
-         * record; clipsToBounds and masksToBounds share only the layer record. */
-        if (!AxsHomeBackdropGlassTestNativeColorPair(s,host) ||
-            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"backgroundColor",nil,NO) ||
-            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerRadius",@(AxsHomeBackdropGlassTestNativeRadius(host,s.route)),NO) ||
-            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"masksToBounds",@YES,NO) ||
-            !AxsHomeBackdropGlassTestNativeSet(s,host.layer,@"cornerCurve",kCACornerCurveContinuous,NO)) return NO;
-    }
+    BOOL originalSearchPositiveBounds=s.route==AxsHomeBackdropGlassTestNativeSearch &&
+        isfinite(bounds.origin.x) && isfinite(bounds.origin.y) &&
+        isfinite(bounds.size.width) && isfinite(bounds.size.height) &&
+        bounds.size.width>0.0 && bounds.size.height>0.0 &&
+        bounds.size.width<=4096.0 && bounds.size.height<=4096.0;
+    if (s.route==AxsHomeBackdropGlassTestNativeSearch && !AxsHomeBackdropGlassTestNativeApplySearchDe3c(s)) return NO;
     NSUInteger views=512,layers=4096;
     BOOL ok=AxsHomeBackdropGlassTestNativeViewPass(s,host,6,YES,&views,&layers);
     /* Match 4e34 -> 4e40 -> 4e4c: neutralize the current native tree,
      * then show/clip only the exact routed host, before updating glass. */
-    if (ok && routeMayUnhide && host.window && host.window==s.window && finitePositiveBounds &&
-        AxsHomeBackdropGlassTestNativeRouteFor(host)==s.route)
+    BOOL canUnhideHost=routeMayUnhide && host.window && host.window==s.window &&
+        (s.route==AxsHomeBackdropGlassTestNativeSearch ? originalSearchPositiveBounds : finitePositiveBounds) &&
+        AxsHomeBackdropGlassTestNativeRouteFor(host)==s.route;
+    if (ok && canUnhideHost)
         ok=AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO);
     if (ok) ok=AxsHomeBackdropGlassTestNativeSet(s,host,@"clipsToBounds",@YES,NO);
     if (ok && s.route==AxsHomeBackdropGlassTestNativeSearch) {
@@ -460,21 +471,28 @@ BOOL AxsHomeBackdropGlassTestCanRetainNotificationMaterial(UIView *host) {
     return s && !s.pendingRestore && s.route==AxsHomeBackdropGlassTestNativeNotification &&
         s.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer;
 }
-/* Original 79b0/7a08 -> dd14: a missing window or accessory ancestor just
- * returns, retaining the glass associated with that same material instance.
- * Never transfer a retained search attachment to a different concrete route. */
+/* Original 79b0/7a08 -> dd14: window/eligibility failure is a no-op on the
+ * same material host association. It does not require a prior ready flag,
+ * layer attachment, positive bounds, or cached window identity. */
 BOOL AxsHomeBackdropGlassTestCanRetainSearchMaterial(UIView *host) {
     if (!host || !NSThread.isMainThread) return NO;
     AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
     if (!settings.enabled || !settings.searchPillEnabled) return NO;
-    CGRect b=host.bounds;
-    if (!isfinite(b.origin.x) || !isfinite(b.origin.y) || !isfinite(b.size.width) ||
-        !isfinite(b.size.height) || !isfinite(host.alpha) || b.size.width>4096 || b.size.height>4096) return NO;
     AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
-    if (!s || s.pendingRestore || s.route!=AxsHomeBackdropGlassTestNativeSearch ||
-        !s.searchEstablished || !s.glass || s.glass.layer.superlayer!=host.layer) return NO;
-    AxsHomeBackdropGlassTestOriginalRoute route=AxsHomeBackdropGlassTestOriginalRouteForHost(host);
-    return route==AxsHomeBackdropGlassTestOriginalRouteNone || route==AxsHomeBackdropGlassTestOriginalRouteSearch;
+    AxsHomeBackdropGlassTestNativeRoute route=AxsHomeBackdropGlassTestNativeRouteFor(host);
+    return s && !s.pendingRestore && s.route==AxsHomeBackdropGlassTestNativeSearch && s.glass!=nil &&
+        (route==AxsHomeBackdropGlassTestNativeNone || route==AxsHomeBackdropGlassTestNativeSearch);
+}
+static BOOL AxsHomeBackdropGlassTestNativeKeepEstablishedSearch(UIView *host) {
+    if (!host || !NSThread.isMainThread) return NO;
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    AxsHomeBackdropGlassTestNativeAttachment *s=objc_getAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey);
+    if (!settings.enabled || !settings.searchPillEnabled || !s || s.pendingRestore ||
+        s.route!=AxsHomeBackdropGlassTestNativeSearch || !s.searchEstablished || !s.glass) return NO;
+    /* Exceptions do not force the facade visible or certify renderer state.
+     * Keep only same-owner lifetime; the next real callback repeats suppression. */
+    s.searchAppliedState=nil;
+    return YES;
 }
 void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *host) {
     if (!host) return;
@@ -488,6 +506,69 @@ void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *host) {
         objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         --AxsHomeBackdropGlassTestNativeTransactionDepth;
     }
+}
+static BOOL AxsHomeBackdropGlassTestNativeSearchRectEqual(NSValue *a,NSValue *b) {
+    if (!a || !b) return NO;
+    CGRect x=a.CGRectValue,y=b.CGRectValue;
+    return fabs(x.origin.x-y.origin.x)<=0.5 && fabs(x.origin.y-y.origin.y)<=0.5 &&
+        fabs(x.size.width-y.size.width)<=0.5 && fabs(x.size.height-y.size.height)<=0.5;
+}
+static NSDictionary *AxsHomeBackdropGlassTestNativeSearchState(UIView *host,
+    AxsHomeBackdropGlassTestNativeView *glass,AxsHomeBackdropGlassTestSettings settings) {
+    CGRect bounds=host.bounds;
+    CGFloat radius=fmin(AxsHomeBackdropGlassTestNativeRadius(host,AxsHomeBackdropGlassTestNativeSearch),
+        fmin(bounds.size.width,bounds.size.height)*0.5);
+    BOOL newer=[NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17,0,0}];
+    return @{@"frame":[NSValue valueWithCGRect:host.frame],@"bounds":[NSValue valueWithCGRect:bounds],
+        @"center":[NSValue valueWithCGPoint:CGPointMake(CGRectGetMidX(bounds),CGRectGetMidY(bounds))],
+        @"transform":[NSValue valueWithCGAffineTransform:CGAffineTransformIdentity],@"radius":@(radius),
+        @"style":@1,@"dark":@(host.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark),
+        @"corners":@(host.layer.maskedCorners),@"curve":host.layer.cornerCurve ?: @"",
+        @"fill":glass.glassFillColorOverride ?: NSNull.null,@"meshEnabled":@YES,@"alpha":@1,
+        @"scale":@(host.window.screen.scale),@"uiStyle":@(host.traitCollection.userInterfaceStyle),
+        @"edge":@(1.0+22.0*settings.refractionThickness),@"strength":@(40.0*settings.dispersion),
+        @"blur":@((newer?4.0:12.0)*settings.blur)};
+}
+static BOOL AxsHomeBackdropGlassTestNativeSearchStateEqual(NSDictionary *old,NSDictionary *desired) {
+    if (!old || !desired || !AxsHomeBackdropGlassTestNativeSearchRectEqual(old[@"frame"],desired[@"frame"]) ||
+        !AxsHomeBackdropGlassTestNativeSearchRectEqual(old[@"bounds"],desired[@"bounds"])) return NO;
+    CGPoint a=[old[@"center"] CGPointValue],b=[desired[@"center"] CGPointValue];
+    if (fabs(a.x-b.x)>0.5 || fabs(a.y-b.y)>0.5 ||
+        fabs([old[@"radius"] doubleValue]-[desired[@"radius"] doubleValue])>0.5) return NO;
+    for (NSString *key in @[@"transform",@"style",@"dark",@"corners",@"curve",@"fill",@"meshEnabled",@"alpha",
+                            @"scale",@"uiStyle",@"edge",@"strength",@"blur"])
+        if (!AxsHomeBackdropGlassTestNativeEqual(old[key],desired[key])) return NO;
+    return YES;
+}
+static void AxsHomeBackdropGlassTestNativeUpdateEstablishedSearch(
+    AxsHomeBackdropGlassTestNativeAttachment *s,AxsHomeBackdropGlassTestSettings settings,
+    BOOL forceUpdate,BOOL needsInsert) {
+    UIView *host=s.host;
+    AxsHomeBackdropGlassTestNativeView *glass=s.glass;
+    if (!host || !glass || !s.searchEstablished || s.pendingRestore ||
+        s.route!=AxsHomeBackdropGlassTestNativeSearch || !host.window) return;
+    s.window=host.window; // host association, not window identity, owns the glass
+    NSDictionary *desired=AxsHomeBackdropGlassTestNativeSearchState(host,glass,settings);
+    BOOL hasAnimations=host.layer.animationKeys.count>0; // owner==source for original Search
+    if (!forceUpdate && !needsInsert && !hasAnimations &&
+        AxsHomeBackdropGlassTestNativeSearchStateEqual(s.searchAppliedState,desired)) return;
+    glass.transform=CGAffineTransformIdentity;
+    glass.frame=host.bounds; glass.alpha=1.0;
+    glass.contentScaleFactor=host.window.screen.scale;
+    glass.layer.contentsScale=host.window.screen.scale;
+    glass.overrideUserInterfaceStyle=host.traitCollection.userInterfaceStyle;
+    glass.layer.cornerRadius=[desired[@"radius"] doubleValue];
+    glass.layer.cornerCurve=host.layer.cornerCurve;
+    glass.layer.maskedCorners=host.layer.maskedCorners; glass.clipsToBounds=YES;
+    if (![glass.refractionHeightOverride isEqual:desired[@"edge"]]) glass.refractionHeightOverride=desired[@"edge"];
+    if (![glass.refractionStrengthOverride isEqual:desired[@"strength"]]) glass.refractionStrengthOverride=desired[@"strength"];
+    if (![glass.blurRadiusOverride isEqual:desired[@"blur"]]) glass.blurRadiusOverride=desired[@"blur"];
+    if (needsInsert || glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
+        [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+    }
+    AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
+    [glass axs_homeBackdropUpdateOriginalSearchForHost:glass style:1];
+    s.searchAppliedState=desired; // 9894-like inputs, not actual-renderer or pixel proof
 }
 void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
     if (!host) return;
@@ -508,7 +589,10 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             b.size.width<=4096 && b.size.height<=4096;
         BOOL establishedNotification=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host);
         BOOL establishedSearch=AxsHomeBackdropGlassTestCanRetainSearchMaterial(host);
-        if (!supportedGeometry) { AxsHomeBackdropGlassTestNativeRemove(host); return; }
+        if (!supportedGeometry) {
+            if (establishedSearch) return; // original dd14/4c88 does not remove same-owner glass on a transient geometry miss
+            AxsHomeBackdropGlassTestNativeRemove(host); return;
+        }
         /* Match original Liquidify: a material that temporarily leaves the
          * notification route/window is a no-op, not a teardown. Its attached,
          * established glass and journal survive until a real matching layout. */
@@ -541,7 +625,17 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry)) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
         }
-        if (routeMayUnhide && transientGeometry) return;
+        /* Original dd14 runs de3c before entering 4c88. Even when 4c88 then
+         * returns for a non-positive size, leave the already-associated Search
+         * host neutralized and the same glass association untouched. */
+        if (route==AxsHomeBackdropGlassTestNativeSearch && (b.size.width<=0 || b.size.height<=0)) {
+            if (s && s.route==AxsHomeBackdropGlassTestNativeSearch && !s.pendingRestore) {
+                @try { (void)AxsHomeBackdropGlassTestNativeApplySearchDe3c(s); }
+                @catch (__unused NSException *exception) { }
+            }
+            return;
+        }
+        if (routeMayUnhide && transientGeometry && route!=AxsHomeBackdropGlassTestNativeSearch) return;
 
         if (!s) {
             s=[AxsHomeBackdropGlassTestNativeAttachment new]; s.host=host; s.window=host.window; s.route=route;
@@ -552,39 +646,39 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         AxsHomeBackdropGlassTestNativeView *glass=s.glass;
+        BOOL establishedSearchUpdate=route==AxsHomeBackdropGlassTestNativeSearch && s.searchEstablished;
+        BOOL searchForceUpdate=route==AxsHomeBackdropGlassTestNativeSearch && glass.superview!=nil;
+        if (searchForceUpdate) [glass removeFromSuperview];
+        BOOL searchNeedsLayerInsert=route==AxsHomeBackdropGlassTestNativeSearch &&
+            (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer);
         /* For notifications only, remember whether this attachment was visibly
          * healthy before the current UIKit lifecycle update mutates its CA state.
          * A later transient readback failure must not tear down a known-good card. */
         BOOL notificationWasReady=route==AxsHomeBackdropGlassTestNativeNotification &&
             (s.notificationEstablished ||
              (glass.layer.superlayer==host.layer && !glass.layer.hidden && [glass axs_homeBackdropNativeReady]));
-        /* If an established Search glass was visible before this UIKit update,
-         * a transient filter/mesh readback miss must not tear down its journal.
-         * New or already-hidden attachments remain fail-closed. */
-        BOOL searchWasReady=route==AxsHomeBackdropGlassTestNativeSearch &&
-            s.searchEstablished && !s.pendingRestore && host.window==s.window &&
-            AxsHomeBackdropGlassTestNativeRouteFor(host)==route &&
-            glass.layer.superlayer==host.layer && !glass.layer.hidden;
         [CATransaction begin]; [CATransaction setDisableActions:YES];
         @try {
-            glass.frame=b;
-            glass.contentScaleFactor=host.window.screen.scale;
-            glass.layer.contentsScale=host.window.screen.scale;
-            glass.overrideUserInterfaceStyle=host.traitCollection.userInterfaceStyle;
-            glass.layer.cornerRadius=AxsHomeBackdropGlassTestNativeRadius(host,route);
-            glass.layer.cornerCurve=host.layer.cornerCurve;
-            glass.layer.maskedCorners=host.layer.maskedCorners;
-            glass.clipsToBounds=YES;
-            CGFloat edge=1.0+22.0*settings.refractionThickness;
-            CGFloat strength=40.0*settings.dispersion;
-            BOOL newer=[NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17,0,0}];
-            CGFloat blur=(newer?4.0:12.0)*settings.blur;
-            NSNumber *h=@(edge), *r=@(strength), *blurValue=@(blur);
-            if (![glass.refractionHeightOverride isEqual:h]) glass.refractionHeightOverride=h;
-            if (![glass.refractionStrengthOverride isEqual:r]) glass.refractionStrengthOverride=r;
-            if (![glass.blurRadiusOverride isEqual:blurValue]) glass.blurRadiusOverride=blurValue;
-            if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
-                [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+            if (!establishedSearchUpdate) {
+                glass.frame=b;
+                glass.contentScaleFactor=host.window.screen.scale;
+                glass.layer.contentsScale=host.window.screen.scale;
+                glass.overrideUserInterfaceStyle=host.traitCollection.userInterfaceStyle;
+                glass.layer.cornerRadius=AxsHomeBackdropGlassTestNativeRadius(host,route);
+                glass.layer.cornerCurve=host.layer.cornerCurve;
+                glass.layer.maskedCorners=host.layer.maskedCorners;
+                glass.clipsToBounds=YES;
+                CGFloat edge=1.0+22.0*settings.refractionThickness;
+                CGFloat strength=40.0*settings.dispersion;
+                BOOL newer=[NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){17,0,0}];
+                CGFloat blur=(newer?4.0:12.0)*settings.blur;
+                NSNumber *h=@(edge), *r=@(strength), *blurValue=@(blur);
+                if (![glass.refractionHeightOverride isEqual:h]) glass.refractionHeightOverride=h;
+                if (![glass.refractionStrengthOverride isEqual:r]) glass.refractionStrengthOverride=r;
+                if (![glass.blurRadiusOverride isEqual:blurValue]) glass.blurRadiusOverride=blurValue;
+                if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
+                    [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+                }
             }
             /* Original 4c88 performs a9bc before the first update. The factory
              * has already probed required CA capabilities; keep all native writes
@@ -595,44 +689,36 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
                 if (change.target && AxsHomeBackdropGlassTestNativeLive(s,change.target))
                     [liveChanges addObject:change];
             s.changes=liveChanges;
-            if (!AxsHomeBackdropGlassTestNativeApplyOriginal(s) ||
-                host.window!=s.window || AxsHomeBackdropGlassTestNativeRouteFor(host)!=route) {
+            BOOL nativeApplied=AxsHomeBackdropGlassTestNativeApplyOriginal(s);
+            if (host.window!=s.window || AxsHomeBackdropGlassTestNativeRouteFor(host)!=route ||
+                (!nativeApplied && !(route==AxsHomeBackdropGlassTestNativeSearch && s.searchEstablished))) {
                 AxsHomeBackdropGlassTestNativeRemove(host); return;
             }
-            /* Search de3c changes host radius/curve before 4c88. Recompute this
-             * event's glass geometry only after the native host geometry is set. */
-            glass.layer.cornerRadius=AxsHomeBackdropGlassTestNativeRadius(host,route);
-            glass.layer.cornerCurve=host.layer.cornerCurve;
-            glass.layer.maskedCorners=host.layer.maskedCorners;
-            AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
-            [glass axs_homeBackdropUpdateForHost:glass style:1];
-            BOOL nativeReady=[glass axs_homeBackdropNativeReady];
-            if (!nativeReady && routeMayUnhide) {
-                /* Same-event recovery for Quick/Search/Notification only.
-                 * Reinstall cache-backed filters/mesh once before native fallback. */
-                nativeReady=[glass axs_homeBackdropRebuildForHost:glass style:1];
+            BOOL establishedSearchUpdate=route==AxsHomeBackdropGlassTestNativeSearch && s.searchEstablished;
+            /* In original 4c88, a9bc/host hidden+clip precede 95cc, but glass
+             * geometry is assigned only after the applied-state cache misses. */
+            if (!establishedSearchUpdate) {
+                glass.layer.cornerRadius=AxsHomeBackdropGlassTestNativeRadius(host,route);
+                glass.layer.cornerCurve=host.layer.cornerCurve;
+                glass.layer.maskedCorners=host.layer.maskedCorners;
+                AxsHomeBackdropGlassTestNativeSyncCorners(host.layer,glass.layer);
+            }
+            BOOL nativeReady=NO;
+            if (establishedSearchUpdate) {
+                /* Original 4c88 owns the Search lifecycle after the first attach:
+                 * repeat de3c, the same-host suppression, 95cc-like applied-state
+                 * short-circuit, and synchronous void update without a root gate. */
+                AxsHomeBackdropGlassTestNativeUpdateEstablishedSearch(s,settings,searchForceUpdate,searchNeedsLayerInsert);
+                nativeReady=YES; // completion of lifecycle call, not pixel proof
+            } else {
+                [glass axs_homeBackdropUpdateForHost:glass style:1];
+                nativeReady=[glass axs_homeBackdropNativeReady];
+                if (!nativeReady && routeMayUnhide) {
+                    /* New/non-Search routes retain the existing guarded first-attach recovery. */
+                    nativeReady=[glass axs_homeBackdropRebuildForHost:glass style:1];
+                }
             }
             if (!nativeReady) {
-                /* A notification attachment which was healthy before this exact
-                 * layout may see transient CA/filter readback while UIKit rebuilds
-                 * its material subtree. Preserve that live layer/journal for this
-                 * pass instead of restoring native material and making glass vanish.
-                 * New attachments still fail closed; other routes are unchanged. */
-                BOOL keepSearch=route==AxsHomeBackdropGlassTestNativeSearch && searchWasReady &&
-                    s.searchEstablished && !s.pendingRestore && host.window==s.window &&
-                    AxsHomeBackdropGlassTestNativeRouteFor(host)==route && glass.layer.superlayer==host.layer &&
-                    [glass axs_homeBackdropRendererStructurallyValid];
-                if (keepSearch) {
-                    /* Only keep the prior Search attachment when the live CA
-                     * filters/backdrop/mesh still pass structural readback.
-                     * If renderer state is absent or invalid, fall through to
-                     * NativeRemove and restore the native journal (fail closed). */
-                    glass.layer.hidden=NO;
-                    if (host.layer.sublayers.firstObject!=glass.layer) {
-                        [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
-                    }
-                    return;
-                }
                 BOOL keepNotification=route==AxsHomeBackdropGlassTestNativeNotification &&
                     notificationWasReady && host.window==s.window &&
                     AxsHomeBackdropGlassTestNativeRouteFor(host)==route && glass.layer.superlayer==host.layer;
@@ -646,16 +732,29 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
                 AxsHomeBackdropGlassTestNativeRemove(host); return;
             }
             if (route==AxsHomeBackdropGlassTestNativeNotification) s.notificationEstablished=YES;
-            if (route==AxsHomeBackdropGlassTestNativeSearch) s.searchEstablished=YES;
-            /* An effect setter may have reordered our layer. Never require a
-             * later lifecycle event to rediscover or reattach it. */
+            if (route==AxsHomeBackdropGlassTestNativeSearch && !s.searchEstablished) {
+                /* First Search attachment still passes the guarded ready check;
+                 * only then opt this instance into the original lifecycle mode. */
+                if (![glass axs_homeBackdropUseOriginalSearchLifecycle]) {
+                    AxsHomeBackdropGlassTestNativeRemove(host); return;
+                }
+                s.searchEstablished=YES;
+                s.searchAppliedState=AxsHomeBackdropGlassTestNativeSearchState(host,glass,settings);
+            }
+            /* 4c88 ensures the same associated glass layer is index zero per event. */
             if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
                 [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
             }
 
-        } @catch (__unused NSException *e) { AxsHomeBackdropGlassTestNativeRemove(host); }
+        } @catch (__unused NSException *e) {
+            if (!AxsHomeBackdropGlassTestNativeKeepEstablishedSearch(host))
+                AxsHomeBackdropGlassTestNativeRemove(host);
+        }
         @finally { [CATransaction commit]; }
-    } @catch (__unused NSException *e) { AxsHomeBackdropGlassTestNativeRemove(host); }
+    } @catch (__unused NSException *e) {
+        if (!AxsHomeBackdropGlassTestNativeKeepEstablishedSearch(host))
+            AxsHomeBackdropGlassTestNativeRemove(host);
+    }
     @finally {
         objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeBusyKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         --AxsHomeBackdropGlassTestNativeTransactionDepth;
@@ -697,7 +796,9 @@ void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
             AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeNone;
         BOOL transientSearchMiss=AxsHomeBackdropGlassTestCanRetainSearchMaterial(host) &&
             AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeNone;
-        if (!transientNotificationMiss && !transientSearchMiss)
+        BOOL activeSearch=AxsHomeBackdropGlassTestCanRetainSearchMaterial(host) &&
+            AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeSearch;
+        if (!transientNotificationMiss && !transientSearchMiss && !activeSearch)
             AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
