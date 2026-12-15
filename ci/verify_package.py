@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.23+rh23-aperture-stability'
+VERSION = '0.1.24+rh24-aperture-reapply'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -129,6 +129,22 @@ def verify_sources():
               'static void AxsHomeBackdropGlassTestApertureInstallOnMain(void)')[1].split(
               'void AxsHomeBackdropGlassTestInstallApertureHooks')[0],
           'Aperture safe refresh, original 2e248 neutralization, and off-state later-install contract missing')
+    aperture_neutralize=aperture.split('static BOOL AxsHomeBackdropGlassTestApertureNeutralize(',1)[1].split('// Exact role predicates',1)[0]
+    aperture_restore=aperture.split('static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(',1)[1].split('static BOOL AxsHomeBackdropGlassTestApertureRestoreChanges(',1)[0]
+    check('if (opaque != change.appliedOpaque) change.originalOpaque = opaque;' in aperture_neutralize and
+          'BOOL viewRewritten = !AxsHomeBackdropGlassTestApertureObjectValuesEqual(' in aperture_neutralize and
+          'if (!change.filtersOwned || filters != nil) change.originalFilters = filters;' in aperture_neutralize and
+          'if (!change.backgroundFiltersOwned || backgroundFilters != nil)' in aperture_neutralize and
+          'change.filtersOwned = YES;' in aperture_neutralize and
+          '@try { [layer setValue:nil forKey:@"filters"]; }' in aperture_neutralize and
+          '@try { [layer setValue:nil forKey:@"backgroundFilters"]; }' in aperture_neutralize and
+          'if (change.filtersOwned) @try {' in aperture_restore and
+          'if (change.backgroundFiltersOwned) @try {' in aperture_restore and
+          'CGColorRef original = layerColorOwned' in aperture_restore and
+          'change.originalLayerBackgroundColor' in aperture_restore and
+          '(layerColorBefore ? layerColorBefore.CGColor : NULL)' in aperture_restore and
+          'return NO; // Real identity change still fails closed.' in aperture_neutralize,
+          'Aperture neutralization must reapply per-property and preserve owned restoration')
     check('AxsHomeBackdropGlassTestFolderShouldSuppress' not in folder and
           '((void(*)(id,SEL,BOOL))slot->original)(obj,slot->selector,value);' in folder and
           'AxsHomeBackdropGlassTestFolderSuppress(root,s,&preflightBudget,NO)' in folder and

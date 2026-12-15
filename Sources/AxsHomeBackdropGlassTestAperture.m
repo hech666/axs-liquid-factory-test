@@ -106,6 +106,7 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestApertureChangeKind) {
 @property(nonatomic) BOOL originalOpaque;
 @property(nonatomic) BOOL appliedOpaque;
 @property(nonatomic, strong, nullable) UIColor *originalViewBackgroundColor;
+@property(nonatomic, strong, nullable) UIColor *appliedViewBackgroundColor;
 @property(nonatomic, strong, nullable) UIColor *originalLayerBackgroundColor;
 @property(nonatomic, strong, nullable) NSArray *originalFilters;
 @property(nonatomic, strong, nullable) NSArray *originalBackgroundFilters;
@@ -293,8 +294,9 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(
     @try {
         if (change.kind == AxsHomeBackdropGlassTestApertureChangeNeutralization) {
             BOOL complete = YES;
+            UIColor *viewColorBefore = target.backgroundColor;
             BOOL viewColorOwned = AxsHomeBackdropGlassTestApertureObjectValuesEqual(
-                target.backgroundColor, UIColor.clearColor);
+                viewColorBefore, change.appliedViewBackgroundColor);
             BOOL layerColorOwned = layer.backgroundColor == NULL;
             UIColor *layerColorBefore = layer.backgroundColor
                 ? [UIColor colorWithCGColor:layer.backgroundColor] : nil;
@@ -315,15 +317,20 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(
                         layer.backgroundColor ? [UIColor colorWithCGColor:layer.backgroundColor] : nil,
                         layerColorBefore);
                 if (layerColorOwned || viewSetterChangedLayer) {
-                    CGColorRef original = change.originalLayerBackgroundColor
-                        ? (__bridge CGColorRef)change.originalLayerBackgroundColor : NULL;
+                    // If the layer color was externally non-null before the
+                    // UIView setter, restore that live value rather than the
+                    // older journal baseline. Otherwise restore our baseline.
+                    CGColorRef original = layerColorOwned
+                        ? (change.originalLayerBackgroundColor
+                            ? (__bridge CGColorRef)change.originalLayerBackgroundColor : NULL)
+                        : (layerColorBefore ? layerColorBefore.CGColor : NULL);
                     layer.backgroundColor = original;
                     if ((original == NULL) != (layer.backgroundColor == NULL) ||
                         (original && layer.backgroundColor &&
                          !CGColorEqualToColor(original, layer.backgroundColor))) complete = NO;
                 }
             }
-            @try {
+            if (change.filtersOwned) @try {
                 id current = [layer valueForKey:@"filters"];
                 if (current == nil && change.originalFilters) {
                     [layer setValue:change.originalFilters forKey:@"filters"];
@@ -331,7 +338,7 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(
                             [layer valueForKey:@"filters"], change.originalFilters)) complete = NO;
                 }
             } @catch (__unused NSException *exception) { complete = NO; }
-            @try {
+            if (change.backgroundFiltersOwned) @try {
                 id current = [layer valueForKey:@"backgroundFilters"];
                 if (current == nil && change.originalBackgroundFilters) {
                     [layer setValue:change.originalBackgroundFilters forKey:@"backgroundFilters"];
@@ -381,6 +388,8 @@ static BOOL AxsHomeBackdropGlassTestApertureNeutralize(
         BOOL opaque = target.opaque;
         UIColor *viewColor = target.backgroundColor;
         CGColorRef layerColor = layer.backgroundColor;
+        // Snapshot baselines before mutation; a failed read aborts this target
+        // before writes, rather than silently claiming a complete neutralization.
         id filters = [[layer valueForKey:@"filters"] copy];
         id backgroundFilters = [[layer valueForKey:@"backgroundFilters"] copy];
         if (!change) {
@@ -398,25 +407,41 @@ static BOOL AxsHomeBackdropGlassTestApertureNeutralize(
             change.filtersOwned = YES;
             change.backgroundFiltersOwned = YES;
             [state.changes addObject:change];
-        } else if (change.layer != layer || opaque != change.appliedOpaque ||
-                   !AxsHomeBackdropGlassTestApertureObjectValuesEqual(viewColor, UIColor.clearColor) ||
-                   layer.backgroundColor != NULL || filters != nil || backgroundFilters != nil) {
-            // A competing writer changed the transaction; do not rebase or overwrite it.
-            return NO;
+        } else {
+            if (change.layer != layer) return NO; // Real identity change still fails closed.
+            // UIKit may write the stock background again during a morph. The
+            // original clears it on each event; this is not a renderer failure.
+            // Rebase only a rewritten property; keep the earlier baseline for
+            // values still equal to the last neutral write.
+            if (opaque != change.appliedOpaque) change.originalOpaque = opaque;
+            BOOL viewRewritten = !AxsHomeBackdropGlassTestApertureObjectValuesEqual(
+                viewColor, change.appliedViewBackgroundColor);
+            if (viewRewritten) change.originalViewBackgroundColor = viewColor;
+            if (viewRewritten || layerColor != NULL)
+                change.originalLayerBackgroundColor = layerColor
+                    ? CFBridgingRelease(CGColorCreateCopy(layerColor)) : nil;
+            if (!change.filtersOwned || filters != nil) change.originalFilters = filters;
+            if (!change.backgroundFiltersOwned || backgroundFilters != nil)
+                change.originalBackgroundFilters = backgroundFilters;
         }
         change.appliedOpaque = NO;
+        change.appliedViewBackgroundColor = UIColor.clearColor;
         change.installed = YES;
         if (target.opaque) target.opaque = NO;
         if (!AxsHomeBackdropGlassTestApertureObjectValuesEqual(
                 target.backgroundColor, UIColor.clearColor)) target.backgroundColor = UIColor.clearColor;
         if (target.layer != layer) return NO;
         if (layer.backgroundColor != NULL) layer.backgroundColor = NULL;
-        [layer setValue:nil forKey:@"filters"];
-        [layer setValue:nil forKey:@"backgroundFilters"];
-        return !target.opaque && AxsHomeBackdropGlassTestApertureObjectValuesEqual(
-            target.backgroundColor, UIColor.clearColor) && target.layer == layer &&
-            layer.backgroundColor == NULL && [layer valueForKey:@"filters"] == nil &&
-            [layer valueForKey:@"backgroundFilters"] == nil;
+        // As in original 2e248, filter writes are best-effort and isolated per key;
+        // opaque and color neutralization remain independently effective.
+        @try { [layer setValue:nil forKey:@"filters"]; }
+        @catch (__unused NSException *exception) { }
+        @try { [layer setValue:nil forKey:@"backgroundFilters"]; }
+        @catch (__unused NSException *exception) { }
+        UIColor *appliedViewColor = target.backgroundColor;
+        return !target.opaque && (!appliedViewColor ||
+            AxsHomeBackdropGlassTestApertureObjectValuesEqual(appliedViewColor, UIColor.clearColor)) &&
+            target.layer == layer && layer.backgroundColor == NULL;
     } @catch (__unused NSException *exception) { return NO; }
 }
 // Exact role predicates at 0x2a774..0x2a8e0: controller background parents
