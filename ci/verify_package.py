@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.24+rh24-aperture-reapply'
+VERSION = '0.1.25+rh25-aperture-trace'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -107,6 +107,25 @@ def verify_sources():
           'AxsHomeBackdropGlassTestApertureGainMapFeatureActive()' in aperture_gainmap and
           'SpringBoard' in aperture_gainmap,
           'GainMap route must be active only for the configured SpringBoard island')
+    diag_helpers = aperture_package.split(
+        'static NSString *AxsHomeBackdropGlassTestPackageModeName', 1)[1].split(
+        'static BOOL AxsHomeBackdropGlassTestPackageEqual', 1)[0]
+    for token in ('[AXS-RH25-DIAG]', 'DiagnosticSampleLimit = 8',
+                  'DiagnosticLayerLimit = 24', 'HOOK_INSTALL', 'HOOK_HIT',
+                  'pre-clean', 'post-clean-success', 'rootNamed', 'buttonGate',
+                  'compactGate', 'contentsClass'):
+        check(token in aperture_package, 'Missing bounded CAPackage runtime trace: ' + token)
+    for token in ('setBackgroundColor:', 'setHidden:', 'backgroundColor =',
+                  'hidden =', 'layer.contents =', 'CGDataProvider', 'CGImageGetDataProvider'):
+        check(token not in diag_helpers, 'Diagnostic helper must not mutate or inspect image pixels: ' + token)
+    check('diagnosticCandidate = featureActive && host.window != nil' in aperture_package and
+          'diagnosticCandidate &&' in aperture_package and
+          'AxsHomeBackdropGlassTestPackageDiagnosticShouldSample(host)' in aperture_package and
+          'name.length > 80' in aperture_package and
+          'substringToIndex:80' in aperture_package and
+          'NSArray<CALayer *> *children = layer.sublayers;' in aperture_package and
+          'layer.sublayers.copy' not in diag_helpers,
+          'CAPackage trace must stay visible-host-only, rate-limited, truncated and bounded')
     for token in ('CHUISAvocadoHostViewController','CHUISWidgetHostViewController',
                   'SBHWidgetViewController','SBHWidgetStackViewController',
                   'WGWidgetListItemViewController','widgetEnabled'):

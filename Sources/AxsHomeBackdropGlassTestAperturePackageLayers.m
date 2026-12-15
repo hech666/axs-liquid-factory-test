@@ -29,9 +29,10 @@ typedef struct {
     IMP original;
     IMP replacement;
     BOOL installed;
+    NSInteger diagnosticStatus;
 } AxsHomeBackdropGlassTestPackageHookSlot;
 
-#define AXS_PACKAGE_HOOK(name, hookKind) { name, hookKind, NULL, NULL, NULL, NO }
+#define AXS_PACKAGE_HOOK(name, hookKind) { name, hookKind, NULL, NULL, NULL, NO, -1 }
 static AxsHomeBackdropGlassTestPackageHookSlot AxsHomeBackdropGlassTestPackageHooks[] = {
     AXS_PACKAGE_HOOK("intrinsicContentSize", AxsHomeBackdropGlassTestPackageHookIntrinsicSize),
     AXS_PACKAGE_HOOK("sizeThatFits:", AxsHomeBackdropGlassTestPackageHookSizeThatFits),
@@ -77,6 +78,13 @@ static dispatch_once_t AxsHomeBackdropGlassTestPackageImageContextOnce;
 
 static char AxsHomeBackdropGlassTestPackageJournalKey;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestPackageHosts;
+static NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticSamples;
+static NSMutableDictionary<NSString *, NSNumber *> *AxsHomeBackdropGlassTestPackageDiagnosticLastSample;
+static dispatch_once_t AxsHomeBackdropGlassTestPackageDiagnosticHookHitOnce[4];
+static BOOL AxsHomeBackdropGlassTestPackageDiagnosticMissingClassLogged;
+static BOOL AxsHomeBackdropGlassTestPackageDiagnosticClassFoundLogged;
+static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticSampleLimit = 8;
+static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticLayerLimit = 24;
 typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestPackageMode) {
     AxsHomeBackdropGlassTestPackageModeNone,
     AxsHomeBackdropGlassTestPackageModeButton,
@@ -105,6 +113,137 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestPackageMode) {
 @end
 @implementation AxsHomeBackdropGlassTestPackageJournal
 @end
+
+static dispatch_queue_t AxsHomeBackdropGlassTestPackageDiagnosticQueue;
+static dispatch_once_t AxsHomeBackdropGlassTestPackageDiagnosticQueueOnce;
+static void AxsHomeBackdropGlassTestPackageDiagnosticLog(NSString *message) {
+    if (!message) return;
+    dispatch_once(&AxsHomeBackdropGlassTestPackageDiagnosticQueueOnce, ^{
+        AxsHomeBackdropGlassTestPackageDiagnosticQueue =
+            dispatch_queue_create("com.axs.home-backdrop-glass-test.rh25-diagnostic", DISPATCH_QUEUE_SERIAL);
+    });
+    dispatch_async(AxsHomeBackdropGlassTestPackageDiagnosticQueue, ^{
+        NSLog(@"%@", message);
+    });
+}
+#define AXS_RH25_DIAGNOSTIC_LOG(...) \
+    AxsHomeBackdropGlassTestPackageDiagnosticLog([NSString stringWithFormat:__VA_ARGS__])
+static NSString *AxsHomeBackdropGlassTestPackageModeName(AxsHomeBackdropGlassTestPackageMode mode) {
+    switch (mode) {
+        case AxsHomeBackdropGlassTestPackageModeButton: return @"button";
+        case AxsHomeBackdropGlassTestPackageModeCompact: return @"compact";
+        default: return @"none";
+    }
+}
+static BOOL AxsHomeBackdropGlassTestPackageDiagnosticShouldSample(UIView *host) {
+    if (!host || !NSThread.isMainThread ||
+        AxsHomeBackdropGlassTestPackageDiagnosticSamples >= AxsHomeBackdropGlassTestPackageDiagnosticSampleLimit)
+        return NO;
+    if (!AxsHomeBackdropGlassTestPackageDiagnosticLastSample)
+        AxsHomeBackdropGlassTestPackageDiagnosticLastSample = [NSMutableDictionary dictionary];
+    NSString *key = [NSString stringWithFormat:@"%p", host];
+    NSTimeInterval now = CACurrentMediaTime();
+    NSTimeInterval last = AxsHomeBackdropGlassTestPackageDiagnosticLastSample[key].doubleValue;
+    if (last > 0.0 && now - last < 1.0) return NO;
+    AxsHomeBackdropGlassTestPackageDiagnosticLastSample[key] = @(now);
+    ++AxsHomeBackdropGlassTestPackageDiagnosticSamples;
+    return YES;
+}
+static NSString *AxsHomeBackdropGlassTestPackageColorSummary(CALayer *layer) {
+    CGColorRef color = layer.backgroundColor;
+    if (!color) return @"none";
+    size_t count = CGColorGetNumberOfComponents(color);
+    const CGFloat *components = CGColorGetComponents(color);
+    if (!components || count == 0) return @"unreadable";
+    NSMutableArray<NSString *> *values = [NSMutableArray arrayWithCapacity:MIN(count, 4)];
+    for (size_t i = 0; i < count && i < 4; ++i)
+        [values addObject:[NSString stringWithFormat:@"%.2f", (double)components[i]]];
+    CGColorSpaceRef colorSpace = CGColorGetColorSpace(color);
+    NSNumber *model = colorSpace ? @(CGColorSpaceGetModel(colorSpace)) : @(-1);
+    return [NSString stringWithFormat:@"%@:[%@]", model,
+        [values componentsJoinedByString:@","]];
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(
+        CALayer *layer, NSUInteger depth, NSUInteger *budget) {
+    if (!layer || !budget || !*budget || depth > 5) return;
+    @try {
+        --*budget;
+        id contents = layer.contents;
+        NSString *contentsClass = contents ? NSStringFromClass([contents class]) : @"none";
+        NSString *name = layer.name.length ? layer.name : @"-";
+        if (name.length > 80) name = [[name substringToIndex:80] stringByAppendingString:@"…"];
+        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] layer depth=%lu ptr=%p class=%@ name=%@ bounds=%@ pos=(%.1f,%.1f) hidden=%d opacity=%.2f bg=%@ contentsClass=%@ mask=%@ sublayers=%lu",
+            (unsigned long)depth, (void *)layer, NSStringFromClass([layer class]), name,
+            NSStringFromCGRect(layer.bounds), (double)layer.position.x, (double)layer.position.y,
+            (int)layer.hidden, (double)layer.opacity,
+            AxsHomeBackdropGlassTestPackageColorSummary(layer), contentsClass,
+            layer.mask ? NSStringFromClass([layer.mask class]) : @"none",
+            (unsigned long)layer.sublayers.count);
+        if (layer.mask && *budget)
+            AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(layer.mask, depth + 1, budget);
+        NSArray<CALayer *> *children = layer.sublayers;
+        NSUInteger childLimit = MIN(children.count, *budget);
+        for (NSUInteger index = 0; index < childLimit; ++index) {
+            if (!*budget) break;
+            AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(children[index], depth + 1, budget);
+        }
+    } @catch (__unused NSException *exception) {
+        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] layer-snapshot-exception depth=%lu", (unsigned long)depth);
+    }
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticSnapshot(
+        UIView *host, CALayer *root, AxsHomeBackdropGlassTestPackageJournal *journal,
+        AxsHomeBackdropGlassTestPackageMode mode, const char *hookName,
+        NSString *phase, BOOL featureActive, BOOL buttonGate, BOOL compactGate, BOOL rootNamed) {
+    @try {
+    NSMutableArray<NSString *> *ancestors = [NSMutableArray array];
+    UIView *parent = host.superview;
+    for (NSUInteger index = 0; parent && index < 5; ++index, parent = parent.superview)
+        [ancestors addObject:[NSString stringWithFormat:@"%@:%@",
+            NSStringFromClass([parent class]), NSStringFromCGRect(parent.bounds)]];
+    CALayer *treeRoot = root ?: host.layer;
+    AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] SNAP phase=%@ hook=%s host=%p class=%@ frame=%@ bounds=%@ window=%d feature=%d ancestors=%@ mode=%@ rootNamed=%d buttonGate=%d compactGate=%d journalMode=%@ journalGeneration=%lu journalChanges=%lu",
+        phase, hookName ?: "unknown", (void *)host, NSStringFromClass([host class]),
+        NSStringFromCGRect(host.frame), NSStringFromCGRect(host.bounds), (int)(host.window != nil), (int)featureActive,
+        [ancestors componentsJoinedByString:@" > "], AxsHomeBackdropGlassTestPackageModeName(mode),
+        (int)rootNamed, (int)buttonGate, (int)compactGate,
+        journal ? AxsHomeBackdropGlassTestPackageModeName(journal.mode) : @"none",
+        (unsigned long)journal.generation, (unsigned long)journal.changes.count);
+    NSUInteger budget = AxsHomeBackdropGlassTestPackageDiagnosticLayerLimit;
+    AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(treeRoot, 0, &budget);
+    } @catch (__unused NSException *exception) {
+        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] snapshot-exception phase=%@", phase);
+    }
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticHookHit(
+        AxsHomeBackdropGlassTestPackageHookSlot *slot, id object) {
+    if (!slot || !object) return;
+    @try {
+        NSUInteger count = sizeof(AxsHomeBackdropGlassTestPackageHooks) /
+            sizeof(AxsHomeBackdropGlassTestPackageHooks[0]);
+        for (NSUInteger index = 0; index < count; ++index) {
+            if (&AxsHomeBackdropGlassTestPackageHooks[index] != slot) continue;
+            dispatch_once(&AxsHomeBackdropGlassTestPackageDiagnosticHookHitOnce[index], ^{
+                NSString *bounds = @"deferred-to-main-snapshot";
+                if (NSThread.isMainThread && [object isKindOfClass:UIView.class])
+                    bounds = NSStringFromCGRect([(UIView *)object bounds]);
+                AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] HOOK_HIT selector=%s host=%p class=%@ bounds=%@",
+                    slot->selectorName, (void *)object, NSStringFromClass(object_getClass(object)), bounds);
+            });
+            return;
+        }
+    } @catch (__unused NSException *exception) {
+        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] hook-hit-snapshot-exception");
+    }
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticInstallStatus(
+        AxsHomeBackdropGlassTestPackageHookSlot *slot, NSInteger status, NSString *reason) {
+    if (!slot || slot->diagnosticStatus == status) return;
+    slot->diagnosticStatus = status;
+    AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] HOOK_INSTALL selector=%s status=%@ reason=%@",
+        slot->selectorName, status == 2 ? @"installed" : @"failed",
+        reason ?: @"none");
+}
 
 static BOOL AxsHomeBackdropGlassTestPackageEqual(id a, id b) {
     return a == b || (a && b && [a isEqual:b]);
@@ -345,7 +484,7 @@ static BOOL AxsHomeBackdropGlassTestPackageMatchesJournal(
         (mode != AxsHomeBackdropGlassTestPackageModeCompact ||
          (journal.torch == torch && journal.baked == baked && journal.lens == lens && journal.body == body));
 }
-static void AxsHomeBackdropGlassTestPackageApplyOnMain(id value) {
+static void AxsHomeBackdropGlassTestPackageApplyOnMain(id value, const char *hookName) {
     if (!value || ![NSThread isMainThread]) return;
     if (![value isKindOfClass:UIView.class]) return;
     UIView *host = value;
@@ -390,11 +529,46 @@ static void AxsHomeBackdropGlassTestPackageApplyOnMain(id value) {
         root = nil;
     }
 
+    BOOL rootNamed = NO;
+    CGFloat hostWidth = 0.0, hostHeight = 0.0;
+    BOOL buttonGate = NO, compactGate = NO;
+    @try {
+        CALayer *firstPackageLayer = host.layer.sublayers.firstObject;
+        rootNamed = [firstPackageLayer.name isEqualToString:@"Root Layer"];
+        CGRect hostBounds = host.bounds;
+        hostWidth = CGRectGetWidth(hostBounds);
+        hostHeight = CGRectGetHeight(hostBounds);
+        UIView *grandparent = host.superview.superview;
+        buttonGate = [NSStringFromClass([grandparent class]) isEqualToString:
+            @"SBUISystemApertureCAPackageButton"] && hostWidth >= 60.0 && hostHeight >= 60.0;
+        compactGate = !(hostWidth <= 20.0) && !(hostWidth >= 50.0) &&
+            !(hostHeight <= 20.0) && !(hostHeight >= 50.0);
+    } @catch (__unused NSException *exception) { }
+    BOOL featureActive = settings.enabled && settings.dynamicIslandEnabled;
+    BOOL diagnosticCandidate = featureActive && host.window != nil &&
+        (buttonGate || (rootNamed && compactGate));
+    BOOL diagnosticSample = diagnosticCandidate &&
+        AxsHomeBackdropGlassTestPackageDiagnosticShouldSample(host);
+    if (diagnosticSample)
+        AxsHomeBackdropGlassTestPackageDiagnosticSnapshot(host, root, journal, mode,
+            hookName, @"pre-clean", featureActive, buttonGate, compactGate, rootNamed);
+
     if (mode == AxsHomeBackdropGlassTestPackageModeNone ||
         !AxsHomeBackdropGlassTestPackageMatchesJournal(journal, root, mode, torch, baked, lens, body)) {
-        if (journal && !AxsHomeBackdropGlassTestPackageRestoreJournal(host, journal)) return;
+        if (journal && !AxsHomeBackdropGlassTestPackageRestoreJournal(host, journal)) {
+            if (diagnosticSample)
+                AxsHomeBackdropGlassTestPackageDiagnosticSnapshot(host, root, journal, mode,
+                    hookName, @"abort-restore-failed", featureActive, buttonGate, compactGate, rootNamed);
+            return;
+        }
         journal = objc_getAssociatedObject(host, &AxsHomeBackdropGlassTestPackageJournalKey);
-        if (mode == AxsHomeBackdropGlassTestPackageModeNone || journal) return;
+        if (mode == AxsHomeBackdropGlassTestPackageModeNone || journal) {
+            if (diagnosticSample)
+                AxsHomeBackdropGlassTestPackageDiagnosticSnapshot(host, root, journal, mode,
+                    hookName, mode == AxsHomeBackdropGlassTestPackageModeNone ? @"skip-no-match" : @"skip-pending-journal",
+                    featureActive, buttonGate, compactGate, rootNamed);
+            return;
+        }
         journal = [AxsHomeBackdropGlassTestPackageJournal new];
         journal.host = host;
         journal.root = root;
@@ -433,17 +607,21 @@ static void AxsHomeBackdropGlassTestPackageApplyOnMain(id value) {
     if (journal.changes.count == 0)
         objc_setAssociatedObject(host, &AxsHomeBackdropGlassTestPackageJournalKey,
                                  nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (diagnosticSample)
+        AxsHomeBackdropGlassTestPackageDiagnosticSnapshot(host, root, journal, mode,
+            hookName, success ? @"post-clean-success" : @"post-clean-failed-rolled-back",
+            featureActive, buttonGate, compactGate, rootNamed);
 }
 
-static void AxsHomeBackdropGlassTestPackageApplySafely(id host) {
+static void AxsHomeBackdropGlassTestPackageApplySafely(id host, const char *hookName) {
     if (!host) return;
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            AxsHomeBackdropGlassTestPackageApplySafely(host); // Original route strongly retains the view.
+            AxsHomeBackdropGlassTestPackageApplySafely(host, hookName); // Original route strongly retains the view.
         });
         return;
     }
-    AxsHomeBackdropGlassTestPackageApplyOnMain(host);
+    AxsHomeBackdropGlassTestPackageApplyOnMain(host, hookName);
 }
 
 void AxsHomeBackdropGlassTestRefreshAperturePackageLayers(void) {
@@ -454,7 +632,7 @@ void AxsHomeBackdropGlassTestRefreshAperturePackageLayers(void) {
         return;
     }
     for (UIView *host in AxsHomeBackdropGlassTestPackageHosts.allObjects)
-        AxsHomeBackdropGlassTestPackageApplyOnMain(host);
+        AxsHomeBackdropGlassTestPackageApplyOnMain(host, "preference-refresh");
 }
 
 static BOOL AxsHomeBackdropGlassTestPackageInstallOne(
@@ -462,10 +640,17 @@ static BOOL AxsHomeBackdropGlassTestPackageInstallOne(
     if (!slot || !cls || slot->installed) return slot && slot->installed;
     SEL selector = sel_registerName(slot->selectorName);
     Method method = class_getInstanceMethod(cls, selector);
-    if (!AxsHomeBackdropGlassTestPackageSignatureMatches(method, slot->kind)) return NO;
+    if (!method || !AxsHomeBackdropGlassTestPackageSignatureMatches(method, slot->kind)) {
+        AxsHomeBackdropGlassTestPackageDiagnosticInstallStatus(
+            slot, 0, method ? @"signature-mismatch" : @"method-missing");
+        return NO;
+    }
     IMP prior = method_getImplementation(method);
     const char *types = method_getTypeEncoding(method);
-    if (!prior || !types) return NO;
+    if (!prior || !types) {
+        AxsHomeBackdropGlassTestPackageDiagnosticInstallStatus(slot, 0, @"missing-implementation-or-encoding");
+        return NO;
+    }
     slot->selector = selector;
     slot->original = prior;
 
@@ -473,22 +658,28 @@ static BOOL AxsHomeBackdropGlassTestPackageInstallOne(
     if (slot->kind == AxsHomeBackdropGlassTestPackageHookIntrinsicSize) {
         replacement = imp_implementationWithBlock(^CGSize(__unsafe_unretained id object) {
             CGSize result = ((CGSize (*)(id, SEL))slot->original)(object, slot->selector);
-            AxsHomeBackdropGlassTestPackageApplySafely(object);
+            AxsHomeBackdropGlassTestPackageDiagnosticHookHit(slot, object);
+            AxsHomeBackdropGlassTestPackageApplySafely(object, slot->selectorName);
             return result;
         });
     } else if (slot->kind == AxsHomeBackdropGlassTestPackageHookSizeThatFits) {
         replacement = imp_implementationWithBlock(^CGSize(__unsafe_unretained id object, CGSize size) {
             CGSize result = ((CGSize (*)(id, SEL, CGSize))slot->original)(object, slot->selector, size);
-            AxsHomeBackdropGlassTestPackageApplySafely(object);
+            AxsHomeBackdropGlassTestPackageDiagnosticHookHit(slot, object);
+            AxsHomeBackdropGlassTestPackageApplySafely(object, slot->selectorName);
             return result;
         });
     } else {
         replacement = imp_implementationWithBlock(^( __unsafe_unretained id object) {
             ((void (*)(id, SEL))slot->original)(object, slot->selector);
-            AxsHomeBackdropGlassTestPackageApplySafely(object);
+            AxsHomeBackdropGlassTestPackageDiagnosticHookHit(slot, object);
+            AxsHomeBackdropGlassTestPackageApplySafely(object, slot->selectorName);
         });
     }
-    if (!replacement) return NO;
+    if (!replacement) {
+        AxsHomeBackdropGlassTestPackageDiagnosticInstallStatus(slot, 1, @"replacement-creation-failed");
+        return NO;
+    }
     slot->replacement = replacement;
     IMP replaced = class_replaceMethod(cls, selector, replacement, types);
     if (replaced) slot->original = replaced;
@@ -498,9 +689,11 @@ static BOOL AxsHomeBackdropGlassTestPackageInstallOne(
         slot->replacement = NULL;
         slot->original = NULL;
         slot->selector = NULL;
+        AxsHomeBackdropGlassTestPackageDiagnosticInstallStatus(slot, 1, @"replacement-not-observed-after-swap");
         return NO;
     }
     slot->installed = YES;
+    AxsHomeBackdropGlassTestPackageDiagnosticInstallStatus(slot, 2, @"verified-implementation");
     return YES;
 }
 
@@ -509,7 +702,18 @@ void AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks(void) {
         NSString *processName = NSProcessInfo.processInfo.processName;
         if (![processName isEqualToString:@"SpringBoard"]) return;
         Class packageViewClass = objc_getClass("_SBUISystemApertureCAPackageView");
-        if (!packageViewClass) return;
+        if (!packageViewClass) {
+            if (!AxsHomeBackdropGlassTestPackageDiagnosticMissingClassLogged) {
+                AxsHomeBackdropGlassTestPackageDiagnosticMissingClassLogged = YES;
+                AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] INSTALL_WAIT process=SpringBoard reason=CAPackage-class-not-loaded");
+            }
+            return;
+        }
+        if (!AxsHomeBackdropGlassTestPackageDiagnosticClassFoundLogged) {
+            AxsHomeBackdropGlassTestPackageDiagnosticClassFoundLogged = YES;
+            AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] CLASS_FOUND class=_SBUISystemApertureCAPackageView ptr=%p",
+                (void *)packageViewClass);
+        }
         for (NSUInteger index = 0;
              index < sizeof(AxsHomeBackdropGlassTestPackageHooks) /
                  sizeof(AxsHomeBackdropGlassTestPackageHooks[0]); ++index) {
