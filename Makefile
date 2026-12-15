@@ -28,6 +28,7 @@ Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m_CFLAGS += -fno-objc-arc
 AxsHomeBackdropGlassTest_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
+AxsHomeBackdropGlassTest_LIBRARIES = substrate
 
 AxsHomeBackdropGlassTestUIKit_FILES = \
     Sources/AxsHomeBackdropGlassTestUIKitEntry.m \
@@ -40,6 +41,7 @@ AxsHomeBackdropGlassTestUIKit_FILES = \
     Sources/TabBar/AxsHomeBackdropGlassTestTabBarView.m
 AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Keyboard -I./Sources/TabBar
 AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
+AxsHomeBackdropGlassTestUIKit_LIBRARIES = substrate
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
