@@ -1,19 +1,22 @@
-# rh25 SpringBoard CAPackage diagnostics
+# rh26 one-tap CAPackage diagnostic export
 
-This is a temporary diagnostics build based on rh24. The added diagnostic code does not alter any view/layer property or inspect image pixels. **The existing rh24 CAPackage cleanup remains active**, so this tests/logs the current behavior rather than an untouched stock UI. It records only bounded layer/view metadata (class/name, frame/bounds, hidden/opacity, background color components, contents class, mask and hierarchy). Sampling is limited to 8 visible candidate hosts overall (at most 24 nodes, depth 5, per-host ≥1s), and layer names are truncated at 80 characters.
+This update adds a one-tap export flow so no terminal or file manager is needed. After installing and respringing, the SpringBoard-side bounded CAPackage trace is retained in the tweak's shared preferences domain. The Settings preference page reads it and presents the native share sheet, creating a temporary `.log` file only when you tap Export.
 
-## Capture
+**The existing rh24 CAPackage cleaner remains enabled** in this diagnostic package. New logging does not add any view/layer property writes and does not inspect image pixels. The cleaner's prior behavior remains in effect.
 
-1. Install rh25 and respring.
-2. Reproduce the active left/right island icons and leave that state stable for several seconds; then collapse/reopen once. The trace is capped at 24 candidate samples and 36 layer nodes per sample.
-3. In a jailbreak terminal, run:
+## Capture and share
 
-```sh
-log show --last 10m --style compact --predicate 'process == "SpringBoard" AND eventMessage CONTAINS "AXS-RH25-DIAG"' > /var/mobile/Media/Downloads/axs-rh25-diagnostic.log
-```
+1. Install rh26 and respring.
+2. In Settings, open **Home Backdrop Glass Test** and ensure the master and **灵动岛液态** switches are on.
+3. Return to SpringBoard. Reproduce the island with the left/right activity icons, leave it stable for several seconds, then collapse/reopen once. Wait two seconds for the buffered log to flush.
+4. Return to **Settings → Home Backdrop Glass Test → 诊断 → 导出灵动岛诊断日志**.
+5. In the iOS share sheet, choose **存储到“文件”** and save somewhere easy to find, or share the `.log` file directly to this chat if the app appears as a share target. Then attach/upload the saved file here.
 
-If the file path is unavailable, omit `> ...` and paste the command output. Share `axs-rh25-diagnostic.log` here. The key records are `HOOK_INSTALL`, `HOOK_HIT`, `SNAP`, and `layer`.
+The export includes only bounded view/layer metadata and the hook/install/candidate trace; it does not include screenshot pixels or app text. It can contain class names, layer names (truncated to 80 characters), and process-local object addresses. Please share only the exported diagnostic `.log` file.
 
-## Interpretive limits
+## Diagnostic bounds and meaning
 
-A successful hook install/hit proves only that the callback ran. It does not by itself prove the logged package layer generated the visible black pod. The report is intended to correlate the active package host, original classification gates, and its layer tree with the stable state in the video. No device behavior is asserted before the trace is reviewed.
+- At most 8 visible active candidate hosts per SpringBoard process.
+- At most 24 layer/mask records per snapshot, depth 5, and at least one second between samples of the same host.
+- Retained text buffer capped at 96 Ki characters; older lines are trimmed first.
+- Hook install/hit records show callback status, not proof that a given layer owns the visible black pod. Interpret against the video and stable UI state.

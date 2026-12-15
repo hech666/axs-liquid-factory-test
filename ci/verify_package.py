@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.25+rh25-aperture-trace'
+VERSION = '0.1.26+rh26-diagnostic-export'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -135,6 +135,33 @@ def verify_sources():
         check(token in folder, 'Missing confirmed Folder route: ' + token)
     for key in ('widgetEnabled','folderEnabled','dynamicIslandEnabled'):
         check(key in preferences, 'Missing preference snapshot key: ' + key)
+    prefs_make = source('Prefs/Makefile')
+    check(NAME + 'Prefs_CFLAGS = -fobjc-arc -fblocks' in prefs_make,
+          'Share sheet completion blocks require explicit block compilation')
+    diagnostic_store = source('Headers/AxsHomeBackdropGlassTestDiagnosticStore.h')
+    store_header = diagnostic_store
+    check('com.axs.home-backdrop-glass-test.diagnostics' in store_header and
+          'apertureLog' in store_header and '96 * 1024' in store_header,
+          'One-tap export requires bounded dedicated diagnostic store')
+    check('AxsHomeBackdropGlassTestDiagnosticStore()' in aperture_package and
+          'AxsHomeBackdropGlassTestDiagnosticLogKey()' in aperture_package and
+          'AxsHomeBackdropGlassTestPackageDiagnosticAppend(message)' in aperture_package,
+          'SpringBoard diagnostics must persist to exportable store')
+    controller = source('Prefs/' + BUNDLE + '/' + NAME + 'RootListController.m')
+    for token in ('axs_homeBackdropGlassTestExportApertureDiagnosticLog',
+                  'AxsHomeBackdropGlassTestDiagnosticStore()',
+                  'AxsHomeBackdropGlassTestDiagnosticLogKey()',
+                  'UIActivityViewController', 'NSTemporaryDirectory()',
+                  'AxsHomeBackdropGlassTestDiagnosticTextLimit'):
+        check(token in controller, 'Missing one-tap diagnostic export contract: ' + token)
+    for relative in ('Prefs/' + BUNDLE + '/Resources/Root.plist',
+                     'Prefs/' + BUNDLE + '/Resources/' + NAME + 'Root.plist'):
+        spec = plistlib.loads((ROOT / relative).read_bytes())
+        buttons = [x for x in spec['items'] if x.get('cell') == 'PSButtonCell' and
+                   x.get('action') == 'axs_homeBackdropGlassTestExportApertureDiagnosticLog']
+        check(len(buttons) == 1, 'Settings page must expose the log export button')
+    check('completionWithItemsHandler' in controller and 'removeItemAtURL:fileURL' in controller,
+          'Temporary share file must be cleaned after export')
     for token in ('originalViewHidden','originalLayerHidden','appliedViewHidden',
                   'appliedLayerHidden','AxsHomeBackdropGlassTestApertureSetHidden(state, material)'):
         check(token in aperture, 'Aperture view/layer restoration contract missing: ' + token)

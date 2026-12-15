@@ -1,5 +1,6 @@
 #import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import "AxsHomeBackdropGlassTestPreferences.h"
+#import "AxsHomeBackdropGlassTestDiagnosticStore.h"
 #import <CoreImage/CoreImage.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
@@ -116,14 +117,78 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestPackageMode) {
 
 static dispatch_queue_t AxsHomeBackdropGlassTestPackageDiagnosticQueue;
 static dispatch_once_t AxsHomeBackdropGlassTestPackageDiagnosticQueueOnce;
+static NSMutableString *AxsHomeBackdropGlassTestPackageDiagnosticBuffer;
+static BOOL AxsHomeBackdropGlassTestPackageDiagnosticFlushScheduled;
+static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticBufferLimit =
+    AxsHomeBackdropGlassTestDiagnosticTextLimit;
+static NSUserDefaults *AxsHomeBackdropGlassTestPackageDiagnosticDefaults(void) {
+    return AxsHomeBackdropGlassTestDiagnosticStore();
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticFlush(void) {
+    @autoreleasepool {
+        @try {
+            if (!AxsHomeBackdropGlassTestPackageDiagnosticBuffer) return;
+            NSUserDefaults *defaults = AxsHomeBackdropGlassTestPackageDiagnosticDefaults();
+            [defaults setObject:[AxsHomeBackdropGlassTestPackageDiagnosticBuffer copy]
+                         forKey:AxsHomeBackdropGlassTestDiagnosticLogKey()];
+            if (![defaults synchronize])
+                NSLog(@"[AXS-RH26-STORE] synchronize-failed");
+        } @catch (__unused NSException *exception) {
+            NSLog(@"[AXS-RH26-STORE] flush-exception");
+        } @finally {
+            AxsHomeBackdropGlassTestPackageDiagnosticFlushScheduled = NO;
+        }
+    }
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticAppend(NSString *message) {
+    if (!AxsHomeBackdropGlassTestPackageDiagnosticBuffer) {
+        AxsHomeBackdropGlassTestPackageDiagnosticBuffer = [NSMutableString string];
+        NSString *prior = [AxsHomeBackdropGlassTestPackageDiagnosticDefaults()
+            stringForKey:AxsHomeBackdropGlassTestDiagnosticLogKey()];
+        if (prior.length <= AxsHomeBackdropGlassTestPackageDiagnosticBufferLimit && prior.length)
+            [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:prior];
+        NSDateFormatter *formatter = [NSDateFormatter new];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ssZZZZZ";
+        [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendFormat:
+            @"\n[RH26-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
+    }
+    [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:message];
+    [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:@"\n"];
+    NSUInteger overflow = AxsHomeBackdropGlassTestPackageDiagnosticBuffer.length -
+        MIN(AxsHomeBackdropGlassTestPackageDiagnosticBuffer.length,
+            AxsHomeBackdropGlassTestPackageDiagnosticBufferLimit);
+    if (overflow) {
+        NSRange search = NSMakeRange(MIN(overflow, AxsHomeBackdropGlassTestPackageDiagnosticBuffer.length - 1),
+            AxsHomeBackdropGlassTestPackageDiagnosticBuffer.length -
+            MIN(overflow, AxsHomeBackdropGlassTestPackageDiagnosticBuffer.length - 1));
+        NSRange newline = [AxsHomeBackdropGlassTestPackageDiagnosticBuffer rangeOfString:@"\n" options:0 range:search];
+        NSUInteger trim = newline.location == NSNotFound ? overflow : newline.location + 1;
+        [AxsHomeBackdropGlassTestPackageDiagnosticBuffer deleteCharactersInRange:NSMakeRange(0, trim)];
+    }
+    if (!AxsHomeBackdropGlassTestPackageDiagnosticFlushScheduled) {
+        AxsHomeBackdropGlassTestPackageDiagnosticFlushScheduled = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(250 * NSEC_PER_MSEC)),
+            AxsHomeBackdropGlassTestPackageDiagnosticQueue, ^{
+                AxsHomeBackdropGlassTestPackageDiagnosticFlush();
+            });
+    }
+}
 static void AxsHomeBackdropGlassTestPackageDiagnosticLog(NSString *message) {
     if (!message) return;
     dispatch_once(&AxsHomeBackdropGlassTestPackageDiagnosticQueueOnce, ^{
         AxsHomeBackdropGlassTestPackageDiagnosticQueue =
-            dispatch_queue_create("com.axs.home-backdrop-glass-test.rh25-diagnostic", DISPATCH_QUEUE_SERIAL);
+            dispatch_queue_create("com.axs.home-backdrop-glass-test.rh26-diagnostic", DISPATCH_QUEUE_SERIAL);
     });
     dispatch_async(AxsHomeBackdropGlassTestPackageDiagnosticQueue, ^{
-        NSLog(@"%@", message);
+        @autoreleasepool {
+            NSLog(@"%@", message);
+            @try {
+                AxsHomeBackdropGlassTestPackageDiagnosticAppend(message);
+            } @catch (__unused NSException *exception) {
+                NSLog(@"[AXS-RH26-STORE] append-exception");
+            }
+        }
     });
 }
 #define AXS_RH25_DIAGNOSTIC_LOG(...) \
