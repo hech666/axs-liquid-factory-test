@@ -20,15 +20,7 @@ static UIControl *AxsHomeBackdropGlassTestTabBarNativeControl(UITabBarItem *item
     }
     return nil;
 }
-static UIView *AxsHomeBackdropGlassTestTabBarFirstDescendant(UIView *root,Class target,NSUInteger depth) {
-    if (!root || !depth) return nil;
-    for (UIView *child in root.subviews) {
-        if ([child isKindOfClass:target]) return child;
-        UIView *found=AxsHomeBackdropGlassTestTabBarFirstDescendant(child,target,depth-1);
-        if (found) return found;
-    }
-    return nil;
-}
+
 
 @interface AxsHomeBackdropGlassTestTabBarItemControl : UIControl
 @property(nonatomic,strong) UIImageView *AxsHomeBackdropGlassTestTabBarImage;
