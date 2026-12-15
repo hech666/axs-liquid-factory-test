@@ -1,6 +1,7 @@
 #import "AxsHomeBackdropGlassTestUIKitPreferences.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <UIKit/UIKit.h>
+#import <libroot.h>
 #import <math.h>
 
 NSString * const AxsHomeBackdropGlassTestUIKitPreferencesDidChangeNotification = @"AxsHomeBackdropGlassTestUIKitPreferencesDidChange";
@@ -16,9 +17,8 @@ static NSDictionary *AxsHomeBackdropGlassTestUIKitReadSnapshot(void) {
     NSUserDefaults *defaults=[[NSUserDefaults alloc] initWithSuiteName:AxsHomeBackdropGlassTestUIKitDomain];
     [defaults synchronize];
     NSMutableDictionary *snapshot=[[defaults persistentDomainForName:AxsHomeBackdropGlassTestUIKitDomain] mutableCopy] ?: [NSMutableDictionary dictionary];
-    // Same domain and current user as the preference UI. Some injected hosts do
-    // not expose every foreign-suite key through NSUserDefaults. Only missing
-    // keys may use the CFPreferences view; an explicit saved NO stays NO.
+    // Same domain and current user as the preference UI. Only fill missing
+    // keys so an explicitly saved NO is never replaced by an older value.
     CFPreferencesAppSynchronize((__bridge CFStringRef)AxsHomeBackdropGlassTestUIKitDomain);
     id copied=CFBridgingRelease(CFPreferencesCopyMultiple(NULL,
         (__bridge CFStringRef)AxsHomeBackdropGlassTestUIKitDomain,
@@ -26,6 +26,20 @@ static NSDictionary *AxsHomeBackdropGlassTestUIKitReadSnapshot(void) {
     if ([copied isKindOfClass:NSDictionary.class]) {
         for (NSString *key in AxsHomeBackdropGlassTestUIKitDefaults)
             if (!snapshot[key] && copied[key]) snapshot[key]=copied[key];
+    }
+
+    // Match the original Liquidify reader's cross-process fallback: some UIKit
+    // hosts cannot see every tweak preference through CFPreferences. Use the
+    // jailbreak-aware mapped preference plist only for still-missing keys.
+    NSString *logicalPath=@"/var/mobile/Library/Preferences/com.axs.home-backdrop-glass-test.plist";
+    NSString *rootfsPath=ROOTFS_PATH_NSSTRING(logicalPath);
+    NSString *jbrootPath=JBROOT_PATH_NSSTRING(logicalPath);
+    for (NSString *path in @[rootfsPath ?: @"",jbrootPath ?: @""]) {
+        if (!path.length) continue;
+        NSDictionary *disk=[NSDictionary dictionaryWithContentsOfFile:path];
+        if (![disk isKindOfClass:NSDictionary.class]) continue;
+        for (NSString *key in AxsHomeBackdropGlassTestUIKitDefaults)
+            if (!snapshot[key] && disk[key]) snapshot[key]=disk[key];
     }
     return [snapshot copy];
 }

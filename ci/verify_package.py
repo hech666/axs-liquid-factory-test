@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.21+rh21-rh15-live-additions'
+VERSION = '0.1.22+rh22-cross-app-pref-volume-hooks'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
@@ -93,6 +93,32 @@ def verify_sources():
           'UIKit renderer must have isolated ObjC class name')
     uikit_filter = plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
     check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
+    uikit_preferences = source('Sources/' + NAME + 'UIKitPreferences.m')
+    for token in ('ROOTFS_PATH_NSSTRING(logicalPath)', 'JBROOT_PATH_NSSTRING(logicalPath)',
+                  'if (!snapshot[key] && disk[key])'):
+        check(token in uikit_preferences, 'Cross-process preference fallback missing: ' + token)
+    volume = source('Sources/Volume/' + NAME + 'Rh15Volume.m')
+    hook_table = volume.split('AxsHomeBackdropGlassTestRh15VolumeHooks[]={',1)[1].split('};',1)[0]
+    required_volume_hooks = ('"MTMaterialView","setHidden:"', '"MTMaterialView","setFrame:"',
+        '"MTMaterialView","setBounds:"', '"MTMaterialView","setCenter:"',
+        '"SBElasticSliderMaterialWrapperView","_setContinuousCornerRadius:"',
+        '"SBElasticSliderMaterialWrapperView","setContinuousCornerRadius:"',
+        '"SBElasticSliderMaterialWrapperView","layoutSublayersOfLayer:"',
+        '"SBElasticSliderView","setContinuousSliderCornerRadius:"',
+        '"SBElasticSliderView","layoutSublayersOfLayer:"',
+        '"SBElasticVolumeSliderView","setContinuousSliderCornerRadius:"',
+        '"SBElasticVolumeSliderView","layoutSublayersOfLayer:"',
+        '"_CCUIBaseSliderContentView","layoutSublayersOfLayer:"')
+    check(all(token in hook_table for token in required_volume_hooks), 'Original Volume callback coverage missing')
+    for token in ('HookBool', 'HookCGFloat', 'HookCGRect', 'HookCGPoint',
+                  'strcmp(arg,@encode(CGRect))', 'strcmp(arg,@encode(CGPoint))'):
+        check(token in volume, 'Typed Volume trampoline ABI check missing: ' + token)
+    for token in ('VolumeWrapperForSlider(slider)', 'NSArray<UIView *> *children=wrapper.subviews.copy;',
+                  'OriginalRootCandidate(children[i+1]', 'i+1<children.count',
+                  'VolumeWrapperForMaterial(s.source)==s.wrapper'):
+        check(token in volume, 'Original Volume wrapper-sibling selection missing: ' + token)
+    check('NSMutableArray<UIView *> *queue=[NSMutableArray arrayWithObject:slider]' not in volume,
+          'Volume source lookup must not assume material is below slider root')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
           {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')

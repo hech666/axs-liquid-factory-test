@@ -89,49 +89,59 @@ static BOOL AxsHomeBackdropGlassTestRh15VolumePureMaterial(UIView *view,NSUInteg
         if (!AxsHomeBackdropGlassTestRh15VolumePureMaterial(child,depth-1,budget)) return NO;
     return YES;
 }
-/* Original lookup starts at the volume slider ROOT, collects material views
- * below it, then resolves each material's nearest wrapper upward. A wrapper
- * outside the slider subtree is never considered. */
-static UIView *AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(UIView *material,UIView *slider) {
-    for (UIView *p=material.superview;p && p!=slider;p=p.superview)
+/* Liquidify starts from the volume slider root, resolves its wrapper upward,
+ * then scans the wrapper's direct children: the MTMaterialView source and a
+ * following slider/identified HUD host are siblings, not a material subtree. */
+static UIView *AxsHomeBackdropGlassTestRh15VolumeWrapperForSlider(UIView *slider) {
+    for (UIView *p=slider.superview;p && p!=slider.window;p=p.superview)
         if (AxsHomeBackdropGlassTestRh15VolumeWrapper(p)) return p;
     return nil;
 }
+static UIView *AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(UIView *material) {
+    for (UIView *p=material.superview;p;p=p.superview)
+        if (AxsHomeBackdropGlassTestRh15VolumeWrapper(p)) return p;
+    return nil;
+}
+static BOOL AxsHomeBackdropGlassTestRh15VolumeOriginalRootCandidate(UIView *view,NSUInteger depth,NSUInteger *budget) {
+    if (!view || !depth || !budget || !*budget || AxsHomeBackdropGlassTestRh15VolumeOwn(view)) return NO;
+    --*budget;
+    if (AxsHomeBackdropGlassTestRh15VolumeIs(view,@"SBElasticSliderView") ||
+        AxsHomeBackdropGlassTestRh15VolumeIs(view,@"SBElasticVolumeSliderView") ||
+        AxsHomeBackdropGlassTestRh15VolumeIdentity(view)) return YES;
+    for (UIView *child in view.subviews.copy)
+        if (AxsHomeBackdropGlassTestRh15VolumeOriginalRootCandidate(child,depth-1,budget)) return YES;
+    return NO;
+}
 static UIView *AxsHomeBackdropGlassTestRh15VolumeSelect(UIView *slider,UIView **selectedWrapper,NSString **reason) {
-    NSMutableArray<UIView *> *queue=[NSMutableArray arrayWithObject:slider];
-    NSMutableArray<NSNumber *> *depths=[NSMutableArray arrayWithObject:@0];
+    UIView *wrapper=AxsHomeBackdropGlassTestRh15VolumeWrapperForSlider(slider);
+    if (!wrapper || !AxsHomeBackdropGlassTestRh15VolumeContains(wrapper,slider)) {
+        *reason=@"no-parent-material-wrapper"; return nil;
+    }
+    NSArray<UIView *> *children=wrapper.subviews.copy;
     NSMutableArray<UIView *> *candidates=[NSMutableArray array];
     NSMutableArray<UIView *> *identified=[NSMutableArray array];
-    for (NSUInteger i=0;i<queue.count && i<256;++i) {
-        UIView *view=queue[i]; NSUInteger depth=depths[i].unsignedIntegerValue;
-        if (AxsHomeBackdropGlassTestRh15VolumeOwn(view)) continue;
-        if (view!=slider && AxsHomeBackdropGlassTestRh15VolumeIs(view,@"SBElasticVolumeSliderView")) continue;
-        if (view!=slider && AxsHomeBackdropGlassTestRh15VolumeIs(view,@"SBElasticSliderView")) continue;
-        if (view!=slider && AxsHomeBackdropGlassTestRh15VolumeIs(view,@"MTMaterialView")) {
-            UIView *wrapper=AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(view,slider);
-            if (wrapper && AxsHomeBackdropGlassTestRh15VolumeContains(slider,wrapper)) {
-                [candidates addObject:view];
-                BOOL hasIdentity=NO;
-                for (UIView *p=view;p && p!=wrapper;p=p.superview)
-                    if (AxsHomeBackdropGlassTestRh15VolumeIdentity(p)) { hasIdentity=YES; break; }
-                if (hasIdentity) [identified addObject:view];
-            }
-        }
-        if (depth<8) for (UIView *child in view.subviews.copy) {
-            if (queue.count>=256) break;
-            [queue addObject:child]; [depths addObject:@(depth+1)];
+    for (NSUInteger i=0;i<children.count;++i) {
+        UIView *view=children[i];
+        if (!AxsHomeBackdropGlassTestRh15VolumeIs(view,@"MTMaterialView")) continue;
+        [candidates addObject:view];
+        // Original 1e474 associates the material with its next wrapper sibling:
+        // SBElasticVolumeSliderView, SBElasticSliderView, or the sb-volume-hud
+        // marker in that sibling's bounded subtree. The marker is not on the
+        // material-to-wrapper ancestor chain.
+        if (i+1<children.count) {
+            NSUInteger budget=256;
+            if (AxsHomeBackdropGlassTestRh15VolumeOriginalRootCandidate(children[i+1],12,&budget))
+                [identified addObject:view];
         }
     }
     UIView *source=nil;
     if (identified.count==1) source=identified.firstObject;
-    else if (identified.count>1) { *reason=@"ambiguous-identified-material"; return nil; }
-    else if (candidates.count==1) source=candidates.firstObject;
-    else if (candidates.count>1) { *reason=@"ambiguous-material"; return nil; }
-    if (!source) { *reason=@"no-matching-material"; return nil; }
-    UIView *wrapper=AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(source,slider);
-    if (!wrapper || !AxsHomeBackdropGlassTestRh15VolumeContains(slider,wrapper)) {
-        *reason=@"wrapper-outside-slider"; return nil;
-    }
+    else if (identified.count>1) { *reason=@"ambiguous-adjacent-hud-roots"; return nil; }
+    else if (AxsHomeBackdropGlassTestRh15VolumeIs(wrapper,@"_CCUIBaseSliderContentView") && candidates.count==1)
+        source=candidates.firstObject; // Original CCUI path has separate geometry validation.
+    else if (candidates.count>1) { *reason=@"ambiguous-wrapper-materials"; return nil; }
+    else if (candidates.count==1) { *reason=@"no-adjacent-hud-root"; return nil; }
+    if (!source) { *reason=@"no-wrapper-material"; return nil; }
     if (selectedWrapper) *selectedWrapper=wrapper;
     return source;
 }
@@ -277,9 +287,11 @@ static void AxsHomeBackdropGlassTestRh15VolumeReconcileOne(UIView *slider) {
     NSString *reason=nil;
     UIView *source=AxsHomeBackdropGlassTestRh15VolumeSelect(slider,&wrapper,&reason);
     if (!source) {
-        BOOL retained=s && s.source && s.wrapper &&
-            AxsHomeBackdropGlassTestRh15VolumeContains(slider,s.wrapper) &&
-            AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(s.source,slider)==s.wrapper &&
+        UIView *liveWrapper=AxsHomeBackdropGlassTestRh15VolumeWrapperForSlider(slider);
+        BOOL retained=s && s.source && s.wrapper && liveWrapper==s.wrapper &&
+            AxsHomeBackdropGlassTestRh15VolumeContains(s.wrapper,slider) &&
+            AxsHomeBackdropGlassTestRh15VolumeContains(s.wrapper,s.source) &&
+            AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(s.source)==s.wrapper &&
             AxsHomeBackdropGlassTestRh15VolumeGeometry(s.source,s.source.superview);
         if (retained) { source=s.source; wrapper=s.wrapper; }
         else { if (s) AxsHomeBackdropGlassTestRh15VolumeDrop(slider); return; }
@@ -387,11 +399,15 @@ static void AxsHomeBackdropGlassTestRh15VolumeReconcile(UIView *slider) {
     } @finally { [CATransaction commit]; AxsHomeBackdropGlassTestRh15VolumeBusy=NO; }
 }
 
-/* The recovered route listens only to real UIView lifecycle callbacks. Each
- * method signature is checked before a typed block trampoline is installed. */
+/* Install the complete recovered 24-hook Volume callback surface. Scalar and
+ * geometry arguments stay typed so every trampoline preserves its UIKit ABI. */
 typedef NS_ENUM(NSUInteger,AxsHomeBackdropGlassTestRh15VolumeHookKind) {
     AxsHomeBackdropGlassTestRh15VolumeHookNone,
-    AxsHomeBackdropGlassTestRh15VolumeHookObject
+    AxsHomeBackdropGlassTestRh15VolumeHookObject,
+    AxsHomeBackdropGlassTestRh15VolumeHookBool,
+    AxsHomeBackdropGlassTestRh15VolumeHookCGFloat,
+    AxsHomeBackdropGlassTestRh15VolumeHookCGRect,
+    AxsHomeBackdropGlassTestRh15VolumeHookCGPoint
 };
 typedef struct {
     const char *className;
@@ -406,18 +422,30 @@ typedef struct {
     const char *failure;
 } AxsHomeBackdropGlassTestRh15VolumeHook;
 static AxsHomeBackdropGlassTestRh15VolumeHook AxsHomeBackdropGlassTestRh15VolumeHooks[]={
-    {"MTMaterialView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
     {"MTMaterialView","didMoveToWindow",AxsHomeBackdropGlassTestRh15VolumeHookNone},
-    {"MTMaterialView","didAddSubview:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
-    {"SBElasticSliderMaterialWrapperView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"MTMaterialView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"MTMaterialView","setHidden:",AxsHomeBackdropGlassTestRh15VolumeHookBool},
+    {"MTMaterialView","setFrame:",AxsHomeBackdropGlassTestRh15VolumeHookCGRect},
+    {"MTMaterialView","setBounds:",AxsHomeBackdropGlassTestRh15VolumeHookCGRect},
+    {"MTMaterialView","setCenter:",AxsHomeBackdropGlassTestRh15VolumeHookCGPoint},
+    {"SBElasticSliderMaterialWrapperView","_setContinuousCornerRadius:",AxsHomeBackdropGlassTestRh15VolumeHookCGFloat},
+    {"SBElasticSliderMaterialWrapperView","setContinuousCornerRadius:",AxsHomeBackdropGlassTestRh15VolumeHookCGFloat},
     {"SBElasticSliderMaterialWrapperView","didMoveToWindow",AxsHomeBackdropGlassTestRh15VolumeHookNone},
     {"SBElasticSliderMaterialWrapperView","didAddSubview:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
-    {"SBElasticVolumeSliderView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"SBElasticSliderMaterialWrapperView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"SBElasticSliderMaterialWrapperView","layoutSublayersOfLayer:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
+    {"SBElasticSliderView","setContinuousSliderCornerRadius:",AxsHomeBackdropGlassTestRh15VolumeHookCGFloat},
+    {"SBElasticSliderView","didMoveToWindow",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"SBElasticSliderView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"SBElasticSliderView","layoutSublayersOfLayer:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
+    {"SBElasticVolumeSliderView","setContinuousSliderCornerRadius:",AxsHomeBackdropGlassTestRh15VolumeHookCGFloat},
     {"SBElasticVolumeSliderView","didMoveToWindow",AxsHomeBackdropGlassTestRh15VolumeHookNone},
-    {"SBElasticVolumeSliderView","didAddSubview:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
-    {"_CCUIBaseSliderContentView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"SBElasticVolumeSliderView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"SBElasticVolumeSliderView","layoutSublayersOfLayer:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
     {"_CCUIBaseSliderContentView","didMoveToWindow",AxsHomeBackdropGlassTestRh15VolumeHookNone},
-    {"_CCUIBaseSliderContentView","didAddSubview:",AxsHomeBackdropGlassTestRh15VolumeHookObject}
+    {"_CCUIBaseSliderContentView","didAddSubview:",AxsHomeBackdropGlassTestRh15VolumeHookObject},
+    {"_CCUIBaseSliderContentView","layoutSubviews",AxsHomeBackdropGlassTestRh15VolumeHookNone},
+    {"_CCUIBaseSliderContentView","layoutSublayersOfLayer:",AxsHomeBackdropGlassTestRh15VolumeHookObject}
 };
 static NSUInteger AxsHomeBackdropGlassTestRh15VolumeHookCount=sizeof(AxsHomeBackdropGlassTestRh15VolumeHooks)/sizeof(AxsHomeBackdropGlassTestRh15VolumeHooks[0]);
 static void AxsHomeBackdropGlassTestRh15VolumeReconcileObject(id object);
@@ -427,7 +455,15 @@ static BOOL AxsHomeBackdropGlassTestRh15VolumeHookSignature(Method m,AxsHomeBack
     if (ret[0]!='v' || method_getNumberOfArguments(m)!=(kind==AxsHomeBackdropGlassTestRh15VolumeHookNone?2:3)) return NO;
     if (kind==AxsHomeBackdropGlassTestRh15VolumeHookNone) return YES;
     method_getArgumentType(m,2,arg,sizeof(arg));
-    return arg[0]=='@';
+    switch (kind) {
+        case AxsHomeBackdropGlassTestRh15VolumeHookObject: return arg[0]=='@';
+        case AxsHomeBackdropGlassTestRh15VolumeHookBool: return arg[0]=='B' || arg[0]=='c' || arg[0]=='C';
+        case AxsHomeBackdropGlassTestRh15VolumeHookCGFloat: return strcmp(arg,@encode(CGFloat))==0;
+        case AxsHomeBackdropGlassTestRh15VolumeHookCGRect: return strcmp(arg,@encode(CGRect))==0;
+        case AxsHomeBackdropGlassTestRh15VolumeHookCGPoint: return strcmp(arg,@encode(CGPoint))==0;
+        case AxsHomeBackdropGlassTestRh15VolumeHookNone: return YES;
+    }
+    return NO;
 }
 static BOOL AxsHomeBackdropGlassTestRh15VolumeOwnsSelector(Class cls,SEL selector) {
     unsigned int count=0; Method *methods=class_copyMethodList(cls,&count); BOOL found=NO;
@@ -459,17 +495,44 @@ static BOOL AxsHomeBackdropGlassTestRh15VolumeInstallHook(AxsHomeBackdropGlassTe
     }
     h->owner=cls; h->selector=selector; h->original=prior;
     IMP replacement=NULL;
-    if (h->kind==AxsHomeBackdropGlassTestRh15VolumeHookNone) {
-        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object) {
-            ((void(*)(id,SEL))h->original)(object,h->selector);
-            AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
-        });
-    } else {
-        replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,__unsafe_unretained id child) {
-            ((void(*)(id,SEL,id))h->original)(object,h->selector,child);
-            AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
-            AxsHomeBackdropGlassTestRh15VolumeHookAfter(child);
-        });
+    switch (h->kind) {
+        case AxsHomeBackdropGlassTestRh15VolumeHookNone:
+            replacement=imp_implementationWithBlock(^(__unsafe_unretained id object) {
+                ((void(*)(id,SEL))h->original)(object,h->selector);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
+            });
+            break;
+        case AxsHomeBackdropGlassTestRh15VolumeHookObject:
+            replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,__unsafe_unretained id value) {
+                ((void(*)(id,SEL,id))h->original)(object,h->selector,value);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(value);
+            });
+            break;
+        case AxsHomeBackdropGlassTestRh15VolumeHookBool:
+            replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,BOOL value) {
+                ((void(*)(id,SEL,BOOL))h->original)(object,h->selector,value);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
+            });
+            break;
+        case AxsHomeBackdropGlassTestRh15VolumeHookCGFloat:
+            replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,CGFloat value) {
+                ((void(*)(id,SEL,CGFloat))h->original)(object,h->selector,value);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
+            });
+            break;
+        case AxsHomeBackdropGlassTestRh15VolumeHookCGRect:
+            replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,CGRect value) {
+                ((void(*)(id,SEL,CGRect))h->original)(object,h->selector,value);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
+            });
+            break;
+        case AxsHomeBackdropGlassTestRh15VolumeHookCGPoint:
+            replacement=imp_implementationWithBlock(^(__unsafe_unretained id object,CGPoint value) {
+                ((void(*)(id,SEL,CGPoint))h->original)(object,h->selector,value);
+                AxsHomeBackdropGlassTestRh15VolumeHookAfter(object);
+            });
+            break;
     }
     if (!replacement) { h->failure="trampoline-create-failed"; return NO; }
     h->replacement=replacement;
