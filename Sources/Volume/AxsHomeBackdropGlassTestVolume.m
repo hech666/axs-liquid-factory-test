@@ -401,7 +401,7 @@ static void AxsHomeBackdropGlassTestVolumeReconcile(UIView *view) {
         if (!glass) {
             if (AxsHomeBackdropGlassTestVolumeInjectedRendererClass) {
                 id<AxsHomeBackdropGlassTestVolumeRenderer> renderer=(id<AxsHomeBackdropGlassTestVolumeRenderer>)AxsHomeBackdropGlassTestVolumeInjectedRendererClass;
-                glass=[renderer AxsHomeBackdropGlassTestVolumeCreateWithFrame:bounds];
+                glass=(UIView *)[renderer AxsHomeBackdropGlassTestVolumeCreateWithFrame:bounds];
             } else {
                 glass=[AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:bounds];
             }
@@ -458,13 +458,19 @@ static void AxsHomeBackdropGlassTestVolumeRefreshTree(UIView *view) {
     if ([view isKindOfClass:AxsHomeBackdropGlassTestVolumeClass(@"SBElasticVolumeSliderView")]) AxsHomeBackdropGlassTestVolumeReconcile(view);
     for (UIView *child in view.subviews) AxsHomeBackdropGlassTestVolumeRefreshTree(child);
 }
+static NSArray<UIWindow *> *AxsHomeBackdropGlassTestVolumeWindows(void) {
+    NSMutableArray<UIWindow *> *windows=[NSMutableArray array];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes)
+        if ([scene isKindOfClass:UIWindowScene.class]) [windows addObjectsFromArray:((UIWindowScene *)scene).windows];
+    return windows;
+}
 void AxsHomeBackdropGlassTestVolumeRefreshAll(void) {
     if (![NSThread isMainThread]) { dispatch_async(dispatch_get_main_queue(), ^{ AxsHomeBackdropGlassTestVolumeRefreshAll(); }); return; }
     if (!AxsHomeBackdropGlassTestAdditionsFeatureEnabled(@"LiquidifyVolumeHUDEnabled")) {
-        for (UIWindow *window in UIApplication.sharedApplication.windows) AxsHomeBackdropGlassTestVolumeRefreshTree(window);
+        for (UIWindow *window in AxsHomeBackdropGlassTestVolumeWindows()) AxsHomeBackdropGlassTestVolumeRefreshTree(window);
         return;
     }
-    for (UIWindow *window in UIApplication.sharedApplication.windows) AxsHomeBackdropGlassTestVolumeRefreshTree(window);
+    for (UIWindow *window in AxsHomeBackdropGlassTestVolumeWindows()) AxsHomeBackdropGlassTestVolumeRefreshTree(window);
 }
 
 NSDictionary<NSString *,id> *AxsHomeBackdropGlassTestVolumeImplementationStatus(void) {
