@@ -757,6 +757,7 @@ static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
     return YES;
 }
 static void AxsHomeBackdropGlassTestApertureInstallOnMain(void) {
+    AxsHomeBackdropGlassTestInstallApertureGainMapHooks();
     if (AxsHomeBackdropGlassTestApertureInstallEvents >=
         AxsHomeBackdropGlassTestApertureMaximumInstallEvents) return;
     ++AxsHomeBackdropGlassTestApertureInstallEvents;

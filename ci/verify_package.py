@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.15+rh15-notification'
+VERSION = '0.1.21+rh21-aperture-gainmap'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -56,8 +56,8 @@ def verify_sources():
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'AperturePackageLayers', 'Widget', 'Folder')}
-    check(set(files) == expected and len(files) == 10, 'Unexpected translation unit set')
+                 for suffix in ('Aperture', 'ApertureGainMap', 'AperturePackageLayers', 'Widget', 'Folder')}
+    check(set(files) == expected and len(files) == 11, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
@@ -77,6 +77,7 @@ def verify_sources():
     hooks = source('Hooks/' + NAME + 'Hooks.m')
     routes = source('Headers/' + NAME + 'OriginalRoutes.h')
     aperture = source('Sources/' + NAME + 'Aperture.m')
+    aperture_gainmap = source('Sources/' + NAME + 'ApertureGainMap.m')
     aperture_package = source('Sources/' + NAME + 'AperturePackageLayers.m')
     widget = source('Sources/' + NAME + 'Widget.m')
     folder = source('Sources/' + NAME + 'Folder.m')
@@ -95,6 +96,17 @@ def verify_sources():
     for token in ('SBSystemApertureViewController','SBSystemApertureContainerView',
                   '_SBSystemApertureMagiciansCurtainView','dynamicIslandEnabled'):
         check(token in aperture, 'Missing confirmed Aperture route: ' + token)
+    for token in ('_SBGainMapView', 'initWithFrame:', 'layoutSubviews', 'layerClass',
+                  'SAUILayoutSpecifyingElementViewController',
+                  '_configureTransitionShadowViewIfNecessary', '_layoutTransitionShadowView',
+                  '_contentsTransitionShadowView', '_SBSystemApertureGainMapView',
+                  'transform.d = 0x1.028f5c28f5c29p+0',
+                  'AxsHomeBackdropGlassTestApertureFakeGainMapLayer.class'):
+        check(token in aperture_gainmap, 'Missing recovered GainMap/shadow hook: ' + token)
+    check('AxsHomeBackdropGlassTestInstallApertureGainMapHooks();' in aperture and
+          'AxsHomeBackdropGlassTestApertureGainMapFeatureActive()' in aperture_gainmap and
+          'SpringBoard' in aperture_gainmap,
+          'GainMap route must be active only for the configured SpringBoard island')
     for token in ('CHUISAvocadoHostViewController','CHUISWidgetHostViewController',
                   'SBHWidgetViewController','SBHWidgetStackViewController',
                   'WGWidgetListItemViewController','widgetEnabled'):
