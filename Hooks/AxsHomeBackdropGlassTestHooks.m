@@ -5,8 +5,7 @@
 #import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import "AxsHomeBackdropGlassTestWidget.h"
 #import "AxsHomeBackdropGlassTestFolder.h"
-#import "AxsHomeBackdropGlassTestVolume.h"
-#import "AxsHomeBackdropGlassTestKeyboardGlassView.h"
+#import "../Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.h"
 #import <objc/runtime.h>
 #import <dispatch/dispatch.h>
 
@@ -430,8 +429,7 @@ static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
     AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks();
     AxsHomeBackdropGlassTestInstallWidgetHooks();
     AxsHomeBackdropGlassTestInstallFolderHooks();
-    AxsHomeBackdropGlassTestVolumeSetRendererClass(AxsHomeBackdropGlassTestKeyboardGlassView.class);
-    AxsHomeBackdropGlassTestVolumeInstallHooks();
+    AxsHomeBackdropGlassTestRh15VolumeInstall();
 }
 __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitialize(void) {
     dispatch_async(dispatch_get_main_queue(),^{
@@ -446,7 +444,7 @@ __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitial
                     AxsHomeBackdropGlassTestOriginalTryInstall();
                     if ([name isEqualToString:UIApplicationDidBecomeActiveNotification]) {
                         AxsHomeBackdropGlassTestRefreshAllHosts();
-                        AxsHomeBackdropGlassTestVolumeRefreshAll();
+                        AxsHomeBackdropGlassTestRh15VolumeRefresh();
                     }
                 }];
             if (token) [AxsHomeBackdropGlassTestOriginalObserverTokens addObject:token];

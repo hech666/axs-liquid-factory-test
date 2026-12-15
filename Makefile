@@ -11,19 +11,17 @@ TWEAK_NAME = AxsHomeBackdropGlassTest AxsHomeBackdropGlassTestUIKit
 AxsHomeBackdropGlassTest_FILES = \
     Hooks/AxsHomeBackdropGlassTestHooks.m \
     Sources/AxsHomeBackdropGlassTestPreferences.m \
-    Sources/AxsHomeBackdropGlassTestAdditionsConfig.m \
     Sources/AxsHomeBackdropGlassTestNativeOverlay.m \
     Sources/AxsHomeBackdropGlassTestAperture.m \
     Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
     Sources/AxsHomeBackdropGlassTestWidget.m \
     Sources/AxsHomeBackdropGlassTestFolder.m \
-    Sources/Volume/AxsHomeBackdropGlassTestVolume.m \
-    Sources/Volume/AxsHomeBackdropGlassTestVolumeKeyboardRenderer.m \
-    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardGlassView.m \
+    Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m
-AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native -I./Sources/Keyboard
+AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native -I./Sources/Volume
+# Per-file flags are appended after target flags by Theos. The source has an ARC guard.
 Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m_CFLAGS += -fno-objc-arc
@@ -32,14 +30,16 @@ AxsHomeBackdropGlassTest_LIBRARIES = substrate
 
 AxsHomeBackdropGlassTestUIKit_FILES = \
     Sources/AxsHomeBackdropGlassTestUIKitEntry.m \
-    Sources/AxsHomeBackdropGlassTestAdditionsConfig.m \
-    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardBackdrop.m \
-    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardGlassView.m \
-    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardHooks.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestTabBarHost.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestTabBarItems.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestTabBarView.m
-AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Keyboard -I./Sources/TabBar
+    Sources/AxsHomeBackdropGlassTestUIKitPreferences.m \
+    Sources/Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestRh15TabBar.m \
+    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
+    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
+    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m
+AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/UIKitNative -I./Sources/Keyboard -I./Sources/TabBar
+Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m_CFLAGS += -fobjc-arc
+Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m_CFLAGS += -fobjc-arc
+Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m_CFLAGS += -fno-objc-arc
 AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
 AxsHomeBackdropGlassTestUIKit_LIBRARIES = substrate
 

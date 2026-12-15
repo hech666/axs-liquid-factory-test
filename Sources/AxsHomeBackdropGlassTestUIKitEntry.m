@@ -1,13 +1,13 @@
-#import "AxsHomeBackdropGlassTestAdditionsConfig.h"
-#import "AxsHomeBackdropGlassTestKeyboard.h"
-#import "AxsHomeBackdropGlassTestTabBar.h"
+#import "AxsHomeBackdropGlassTestUIKitPreferences.h"
+#import "Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.h"
+#import "TabBar/AxsHomeBackdropGlassTestRh15TabBar.h"
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 
-__attribute__((constructor)) static void AxsHomeBackdropGlassTestUIKitInitialize(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        AxsHomeBackdropGlassTestAdditionsStartPreferences();
-        AxsHomeBackdropGlassTestKeyboardInstall();
-        AxsHomeBackdropGlassTestTabBarInstall();
+__attribute__((constructor)) static void AxsHomeBackdropGlassTestRh15UIKitInitialize(void) {
+    dispatch_async(dispatch_get_main_queue(),^{
+        AxsHomeBackdropGlassTestUIKitStartPreferences();
+        AxsHomeBackdropGlassTestRh15KeyboardInstall();
+        AxsHomeBackdropGlassTestRh15TabBarInstall();
     });
 }

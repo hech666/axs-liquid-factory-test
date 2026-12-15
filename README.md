@@ -1,6 +1,10 @@
-# Home Backdrop Glass Test — rh15 notification persistence test candidate
+# Home Backdrop Glass Test — rh21 / rh15 live additions candidate
 
-Private arm64e RootHide source candidate, package version `0.1.15+rh15-notification`. It is based on the rh13 lifecycle source, retains rh13's other routes unchanged, and changes only notification host lifecycle handling plus package/version checks. The rh14 device test still failed; this candidate targets a newly identified original-code divergence and is not a claim of a proven device root cause. Dock, Quick, Search, widgets, folders and aperture implementations are not modified. No original plugin binary is built or shipped.
+Current candidate version: `0.1.21+rh21-rh15-live-additions`. The three new adapters use the rh15 live CA factory rather than the failed rh20 keyboard renderer and reconstructed tab-bar view. See [RH21-IMPLEMENTATION.md](RH21-IMPLEMENTATION.md) for exact scope, confirmed defects, configuration and unverified runtime boundaries. The UIKit target uses an isolated ObjC namespace; native TabBar buttons/touch handling remain intact. This is not an on-device PASS.
+
+**The sections below are retained rh15 baseline implementation notes, not the rh21 build/feature inventory.** Current Makefile/ci verifier are authoritative for the two targets and 18 tweak translation units (plus two preference units).
+
+Private arm64e RootHide rh15 baseline, package version `0.1.15+rh15-notification`. It is based on the rh13 lifecycle source, retains rh13's other routes unchanged, and changes only notification host lifecycle handling plus package/version checks. The rh14 device test still failed; this candidate targets a newly identified original-code divergence and is not a claim of a proven device root cause. Dock, Quick, Search, widgets, folders and aperture implementations are not modified. No original plugin binary is built or shipped.
 
 ## Build boundary
 

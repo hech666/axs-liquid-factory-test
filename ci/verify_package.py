@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.20+rh20-volume-keyboard-tabbar'
+VERSION = '0.1.21+rh21-rh15-live-additions'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'tabBarEnabled'}
+            'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -37,6 +37,11 @@ def validate_spec(raw):
     check(len(keyed) == len(by_key), 'Duplicate settings keys')
     check(SWITCHES | set(CONTROLS) | {'enabled'} <= set(by_key), 'Missing settings')
     check(by_key['enabled']['default'] is True, 'Master default changed')
+    check(by_key.get('keyboardLiquidGlassEnabled', {}).get('default') is True,
+          'Keyboard glass sub-switch must default on')
+    radius = by_key.get('keyboardCornerRadius', {})
+    check(radius.get('min') == 0 and radius.get('max') == 100 and radius.get('default') == 30,
+          'Keyboard corner-radius range/default changed')
     for key in SWITCHES:
         check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
     for key, label in CONTROLS.items():
@@ -44,65 +49,63 @@ def validate_spec(raw):
         check(item['label'] == label and item['cellClass'] == NAME + 'SliderCell', 'Wrong slider: ' + key)
         check(item['min'] == 0 and item['max'] == 1 and item['default'] == 0.5, 'Normalized storage changed')
     check(all(item['defaults'] == DOMAIN for item in keyed), 'Settings domain changed')
-    check({'volumeHUDEnabled','keyboardEnabled','tabBarEnabled','keyboardLiquidGlassEnabled',
-           'keyboardCornerRadius','keyboardForceDarkModeEnabled'} <= set(by_key),
-          'Missing rh20 feature controls')
-    check(by_key['keyboardCornerRadius']['default'] == 30.0 and
-          by_key['keyboardCornerRadius']['min'] == 0.0 and by_key['keyboardCornerRadius']['max'] == 100.0,
-          'Keyboard corner control must retain 0-100 range and default 30')
-    check('keyboardBackgroundFile' not in by_key, 'Keyboard media background was explicitly excluded')
     return spec
 
 
 def verify_sources():
     make = source('Makefile').replace('\\\n', ' ')
-    check('TWEAK_NAME = ' + NAME + ' ' + NAME + 'UIKit' in make, 'Two isolated SpringBoard/UIKit targets are required')
     match = re.search(r'^' + NAME + r'_FILES\s*=\s*(.*)$', make, re.M)
-    check(match is not None, 'SpringBoard source list missing')
+    check(match is not None, 'Explicit source list missing')
     files = match.group(1).split()
     expected = {'Hooks/' + NAME + 'Hooks.m', 'Sources/' + NAME + 'Preferences.m',
-                'Sources/' + NAME + 'AdditionsConfig.m', 'Sources/' + NAME + 'NativeOverlay.m'}
+                'Sources/' + NAME + 'NativeOverlay.m'}
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
                  for suffix in ('Aperture', 'AperturePackageLayers', 'Widget', 'Folder')}
-    expected |= {'Sources/Volume/' + NAME + 'Volume.m',
-                 'Sources/Volume/' + NAME + 'VolumeKeyboardRenderer.m',
-                 'Sources/Keyboard/' + NAME + 'KeyboardGlassView.m'}
-    check(set(files) == expected and len(files) == 14, 'Unexpected SpringBoard translation unit set')
-    check(all((ROOT / name).is_file() for name in files), 'SpringBoard source file missing')
+    expected.add('Sources/Volume/' + NAME + 'Rh15Volume.m')
+    check(set(files) == expected and len(files) == 11, 'Unexpected translation unit set')
+    check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     uikit_match = re.search(r'^' + NAME + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
-    check(uikit_match is not None, 'UIKit target source list missing')
-    uikit_files = set(uikit_match.group(1).split())
-    expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'AdditionsConfig.m',
-        'Sources/Keyboard/' + NAME + 'KeyboardBackdrop.m',
-        'Sources/Keyboard/' + NAME + 'KeyboardGlassView.m',
-        'Sources/Keyboard/' + NAME + 'KeyboardHooks.m',
-        'Sources/TabBar/' + NAME + 'TabBarHost.m',
-        'Sources/TabBar/' + NAME + 'TabBarItems.m',
-        'Sources/TabBar/' + NAME + 'TabBarView.m'}
-    check(uikit_files == expected_uikit, 'UIKit target must contain only keyboard glass and TabBar functional modules')
-    keyboard_sources='\\n'.join(source(name) for name in sorted(uikit_files))
-    check('AxsHomeBackdropGlassTestKeyboardInstall();' in keyboard_sources and
-          'AxsHomeBackdropGlassTestTabBarInstall();' in keyboard_sources,
-          'UIKit startup must install keyboard and TabBar modules')
-    check('AVFoundation' not in make and 'AVPlayer' not in keyboard_sources and
-          'keyboardBackgroundFile' not in keyboard_sources,
-          'Keyboard image/video background feature must remain excluded')
-    plist=plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
-    check(plist == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injector must target application UIKit processes')
+    check(uikit_match is not None, 'UIKit source target missing')
+    uikit_files = uikit_match.group(1).split()
+    expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'UIKitPreferences.m',
+                      'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
+                      'Sources/TabBar/' + NAME + 'Rh15TabBar.m'}
+    expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
+                       for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
+    check(set(uikit_files) == expected_uikit and len(uikit_files) == 7,
+          'UIKit must use the isolated rh15 renderer and only new route modules')
+    check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
+    check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
+          'UIKit mesh must use MRC')
+    entry = source('Sources/' + NAME + 'UIKitEntry.m')
+    for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();'):
+        check(NAME + token in entry, 'Missing UIKit initialization: ' + token)
+    native = '\n'.join(source(name) for name in files + uikit_files)
+    for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
+                      'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
+                      'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice', 'CADisplayLink',
+                      'renderInContext:', 'drawViewHierarchyInRect:', 'AVPlayer', 'NSTimer'):
+        check(forbidden not in native, 'Old renderer/capture/media dependency returned: ' + forbidden)
+    native_uikit_header = source('Sources/UIKitNative/' + NAME + 'UIKitNativeView.h')
+    check('@interface ' + NAME + 'UIKitNativeView' in native_uikit_header,
+          'UIKit renderer must have isolated ObjC class name')
+    uikit_filter = plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
+    check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
-    expected_frameworks={'UIKit','Foundation','CoreFoundation','CoreGraphics','CoreImage','QuartzCore'}
-    check(frameworks and set(frameworks.group(1).split()) == expected_frameworks, 'SpringBoard framework boundary changed')
-    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'SpringBoard target must use ARC')
+    check(frameworks and set(frameworks.group(1).split()) ==
+          {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')
+    check('Sources/Native/' + NAME + 'NativeMesh.m_CFLAGS += -fno-objc-arc' in make, 'Mesh must use MRC')
+    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
     native = '\n'.join(source(name) for name in files)
     check('CABackdropLayer' in native and 'CAFilter' in native, 'Native CA capability checks missing')
     public_view = source('Sources/Native/' + NAME + 'NativeView.h')
     check('axs_homeBackdropCreateWithFrame' in public_view, 'Nullable native factory API missing')
-    for token in ('MTLCreateSystemDefaultDevice', 'drawViewHierarchyInRect:',
-                  'CADisplayLink', 'preferredFramesPerSecond',
+    for token in ('MTLCreateSystemDefaultDevice', 'captureBackground]', 'renderInContext:',
+                  'drawViewHierarchyInRect:', 'CADisplayLink', 'preferredFramesPerSecond',
                   'captureInterval', '#import <Metal'):
-        check(token not in native, 'Legacy render/capture path in SpringBoard target: ' + token)
+        check(token not in native, 'Legacy render/capture path in native target: ' + token)
     mesh = source('Sources/Native/' + NAME + 'NativeMesh.m')
     check('#if __has_feature(objc_arc)' in mesh and '#error' in mesh, 'Mesh ARC rejection guard missing')
     hooks = source('Hooks/' + NAME + 'Hooks.m')
@@ -118,9 +121,6 @@ def verify_sources():
                   'AxsHomeBackdropGlassTestInstallWidgetHooks();',
                   'AxsHomeBackdropGlassTestInstallFolderHooks();'):
         check(token in hooks, 'Missing bounded route installation: ' + token)
-    check('AxsHomeBackdropGlassTestVolumeInstallHooks();' in hooks and
-          'AxsHomeBackdropGlassTestVolumeSetRendererClass(AxsHomeBackdropGlassTestKeyboardGlassView.class);' in hooks,
-          'Volume HUD must install with a real shared glass renderer')
     for token in ('AxsHomeBackdropGlassTestRefreshAperture();',
                   'AxsHomeBackdropGlassTestRefreshAperturePackageLayers();',
                   'AxsHomeBackdropGlassTestRefreshWidgets();',
@@ -292,14 +292,18 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard injection filter changed')
-        uikit_dylib = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + 'UIKit.dylib')
-        uikit_raw = read(uikit_dylib)
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard target filter changed')
+        uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + 'UIKit.dylib')
+        uikit_raw = read(uikit_path)
         verify_macho(uikit_raw, NAME + 'UIKit')
-        for token in ('AxsHomeBackdropGlassTestKeyboard', 'AxsHomeBackdropGlassTestTabBarView'):
-            check(token.encode() in uikit_raw, 'UIKit feature missing: ' + token)
-        uikit_injection = plistlib.loads(read(uikit_dylib[:-6] + '.plist'))
-        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection filter changed')
+        check((NAME + 'UIKitNativeView').encode() in uikit_raw, 'UIKit renderer absent')
+        check((NAME + 'NativeView').encode() not in uikit_raw, 'UIKit renderer class collision')
+        for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView', b'UITabBar'):
+            check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
+        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer'):
+            check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
+        uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
+        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
         info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
         bundle_path = str(PurePosixPath(info_path).parent)
         meta = plistlib.loads(read(info_path))
