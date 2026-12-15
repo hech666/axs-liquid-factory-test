@@ -1,7 +1,14 @@
 #import "AxsHomeBackdropGlassTestUIKitPreferences.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <UIKit/UIKit.h>
-#import <libroot.h>
+#if __has_include(<roothide.h>)
+#import <roothide.h>
+#else
+// Syntax-only fallback for the local toolchain; the Roothide build resolves
+// these overloaded APIs from the official <roothide.h> and its linked runtime.
+extern NSString *rootfs(NSString *) __attribute__((overloadable));
+extern NSString *jbroot(NSString *) __attribute__((overloadable));
+#endif
 #import <math.h>
 
 NSString * const AxsHomeBackdropGlassTestUIKitPreferencesDidChangeNotification = @"AxsHomeBackdropGlassTestUIKitPreferencesDidChange";
@@ -32,8 +39,8 @@ static NSDictionary *AxsHomeBackdropGlassTestUIKitReadSnapshot(void) {
     // hosts cannot see every tweak preference through CFPreferences. Use the
     // jailbreak-aware mapped preference plist only for still-missing keys.
     NSString *logicalPath=@"/var/mobile/Library/Preferences/com.axs.home-backdrop-glass-test.plist";
-    NSString *rootfsPath=ROOTFS_PATH_NSSTRING(logicalPath);
-    NSString *jbrootPath=JBROOT_PATH_NSSTRING(logicalPath);
+    NSString *rootfsPath=rootfs(logicalPath);
+    NSString *jbrootPath=jbroot(logicalPath);
     for (NSString *path in @[rootfsPath ?: @"",jbrootPath ?: @""]) {
         if (!path.length) continue;
         NSDictionary *disk=[NSDictionary dictionaryWithContentsOfFile:path];

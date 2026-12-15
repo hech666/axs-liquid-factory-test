@@ -94,7 +94,7 @@ def verify_sources():
     uikit_filter = plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
     check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
     uikit_preferences = source('Sources/' + NAME + 'UIKitPreferences.m')
-    for token in ('ROOTFS_PATH_NSSTRING(logicalPath)', 'JBROOT_PATH_NSSTRING(logicalPath)',
+    for token in ('#import <roothide.h>', 'rootfs(logicalPath)', 'jbroot(logicalPath)',
                   'if (!snapshot[key] && disk[key])'):
         check(token in uikit_preferences, 'Cross-process preference fallback missing: ' + token)
     volume = source('Sources/Volume/' + NAME + 'Rh15Volume.m')
