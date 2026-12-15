@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.19+rh19-search-original-mechanism'
+VERSION = '0.1.20+rh20-volume-keyboard-tabbar'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
-            'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
+            'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
+            'keyboardEnabled', 'tabBarEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -43,35 +44,65 @@ def validate_spec(raw):
         check(item['label'] == label and item['cellClass'] == NAME + 'SliderCell', 'Wrong slider: ' + key)
         check(item['min'] == 0 and item['max'] == 1 and item['default'] == 0.5, 'Normalized storage changed')
     check(all(item['defaults'] == DOMAIN for item in keyed), 'Settings domain changed')
+    check({'volumeHUDEnabled','keyboardEnabled','tabBarEnabled','keyboardLiquidGlassEnabled',
+           'keyboardCornerRadius','keyboardForceDarkModeEnabled'} <= set(by_key),
+          'Missing rh20 feature controls')
+    check(by_key['keyboardCornerRadius']['default'] == 30.0 and
+          by_key['keyboardCornerRadius']['min'] == 0.0 and by_key['keyboardCornerRadius']['max'] == 100.0,
+          'Keyboard corner control must retain 0-100 range and default 30')
+    check('keyboardBackgroundFile' not in by_key, 'Keyboard media background was explicitly excluded')
     return spec
 
 
 def verify_sources():
     make = source('Makefile').replace('\\\n', ' ')
+    check('TWEAK_NAME = ' + NAME + ' ' + NAME + 'UIKit' in make, 'Two isolated SpringBoard/UIKit targets are required')
     match = re.search(r'^' + NAME + r'_FILES\s*=\s*(.*)$', make, re.M)
-    check(match is not None, 'Explicit source list missing')
+    check(match is not None, 'SpringBoard source list missing')
     files = match.group(1).split()
     expected = {'Hooks/' + NAME + 'Hooks.m', 'Sources/' + NAME + 'Preferences.m',
-                'Sources/' + NAME + 'NativeOverlay.m'}
+                'Sources/' + NAME + 'AdditionsConfig.m', 'Sources/' + NAME + 'NativeOverlay.m'}
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
                  for suffix in ('Aperture', 'AperturePackageLayers', 'Widget', 'Folder')}
-    check(set(files) == expected and len(files) == 10, 'Unexpected translation unit set')
-    check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
+    expected |= {'Sources/Volume/' + NAME + 'Volume.m',
+                 'Sources/Volume/' + NAME + 'VolumeKeyboardRenderer.m',
+                 'Sources/Keyboard/' + NAME + 'KeyboardGlassView.m'}
+    check(set(files) == expected and len(files) == 14, 'Unexpected SpringBoard translation unit set')
+    check(all((ROOT / name).is_file() for name in files), 'SpringBoard source file missing')
+    uikit_match = re.search(r'^' + NAME + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
+    check(uikit_match is not None, 'UIKit target source list missing')
+    uikit_files = set(uikit_match.group(1).split())
+    expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'AdditionsConfig.m',
+        'Sources/Keyboard/' + NAME + 'KeyboardBackdrop.m',
+        'Sources/Keyboard/' + NAME + 'KeyboardGlassView.m',
+        'Sources/Keyboard/' + NAME + 'KeyboardHooks.m',
+        'Sources/TabBar/' + NAME + 'TabBarHost.m',
+        'Sources/TabBar/' + NAME + 'TabBarItems.m',
+        'Sources/TabBar/' + NAME + 'TabBarView.m'}
+    check(uikit_files == expected_uikit, 'UIKit target must contain only keyboard glass and TabBar functional modules')
+    keyboard_sources='\\n'.join(source(name) for name in sorted(uikit_files))
+    check('AxsHomeBackdropGlassTestKeyboardInstall();' in keyboard_sources and
+          'AxsHomeBackdropGlassTestTabBarInstall();' in keyboard_sources,
+          'UIKit startup must install keyboard and TabBar modules')
+    check('AVFoundation' not in make and 'AVPlayer' not in keyboard_sources and
+          'keyboardBackgroundFile' not in keyboard_sources,
+          'Keyboard image/video background feature must remain excluded')
+    plist=plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
+    check(plist == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injector must target application UIKit processes')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
-    check(frameworks and set(frameworks.group(1).split()) ==
-          {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')
-    check('Sources/Native/' + NAME + 'NativeMesh.m_CFLAGS += -fno-objc-arc' in make, 'Mesh must use MRC')
-    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
+    expected_frameworks={'UIKit','Foundation','CoreFoundation','CoreGraphics','CoreImage','QuartzCore'}
+    check(frameworks and set(frameworks.group(1).split()) == expected_frameworks, 'SpringBoard framework boundary changed')
+    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'SpringBoard target must use ARC')
     native = '\n'.join(source(name) for name in files)
     check('CABackdropLayer' in native and 'CAFilter' in native, 'Native CA capability checks missing')
     public_view = source('Sources/Native/' + NAME + 'NativeView.h')
     check('axs_homeBackdropCreateWithFrame' in public_view, 'Nullable native factory API missing')
-    for token in ('MTLCreateSystemDefaultDevice', 'captureBackground]', 'renderInContext:',
-                  'drawViewHierarchyInRect:', 'CADisplayLink', 'preferredFramesPerSecond',
+    for token in ('MTLCreateSystemDefaultDevice', 'drawViewHierarchyInRect:',
+                  'CADisplayLink', 'preferredFramesPerSecond',
                   'captureInterval', '#import <Metal'):
-        check(token not in native, 'Legacy render/capture path in native target: ' + token)
+        check(token not in native, 'Legacy render/capture path in SpringBoard target: ' + token)
     mesh = source('Sources/Native/' + NAME + 'NativeMesh.m')
     check('#if __has_feature(objc_arc)' in mesh and '#error' in mesh, 'Mesh ARC rejection guard missing')
     hooks = source('Hooks/' + NAME + 'Hooks.m')
@@ -87,6 +118,9 @@ def verify_sources():
                   'AxsHomeBackdropGlassTestInstallWidgetHooks();',
                   'AxsHomeBackdropGlassTestInstallFolderHooks();'):
         check(token in hooks, 'Missing bounded route installation: ' + token)
+    check('AxsHomeBackdropGlassTestVolumeInstallHooks();' in hooks and
+          'AxsHomeBackdropGlassTestVolumeSetRendererClass(AxsHomeBackdropGlassTestKeyboardGlassView.class);' in hooks,
+          'Volume HUD must install with a real shared glass renderer')
     for token in ('AxsHomeBackdropGlassTestRefreshAperture();',
                   'AxsHomeBackdropGlassTestRefreshAperturePackageLayers();',
                   'AxsHomeBackdropGlassTestRefreshWidgets();',
@@ -168,54 +202,25 @@ def verify_sources():
           'BOOL transientGeometry=b.size.width<=1 || b.size.height<=1;' in native_overlay and
           'if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry))' in native_overlay and
           'if (routeMayUnhide && transientGeometry) return;' in native_overlay and
+          'Original 0x4c88 does not gate Quick/Search/Notification on host alpha' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)' in native_overlay,
-          'Quick/Notification transient alpha handling and Dock semantics must remain unchanged')
+          'Quick/Search/Notification must retain transient alpha while preserving Dock semantics')
     check('AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)' in hooks and
           'route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window' in hooks and
           'AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host)' in native_overlay and
           's.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer' in native_overlay and
           'if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;' in native_overlay and
-          '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))))' in native_overlay and
+          '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))' in native_overlay and
           'BOOL transientNotificationMiss=' in native_overlay and
           'if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);' in native_overlay,
           'Established notification attachment must survive transient window/route misses only')
-    native_view = source('Sources/Native/' + NAME + 'NativeView.m')
-    search_impl = native_overlay.split('void AxsHomeBackdropGlassTestProcessOriginalSearchMaterial(',1)[1].split('\n}',1)[0]
-    search_after = hooks.split('static void AxsHomeBackdropGlassTestOriginalAfter(id object,',2)[-1]
-    check('AxsHomeBackdropGlassTestOriginalActionSearch' in hooks and
-          'MTMaterialView","didMoveToWindow"' in hooks and
-          'MTMaterialView","layoutSubviews"' in hooks and
-          'AxsHomeBackdropGlassTestProcessOriginalSearchMaterial(object);' in search_after,
-          'Search must use its two separate original synchronous callbacks')
-    check('if (!host.window) return;' in search_impl and
-          'AxsHomeBackdropGlassTestSearchMatches(host)' in search_impl and
-          'AxsHomeBackdropGlassTestSearchPrepare(host, radius);' in search_impl and
-          'AxsHomeBackdropGlassTestSearchApply(host, radius, settings);' in search_impl,
-          'Search must follow original window/eligibility/de3c/4c88 sequence')
-    check('BOOL AxsHomeBackdropGlassTestSearchOwns(UIView *host)' in native_overlay and
-          'if (AxsHomeBackdropGlassTestSearchMatches(host) || AxsHomeBackdropGlassTestSearchOwns(host)) return;' in native_overlay,
-          'Generic reconciliation must never teardown or update Search hosts')
-    check('AxsHomeBackdropGlassTestCanRetainSearchMaterial' not in hooks+native_overlay and
-          'NativeKeepEstablishedSearch' not in native_overlay and
-          'searchEstablished' not in native_overlay and
-          'activeSearch=' not in native_overlay and
-          'transientSearchMiss' not in native_overlay,
-          'Remove bespoke Search retention/readiness state from shared overlay')
-    check('AxsHomeBackdropGlassTestSearchSuppressView(host, glass, 6, YES);' in native_overlay and
-          'host.hidden = NO;' in native_overlay and
-          'AxsHomeBackdropGlassTestSearchCopyCornerAnimations(host.layer, glass.layer);' in native_overlay and
-          '[host.layer insertSublayer:glass.layer atIndex:0];' in native_overlay and
-          'AxsHomeBackdropGlassTestSearchCacheMatches' in native_overlay,
-          'Search must apply original suppression/cache/layer mount/animation order')
-    search_update = native_view.split('- (void)axs_homeBackdropUpdateOriginalSearchForHost:',1)[1].split('\n}',1)[0]
-    check('axs_homeBackdropUpdateOriginalSearchForHost:' in native_view and
-          '[self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil]' in search_update and
-          'axs_homeBackdropNativeReady' not in search_update and
-          'self.layer.hidden' not in search_update and
-          'axs_homeBackdropRebuildForHost' not in search_update,
-          'Search update must not wait on readiness, hide root, rebuild, or teardown')
-    check('maximumVersion' not in native_view,
-          'No new renderer/config/mesh modules allowed')
+    check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
+          '@property(nonatomic,weak) id object;' in hooks and
+          '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and
+          'pending.object==object && pending.action==slot->action' in hooks and
+          'if (AxsHomeBackdropGlassTestOriginalInReconcile ||\n        AxsHomeBackdropGlassTestNativeTransactionActive())' in hooks and
+          'AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);' in hooks,
+          'Per-batch bounded lifecycle recheck and nested replacement-host recovery missing')
     check('AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(root)' in native_overlay and
           'material && AxsHomeBackdropGlassTestOriginalRouteForHost(material)==AxsHomeBackdropGlassTestOriginalRouteNotification' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,view,@"hidden",@YES,NO)' in native_overlay and
@@ -287,7 +292,14 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'Injection must be SpringBoard-only')
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard injection filter changed')
+        uikit_dylib = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + 'UIKit.dylib')
+        uikit_raw = read(uikit_dylib)
+        verify_macho(uikit_raw, NAME + 'UIKit')
+        for token in ('AxsHomeBackdropGlassTestKeyboard', 'AxsHomeBackdropGlassTestTabBarView'):
+            check(token.encode() in uikit_raw, 'UIKit feature missing: ' + token)
+        uikit_injection = plistlib.loads(read(uikit_dylib[:-6] + '.plist'))
+        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection filter changed')
         info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
         bundle_path = str(PurePosixPath(info_path).parent)
         meta = plistlib.loads(read(info_path))

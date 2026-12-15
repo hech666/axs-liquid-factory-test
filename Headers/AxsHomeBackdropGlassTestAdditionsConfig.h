@@ -1,0 +1,11 @@
+#ifndef AXS_HOME_BACKDROP_GLASS_TEST_ADDITIONS_CONFIG_H
+#define AXS_HOME_BACKDROP_GLASS_TEST_ADDITIONS_CONFIG_H
+#import <Foundation/Foundation.h>
+NS_ASSUME_NONNULL_BEGIN
+FOUNDATION_EXPORT NSNotificationName const AxsHomeBackdropGlassTestAdditionsPreferencesDidChangeNotification;
+FOUNDATION_EXPORT void AxsHomeBackdropGlassTestAdditionsStartPreferences(void);
+/* These accept original feature keys, but never read or write Liquidify's domain. */
+FOUNDATION_EXPORT id _Nullable AxsHomeBackdropGlassTestAdditionsPreference(NSString *originalKey);
+FOUNDATION_EXPORT BOOL AxsHomeBackdropGlassTestAdditionsFeatureEnabled(NSString *originalKey);
+NS_ASSUME_NONNULL_END
+#endif

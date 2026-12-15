@@ -7,24 +7,39 @@ INSTALL_TARGET_PROCESSES = SpringBoard
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = AxsHomeBackdropGlassTest
+TWEAK_NAME = AxsHomeBackdropGlassTest AxsHomeBackdropGlassTestUIKit
 AxsHomeBackdropGlassTest_FILES = \
     Hooks/AxsHomeBackdropGlassTestHooks.m \
     Sources/AxsHomeBackdropGlassTestPreferences.m \
+    Sources/AxsHomeBackdropGlassTestAdditionsConfig.m \
     Sources/AxsHomeBackdropGlassTestNativeOverlay.m \
     Sources/AxsHomeBackdropGlassTestAperture.m \
     Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
     Sources/AxsHomeBackdropGlassTestWidget.m \
     Sources/AxsHomeBackdropGlassTestFolder.m \
+    Sources/Volume/AxsHomeBackdropGlassTestVolume.m \
+    Sources/Volume/AxsHomeBackdropGlassTestVolumeKeyboardRenderer.m \
+    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardGlassView.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m
-AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native
-# Per-file flags are appended after target flags by Theos. The source has an ARC guard.
+AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native -I./Sources/Keyboard
 Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m_CFLAGS += -fobjc-arc
 Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m_CFLAGS += -fno-objc-arc
 AxsHomeBackdropGlassTest_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
+
+AxsHomeBackdropGlassTestUIKit_FILES = \
+    Sources/AxsHomeBackdropGlassTestUIKitEntry.m \
+    Sources/AxsHomeBackdropGlassTestAdditionsConfig.m \
+    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardBackdrop.m \
+    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardGlassView.m \
+    Sources/Keyboard/AxsHomeBackdropGlassTestKeyboardHooks.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestTabBarHost.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestTabBarItems.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestTabBarView.m
+AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Keyboard -I./Sources/TabBar
+AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

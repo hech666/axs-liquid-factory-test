@@ -31,6 +31,21 @@ static NSString * const AxsHomeBackdropGlassTestPrefsChanged = @"com.axs.home-ba
         if (!isfinite(n)) n = 0.5;
         value = @(fmax(0.0, fmin(1.0, n)));
     }
+    NSDictionary<NSString *,NSArray<NSNumber *> *> *ranges = @{
+        @"keyboardCornerRadius": @[@0.0,@100.0],
+        @"additionsRefractionStrength": @[@10.0,@100.0],
+        @"additionsBlurRadius": @[@0.0,@10.0],
+        @"additionsEdgeDistance": @[@1.0,@48.0],
+        @"additionsOuterEdgeDistance": @[@0.0,@8.0],
+        @"additionsMeshCornerResolution": @[@4.0,@14.0]
+    };
+    NSArray<NSNumber *> *range=ranges[key];
+    if (range && [value respondsToSelector:@selector(doubleValue)]) {
+        double n=[value doubleValue];
+        if (!isfinite(n)) n=([key isEqualToString:@"keyboardCornerRadius"] ? 30.0 : [range[0] doubleValue]);
+        n=fmax([range[0] doubleValue],fmin([range[1] doubleValue],n));
+        value=@(round(n*100.0)/100.0);
+    }
     snapshot[key] = value;
     [defaults setPersistentDomain:snapshot forName:AxsHomeBackdropGlassTestPrefsDomain];
     if (![defaults synchronize]) {
@@ -61,7 +76,7 @@ static NSString * const AxsHomeBackdropGlassTestPrefsChanged = @"com.axs.home-ba
     return [value respondsToSelector:@selector(doubleValue)]?[value doubleValue]:0.5;
 }
 - (void)axs_homeBackdropGlassTestSetSliderValue:(double)value specifier:(PSSpecifier *)specifier {
-    if(!isfinite(value))value=0.5;
+    if (!isfinite(value)) value=0.5;
     [self setPreferenceValue:@(fmax(0.0,fmin(1.0,value))) specifier:specifier];
 }
 @end

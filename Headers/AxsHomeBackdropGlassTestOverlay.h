@@ -2,12 +2,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/* Dedicated synchronous entry, called only after the parent's two independent
- * original IMP wrappers. Search remains outside generic scan/reconcile/restore. */
-FOUNDATION_EXPORT BOOL AxsHomeBackdropGlassTestSearchMatches(UIView *materialView);
-FOUNDATION_EXPORT BOOL AxsHomeBackdropGlassTestSearchOwns(UIView *materialView);
-FOUNDATION_EXPORT void AxsHomeBackdropGlassTestProcessOriginalSearchMaterial(UIView *materialView);
-
 /* Native live-material routes; Home full-screen overlay is intentionally absent. */
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *materialView);
 FOUNDATION_EXPORT void AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(UIView *materialView);

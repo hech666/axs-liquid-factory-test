@@ -1,5 +1,6 @@
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestOverlay.h"
+#import "AxsHomeBackdropGlassTestVolume.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <dispatch/dispatch.h>
 #include <math.h>
@@ -65,6 +66,7 @@ static void AxsHomeBackdropGlassTestPreferencesChanged(CFNotificationCenterRef c
     }
     dispatch_async(dispatch_get_main_queue(), ^{
         AxsHomeBackdropGlassTestRefreshAllHosts();
+        AxsHomeBackdropGlassTestVolumeRefreshAll();
     });
 }
 
