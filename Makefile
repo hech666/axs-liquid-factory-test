@@ -33,6 +33,8 @@ AxsHomeBackdropGlassTestUIKit_FILES = \
     Sources/AxsHomeBackdropGlassTestUIKitPreferences.m \
     Sources/Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.m \
     Sources/TabBar/AxsHomeBackdropGlassTestRh15TabBar.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarItems.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarView.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.22+rh22-cross-app-pref-volume-hooks'
+VERSION = '0.1.23+rh23-tabbar-lens-volume'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
@@ -71,11 +71,13 @@ def verify_sources():
     uikit_files = uikit_match.group(1).split()
     expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'UIKitPreferences.m',
                       'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
-                      'Sources/TabBar/' + NAME + 'Rh15TabBar.m'}
+                      'Sources/TabBar/' + NAME + 'Rh15TabBar.m',
+                      'Sources/TabBar/' + NAME + 'Rh23TabBarItems.m',
+                      'Sources/TabBar/' + NAME + 'Rh23TabBarView.m'}
     expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
                        for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 7,
-          'UIKit must use the isolated rh15 renderer and only new route modules')
+    check(set(uikit_files) == expected_uikit and len(uikit_files) == 9,
+          'UIKit must use the isolated rh15 renderer and RH23 replacement TabBar modules')
     check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
     check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
           'UIKit mesh must use MRC')
@@ -113,12 +115,28 @@ def verify_sources():
     for token in ('HookBool', 'HookCGFloat', 'HookCGRect', 'HookCGPoint',
                   'strcmp(arg,@encode(CGRect))', 'strcmp(arg,@encode(CGPoint))'):
         check(token in volume, 'Typed Volume trampoline ABI check missing: ' + token)
-    for token in ('VolumeWrapperForSlider(slider)', 'NSArray<UIView *> *children=wrapper.subviews.copy;',
-                  'OriginalRootCandidate(children[i+1]', 'i+1<children.count',
-                  'VolumeWrapperForMaterial(s.source)==s.wrapper'):
-        check(token in volume, 'Original Volume wrapper-sibling selection missing: ' + token)
-    check('NSMutableArray<UIView *> *queue=[NSMutableArray arrayWithObject:slider]' not in volume,
-          'Volume source lookup must not assume material is below slider root')
+    for token in ('VolumeWrapperForSlider(slider)', 'NSMutableArray<UIView *> *children=[NSMutableArray array];',
+                  'children[i+1]', 'VolumeOriginalRootCandidate(root,12,&budget)',
+                  'VolumeWrapperForMaterial(s.source)==s.wrapper',
+                  'VolumeCandidateMaterial(s,view)', 'axs_homeBackdropUpdateForHost:s.glass style:1',
+                  'insertSubview:glass aboveSubview:source', 'AxsHomeBackdropGlassTestRh15VolumeOwnsHiddenMaterial(object)'):
+        check(token in volume, 'Original Volume material/root/competition route missing: ' + token)
+    check('source.hidden=YES' not in volume, 'Do not hide the primary backdrop material as a competitor')
+    tab_host = source('Sources/TabBar/' + NAME + 'Rh15TabBar.m')
+    tab_items = source('Sources/TabBar/' + NAME + 'Rh23TabBarItems.m')
+    tab_view = source('Sources/TabBar/' + NAME + 'Rh23TabBarView.m')
+    for token in ('AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"tabBarEnabled")',
+                  'AxsHomeBackdropGlassTestRh23TabBarRenderError'):
+        check(token in tab_host, 'RH23 TabBar Host contract missing: ' + token)
+    for token in ('AxsHomeBackdropGlassTestRh23TabBarActivateIndex',
+                  'AxsHomeBackdropGlassTestRh23TabBarHandleTracking',
+                  'badgeValue', 'accessibilityActivate'):
+        check(token in tab_items, 'RH23 replacement item/interaction missing: ' + token)
+    for token in ('AxsHomeBackdropGlassTestUIKitNativeView', 'CASpringAnimation',
+                  'AxsHomeBackdropGlassTestRh23TabBarPrepareGlass'):
+        check(token in tab_view, 'RH23 live glass lens/spring renderer missing: ' + token)
+    check('[[UIVisualEffectView alloc]' not in tab_view and 'UIBlurEffect' not in tab_view,
+          'Do not replace the lens with a blur/fake overlay')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
           {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')
