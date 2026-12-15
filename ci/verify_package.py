@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.21+rh21-aperture-gainmap'
+VERSION = '0.1.23+rh23-aperture-stability'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -300,6 +300,8 @@ def main():
     args = parser.parse_args()
     check(args.source_only != (args.package is not None), 'Choose --source-only OR one deb path')
     verify_sources()
+    from verify_aperture_stability import main as verify_aperture_stability
+    verify_aperture_stability()
     if args.package:
         verify_package(args.package.resolve())
 

@@ -62,6 +62,33 @@ static NSUInteger AxsHomeBackdropGlassTestApertureInstallEvents;
 static char AxsHomeBackdropGlassTestApertureStateKey;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestApertureContainers;
 static BOOL AxsHomeBackdropGlassTestApertureReconciling;
+static BOOL AxsHomeBackdropGlassTestApertureDraining;
+static BOOL AxsHomeBackdropGlassTestApertureDrainScheduled;
+static NSMutableArray *AxsHomeBackdropGlassTestApertureFollowups;
+static const NSUInteger AxsHomeBackdropGlassTestApertureFollowupCapacity = 32;
+static const NSUInteger AxsHomeBackdropGlassTestApertureDrainLimit = 32;
+
+typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestApertureWorkKind) {
+    AxsHomeBackdropGlassTestApertureDispatchWork,
+    AxsHomeBackdropGlassTestApertureApplyWork
+};
+@interface AxsHomeBackdropGlassTestApertureWork : NSObject
+@property(nonatomic) AxsHomeBackdropGlassTestApertureWorkKind kind;
+@property(nonatomic, weak) id object;
+@property(nonatomic, weak) UIView *container;
+@property(nonatomic, weak) UIView *root;
+@property(nonatomic, weak) UIView *background;
+@property(nonatomic, weak) UIView *subbackground;
+@property(nonatomic) AxsHomeBackdropGlassTestApertureEvent event;
+@end
+@implementation AxsHomeBackdropGlassTestApertureWork
+@end
+
+static void AxsHomeBackdropGlassTestApertureApplySafe(
+    UIView *container, UIView *root, UIView *background, UIView *subbackground);
+static void AxsHomeBackdropGlassTestApertureDispatchNow(
+    id object, AxsHomeBackdropGlassTestApertureEvent event);
+static void AxsHomeBackdropGlassTestApertureScheduleDrain(void);
 
 typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestApertureChangeKind) {
     AxsHomeBackdropGlassTestApertureChangeHidden,
@@ -502,10 +529,6 @@ static BOOL AxsHomeBackdropGlassTestApertureHasPendingOutside(
     }
     return NO;
 }
-static BOOL AxsHomeBackdropGlassTestApertureReady(AxsHomeBackdropGlassTestNativeView *glass) {
-    @try { return glass && [glass axs_homeBackdropNativeReady]; }
-    @catch (__unused NSException *exception) { return NO; }
-}
 static void AxsHomeBackdropGlassTestApertureApplyInner(
         UIView *container, UIView *root, UIView *background, UIView *subbackground) {
     AxsHomeBackdropGlassTestApertureState *state =
@@ -518,6 +541,13 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
     if (!settings.enabled || !settings.dynamicIslandEnabled || !container.window) {
         AxsHomeBackdropGlassTestApertureRestoreState(state);
         return;
+    }
+    if (state.pendingRestore) {
+        // Never rebuild over a partially restored transaction. Retry the exact
+        // journaled writes first, keeping the glass detached until they settle.
+        AxsHomeBackdropGlassTestApertureDetachGlass(state);
+        if (!AxsHomeBackdropGlassTestApertureRestoreChanges(state)) return;
+        state.pendingRestore = NO;
     }
     UIView *host = AxsHomeBackdropGlassTestApertureFindClippingHost(container, state.glass);
     CGRect bounds = host.bounds;
@@ -548,9 +578,12 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
         state.glass = [AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:
             CGRectMake(0.0, 0.0, width, height)];
         if (!state.glass) {
-            AxsHomeBackdropGlassTestApertureRestoreChanges(state);
+            AxsHomeBackdropGlassTestApertureRestoreState(state);
             return;
         }
+        // Select the recovered Aperture visibility ownership before any
+        // override setter can synchronously invoke native rendering.
+        state.glass.AxsHomeBackdropGlassTestNative_apertureOriginalSemantics = YES;
         state.glass.userInteractionEnabled = NO;
         state.glass.opaque = NO;
     }
@@ -571,30 +604,37 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
         glass.layer.cornerRadius = MIN(MAX(0.0, host.layer.cornerRadius), MIN(width, height) * 0.5);
         glass.layer.cornerCurve = host.layer.cornerCurve ?: kCACornerCurveCircular;
         glass.layer.maskedCorners = host.layer.maskedCorners;
-        glass.clipsToBounds = YES;
-        BOOL ready = YES;
-        if (ready) {
+        // Original glass root is unclipped; only its content and the host clip.
+        // A model-radius root clip would cut the copied presentation animation.
+        glass.clipsToBounds = NO;
+        BOOL success = YES;
+        // Preserve the recovered inactive semantics for the rendered surface.
+        BOOL inactive = container.hidden || container.alpha <= 0.01;
+        if (!inactive) inactive = host.hidden || host.alpha <= 0.01;
+        glass.hidden = inactive;
+        glass.layer.mask = nil;
+        if (success) {
             // Original 0x2bc10/0x2bc18 -> 0x2e248: these two views only, no recursion.
-            ready = AxsHomeBackdropGlassTestApertureNeutralize(state, container);
-            if (ready && host != container)
-                ready = AxsHomeBackdropGlassTestApertureNeutralize(state, host);
+            success = AxsHomeBackdropGlassTestApertureNeutralize(state, container);
+            if (success && host != container)
+                success = AxsHomeBackdropGlassTestApertureNeutralize(state, host);
         }
-        if (ready) {
+        if (success) {
             // Original 0x2b684 uses insertSubview:atIndex:, not a layer-only mount.
             // No glow/media producers are owned here, so the evidenced index is zero.
             if (glass.superview != host || host.subviews.firstObject != glass)
                 [host insertSubview:glass atIndex:0];
-            [glass axs_homeBackdropUpdateForHost:host style:1];
-            ready = glass.superview == host && glass.layer.superlayer == host.layer &&
-                AxsHomeBackdropGlassTestApertureReady(glass);
+            success = glass.superview == host && glass.layer.superlayer == host.layer;
+            if (success)
+                success = [glass axs_homeBackdropUpdateApertureForHost:host style:1];
+            success = success && glass.superview == host && glass.layer.superlayer == host.layer;
         }
-        if (ready) {
+        if (success) {
             for (UIView *material in backgrounds)
-                if (!AxsHomeBackdropGlassTestApertureSetHidden(state, material)) ready = NO;
-            ready = ready && AxsHomeBackdropGlassTestApertureReady(glass);
+                if (!AxsHomeBackdropGlassTestApertureSetHidden(state, material)) success = NO;
         }
         [CATransaction commit];
-        if (!ready) AxsHomeBackdropGlassTestApertureRestoreState(state);
+        if (!success) AxsHomeBackdropGlassTestApertureRestoreState(state);
         else {
             state.window = container.window;
             state.pendingRestore = NO;
@@ -603,6 +643,89 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
         @try { [CATransaction commit]; } @catch (__unused NSException *ignored) { }
         AxsHomeBackdropGlassTestApertureRestoreState(state);
     }
+}
+static void AxsHomeBackdropGlassTestApertureEnqueue(
+        AxsHomeBackdropGlassTestApertureWork *work) {
+    if (!work || !NSThread.isMainThread) return;
+    if (!AxsHomeBackdropGlassTestApertureFollowups)
+        AxsHomeBackdropGlassTestApertureFollowups = [NSMutableArray array];
+    for (AxsHomeBackdropGlassTestApertureWork *queued in AxsHomeBackdropGlassTestApertureFollowups) {
+        if (queued.kind != work.kind) continue;
+        if (work.kind == AxsHomeBackdropGlassTestApertureDispatchWork) {
+            if (queued.object == work.object && queued.event == work.event) return;
+        } else if (queued.container == work.container) {
+            // Keep the newest nonnil route evidence while preserving earlier inputs
+            // when the nested caller only requested a container rescan.
+            if (work.root) queued.root = work.root;
+            if (work.background) queued.background = work.background;
+            if (work.subbackground) queued.subbackground = work.subbackground;
+            return;
+        }
+    }
+    if (AxsHomeBackdropGlassTestApertureFollowups.count >=
+        AxsHomeBackdropGlassTestApertureFollowupCapacity) {
+        // A real cap: replace the oldest coalesced request rather than allowing
+        // recursion to grow without bound or silently refusing the latest rescan.
+        [AxsHomeBackdropGlassTestApertureFollowups removeObjectAtIndex:0];
+    }
+    [AxsHomeBackdropGlassTestApertureFollowups addObject:work];
+}
+static BOOL AxsHomeBackdropGlassTestApertureWasProcessed(
+        NSArray<NSDictionary *> *seen, AxsHomeBackdropGlassTestApertureWorkKind kind,
+        id object, AxsHomeBackdropGlassTestApertureEvent event) {
+    for (NSDictionary *entry in seen) {
+        if (entry[@"kind"] && [entry[@"kind"] unsignedIntegerValue] == kind &&
+            entry[@"object"] == object &&
+            (kind != AxsHomeBackdropGlassTestApertureDispatchWork ||
+             [entry[@"event"] unsignedIntegerValue] == event)) return YES;
+    }
+    return NO;
+}
+static void AxsHomeBackdropGlassTestApertureDrain(void) {
+    if (!NSThread.isMainThread || !AxsHomeBackdropGlassTestApertureDrainScheduled) return;
+    AxsHomeBackdropGlassTestApertureDrainScheduled = NO;
+    if (AxsHomeBackdropGlassTestApertureReconciling || AxsHomeBackdropGlassTestApertureDraining)
+        return; // The active outer apply schedules one new drain from its finally block.
+    AxsHomeBackdropGlassTestApertureDraining = YES;
+    NSMutableArray<NSDictionary *> *seen = [NSMutableArray array];
+    NSUInteger processed = 0;
+    while (AxsHomeBackdropGlassTestApertureFollowups.count &&
+           processed < AxsHomeBackdropGlassTestApertureDrainLimit) {
+        AxsHomeBackdropGlassTestApertureWork *work =
+            AxsHomeBackdropGlassTestApertureFollowups.firstObject;
+        [AxsHomeBackdropGlassTestApertureFollowups removeObjectAtIndex:0];
+        ++processed;
+        id object = work.kind == AxsHomeBackdropGlassTestApertureDispatchWork
+            ? work.object : work.container;
+        if (!object || AxsHomeBackdropGlassTestApertureWasProcessed(
+                seen, work.kind, object, work.event)) continue;
+        [seen addObject:@{@"kind": @(work.kind), @"object": object,
+                          @"event": @(work.event)}];
+        @try {
+            if (work.kind == AxsHomeBackdropGlassTestApertureDispatchWork) {
+                AxsHomeBackdropGlassTestApertureDispatchNow(object, work.event);
+            } else {
+                AxsHomeBackdropGlassTestApertureApplySafe(
+                    work.container, work.root, work.background, work.subbackground);
+            }
+        } @catch (__unused NSException *exception) {
+            // Keep draining other coalesced lifecycle/rescan requests.
+        }
+    }
+    AxsHomeBackdropGlassTestApertureDraining = NO;
+    // One pass per generation. Requests produced by this pass stay coalesced
+    // for the next genuine entry point; repeated self-generated route events
+    // cannot schedule an endless chain of main-queue drains.
+}
+static void AxsHomeBackdropGlassTestApertureScheduleDrain(void) {
+    if (!NSThread.isMainThread || AxsHomeBackdropGlassTestApertureReconciling ||
+        AxsHomeBackdropGlassTestApertureDraining ||
+        AxsHomeBackdropGlassTestApertureDrainScheduled ||
+        AxsHomeBackdropGlassTestApertureFollowups.count == 0) return;
+    AxsHomeBackdropGlassTestApertureDrainScheduled = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        AxsHomeBackdropGlassTestApertureDrain();
+    });
 }
 static void AxsHomeBackdropGlassTestApertureApplySafe(
         UIView *container, UIView *root, UIView *background, UIView *subbackground) {
@@ -619,7 +742,17 @@ static void AxsHomeBackdropGlassTestApertureApplySafe(
         });
         return;
     }
-    if (AxsHomeBackdropGlassTestApertureReconciling) return;
+    if (AxsHomeBackdropGlassTestApertureReconciling) {
+        AxsHomeBackdropGlassTestApertureWork *work =
+            [AxsHomeBackdropGlassTestApertureWork new];
+        work.kind = AxsHomeBackdropGlassTestApertureApplyWork;
+        work.container = container;
+        work.root = root;
+        work.background = background;
+        work.subbackground = subbackground;
+        AxsHomeBackdropGlassTestApertureEnqueue(work);
+        return;
+    }
     AxsHomeBackdropGlassTestApertureReconciling = YES;
     @try {
         @try {
@@ -635,12 +768,13 @@ static void AxsHomeBackdropGlassTestApertureApplySafe(
         }
     } @finally {
         AxsHomeBackdropGlassTestApertureReconciling = NO;
+        AxsHomeBackdropGlassTestApertureScheduleDrain();
     }
 }
 
 static void AxsHomeBackdropGlassTestApertureDispatch(id object,
         AxsHomeBackdropGlassTestApertureEvent event) {
-    if (!object || AxsHomeBackdropGlassTestApertureReconciling) return;
+    if (!object) return;
     if (event != AxsHomeBackdropGlassTestApertureControllerEvent &&
         !AxsHomeBackdropGlassTestApertureIsUIView(object)) return;
     if (!NSThread.isMainThread) {
@@ -651,6 +785,20 @@ static void AxsHomeBackdropGlassTestApertureDispatch(id object,
         });
         return;
     }
+    if (AxsHomeBackdropGlassTestApertureReconciling) {
+        AxsHomeBackdropGlassTestApertureWork *work =
+            [AxsHomeBackdropGlassTestApertureWork new];
+        work.kind = AxsHomeBackdropGlassTestApertureDispatchWork;
+        work.object = object;
+        work.event = event;
+        AxsHomeBackdropGlassTestApertureEnqueue(work);
+        return;
+    }
+    AxsHomeBackdropGlassTestApertureDispatchNow(object, event);
+    AxsHomeBackdropGlassTestApertureScheduleDrain();
+}
+static void AxsHomeBackdropGlassTestApertureDispatchNow(id object,
+        AxsHomeBackdropGlassTestApertureEvent event) {
     @try {
         if (event == AxsHomeBackdropGlassTestApertureControllerEvent) {
             UIView *root = AxsHomeBackdropGlassTestApertureReadRouteValue(

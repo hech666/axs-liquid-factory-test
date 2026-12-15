@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — rh21 Dynamic Island candidate
+# Home Backdrop Glass Test — rh23 Dynamic Island stability candidate
 
-Private arm64e RootHide source candidate, package version `0.1.21+rh21-aperture-gainmap`. It is a fresh isolated branch from frozen, device-accepted rh15 notification source (`d6d4852691c402b54e2c23d36168e017f8a9c499`), not a continuation of rh16–rh20. This candidate changes only the Dynamic Island route by restoring the original `_SBGainMapView` and transition-shadow hooks omitted from rh15; notification behavior and all unrelated routes remain frozen. It is a static candidate until cloud build and device visual test; no claim of a proven fix. No original plugin binary is built or shipped.
+Private arm64e RootHide source candidate, package version `0.1.23+rh23-aperture-stability`. This isolated successor to rh21 (`ed9fbf634faca5bbb9545c848a34a8b99afdb5ef`) keeps the frozen rh15 notification base (`d6d4852691c402b54e2c23d36168e017f8a9c499`). Aperture alone selects ordinary host corner-radius animation copying and an owner-controlled visibility facade without transient NativeReady removal. Nested Aperture callbacks are coalesced in a finite follow-up pass. GainMap initialization uses a retained-return C IMP. Generic notification/Dock/Search/Quick/Folder/Widget paths and the CAPackage cleaner are unchanged; the new instance flag defaults to NO. This does not merge the other Volume/Keyboard/TabBar branch or rh16–rh20. The central physical camera cutout is not targeted. Static/cloud build acceptance is not device appearance proof; side-background ownership is still unobserved. No original plugin binary is built or shipped.
 
 ## Build boundary
 

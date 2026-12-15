@@ -43,7 +43,8 @@ static BOOL AxsHomeBackdropGlassTestApertureGainMapDidAdjust;
 static const NSUInteger AxsHomeBackdropGlassTestApertureGainMapHookLimit =
     sizeof(AxsHomeBackdropGlassTestApertureGainMapHooks) / sizeof(AxsHomeBackdropGlassTestApertureGainMapHooks[0]);
 
-typedef id (*AxsHomeBackdropGlassTestApertureGainMapInitIMP)(id, SEL, CGRect);
+typedef id (*AxsHomeBackdropGlassTestApertureGainMapInitIMP)(__unsafe_unretained id, SEL, CGRect)
+    __attribute__((ns_returns_retained));
 typedef void (*AxsHomeBackdropGlassTestApertureGainMapVoidIMP)(id, SEL);
 typedef Class (*AxsHomeBackdropGlassTestApertureGainMapClassIMP)(id, SEL);
 static const char *AxsHomeBackdropGlassTestApertureGainMapUnqualify(const char *type) {
@@ -54,6 +55,22 @@ static const char *AxsHomeBackdropGlassTestApertureGainMapUnqualify(const char *
 static BOOL AxsHomeBackdropGlassTestApertureGainMapFeatureActive(void) {
     AxsHomeBackdropGlassTestSettings settings = AxsHomeBackdropGlassTestCurrentSettings();
     return settings.enabled && settings.dynamicIslandEnabled;
+}
+// Initializer method-family return convention is +1; an ordinary ARC block
+// returns +0, so this hook must be a retained-return C IMP.
+static id AxsHomeBackdropGlassTestApertureGainMapInitWithFrame(
+        __unsafe_unretained id object, SEL selector, CGRect frame)
+    __attribute__((ns_returns_retained));
+static id AxsHomeBackdropGlassTestApertureGainMapInitWithFrame(
+        __unsafe_unretained id object, SEL selector, CGRect frame) {
+    AxsHomeBackdropGlassTestApertureGainMapHook *slot =
+        &AxsHomeBackdropGlassTestApertureGainMapHooks[0];
+    AxsHomeBackdropGlassTestApertureGainMapInitIMP original =
+        (AxsHomeBackdropGlassTestApertureGainMapInitIMP)slot->original;
+    id result = original(object, selector, frame);
+    if (result && AxsHomeBackdropGlassTestApertureGainMapFeatureActive())
+        [(UIView *)result setBackgroundColor:UIColor.blackColor];
+    return result;
 }
 static BOOL AxsHomeBackdropGlassTestApertureGainMapSignature(
         Method method, AxsHomeBackdropGlassTestApertureGainMapHookKind kind) {
@@ -88,16 +105,8 @@ static void AxsHomeBackdropGlassTestApertureHideTransitionShadow(id owner) {
 static IMP AxsHomeBackdropGlassTestApertureGainMapReplacement(
         AxsHomeBackdropGlassTestApertureGainMapHook *slot) {
     if (!slot) return NULL;
-    if (slot->kind == AxsHomeBackdropGlassTestApertureGainMapInitFrame) {
-        return imp_implementationWithBlock(^id(__unsafe_unretained id object, CGRect frame) {
-            AxsHomeBackdropGlassTestApertureGainMapInitIMP original =
-                (AxsHomeBackdropGlassTestApertureGainMapInitIMP)slot->original;
-            id result = original(object, slot->selector, frame);
-            if (result && AxsHomeBackdropGlassTestApertureGainMapFeatureActive())
-                [(UIView *)result setBackgroundColor:UIColor.blackColor];
-            return result;
-        });
-    }
+    if (slot->kind == AxsHomeBackdropGlassTestApertureGainMapInitFrame)
+        return (IMP)AxsHomeBackdropGlassTestApertureGainMapInitWithFrame;
     if (slot->kind == AxsHomeBackdropGlassTestApertureGainMapLayout) {
         return imp_implementationWithBlock(^(__unsafe_unretained id object) {
             AxsHomeBackdropGlassTestApertureGainMapVoidIMP original =
@@ -152,7 +161,8 @@ static BOOL AxsHomeBackdropGlassTestApertureGainMapInstallOne(
     (void)class_replaceMethod(owner, selector, replacement, types);
     Method installed = slot->classMethod ? class_getClassMethod(cls, selector) : class_getInstanceMethod(cls, selector);
     if (!installed || method_getImplementation(installed) != replacement) {
-        imp_removeBlock(replacement);
+        if (slot->kind != AxsHomeBackdropGlassTestApertureGainMapInitFrame)
+            imp_removeBlock(replacement);
         slot->replacement = NULL;
         slot->original = NULL;
         return NO;
