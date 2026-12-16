@@ -274,7 +274,7 @@ static void AxsHomeBackdropGlassTestRh15KeyboardSyncStockStates(void) {
 static void AxsHomeBackdropGlassTestRh15KeyboardRefreshMain(BOOL discover) {
     AxsHomeBackdropGlassTestRh15KeyboardEnsureState();
     if (discover) AxsHomeBackdropGlassTestRh15KeyboardScanWindows();
-    BOOL enabled=AxsHomeBackdropGlassTestRh15KeyboardEnabled() && AxsHomeBackdropGlassTestRh15KeyboardGlassEnabled();
+    BOOL enabled=AxsHomeBackdropGlassTestRh15KeyboardEnabled();
     NSArray<UIView *> *views=AxsHomeBackdropGlassTestRh15KeyboardObserved.allObjects;
     if (!enabled) {
         for (UIView *view in views) {
@@ -468,7 +468,7 @@ static NSDictionary *AxsHomeBackdropGlassTestRh15KeyboardStatusMain(void) {
         @"currentlyReadyGlassCount":@(ready),
         @"currentlySuppressedBackdropLayerCount":@(suppressed),
         @"keyboardEnabled":@(AxsHomeBackdropGlassTestRh15KeyboardEnabled()),
-        @"glassEnabled":@(AxsHomeBackdropGlassTestRh15KeyboardGlassEnabled())
+        @"glassEnabled":@YES
     };
 }
 NSDictionary<NSString *,id> *AxsHomeBackdropGlassTestRh15KeyboardStatus(void) {
