@@ -1,6 +1,7 @@
 #import "AxsHomeBackdropGlassTestAperture.h"
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestNativeView.h"
+#import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -835,6 +836,8 @@ static void AxsHomeBackdropGlassTestApertureDispatchNow(id object,
                 object, "_containerSubBackgroundParent", "containerSubBackgroundParent",
                 "containerSubBackgroundParent");
             UIView *container = AxsHomeBackdropGlassTestApertureFindContainer(root);
+            AxsHomeBackdropGlassTestDiagnosticScanApertureRoot(
+                container ?: root ?: (UIView *)object, "controller-layout");
             if (container) AxsHomeBackdropGlassTestApertureApplySafe(
                 container, root, background, subbackground);
         } else {
@@ -850,8 +853,12 @@ static void AxsHomeBackdropGlassTestApertureDispatchNow(id object,
                 }
             }
             if (container && [container isKindOfClass:
-                    objc_getClass("SBSystemApertureContainerView")])
+                    objc_getClass("SBSystemApertureContainerView")]) {
+                AxsHomeBackdropGlassTestDiagnosticScanApertureRoot(
+                    container, event == AxsHomeBackdropGlassTestApertureCurtainEvent
+                        ? "curtain-event" : "container-event");
                 AxsHomeBackdropGlassTestApertureApplySafe(container, nil, nil, nil);
+            }
         }
     } @catch (__unused NSException *exception) {
         // Preserve the system call; ApplySafe owns rollback and pending restore.
@@ -879,15 +886,27 @@ static BOOL AxsHomeBackdropGlassTestApertureMethodSignature(
 }
 static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
         AxsHomeBackdropGlassTestApertureHookSlot *slot) {
-    if (slot->installed) return YES;
+    if (slot->installed) {
+        AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+            slot->className, slot->selectorName, YES);
+        return YES;
+    }
     Class cls = objc_getClass(slot->className);
     SEL selector = sel_registerName(slot->selectorName);
     Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
     if (!cls || !selector || !method || !AxsHomeBackdropGlassTestApertureMethodSignature(
-            method, slot->argumentKind)) return NO;
+            method, slot->argumentKind)) {
+        AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+            slot->className, slot->selectorName, NO);
+        return NO;
+    }
     const char *types = method_getTypeEncoding(method);
     IMP prior = method_getImplementation(method);
-    if (!types || !prior) return NO;
+    if (!types || !prior) {
+        AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+            slot->className, slot->selectorName, NO);
+        return NO;
+    }
     slot->owner = cls;
     slot->selector = selector;
     slot->original = prior;
@@ -897,6 +916,10 @@ static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
             AxsHomeBackdropGlassTestApertureVoidIMP original =
                 (AxsHomeBackdropGlassTestApertureVoidIMP)slot->original;
             original(object, slot->selector);
+            @try {
+                AxsHomeBackdropGlassTestDiagnosticApertureEvent(
+                    object, slot->className, slot->selectorName);
+            } @catch (__unused NSException *exception) { }
             @try { AxsHomeBackdropGlassTestApertureDispatch(object, slot->event); }
             @catch (__unused NSException *exception) { }
         });
@@ -905,6 +928,10 @@ static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
             AxsHomeBackdropGlassTestApertureBoolIMP original =
                 (AxsHomeBackdropGlassTestApertureBoolIMP)slot->original;
             original(object, slot->selector, value); // Preserve UIKit's requested value.
+            @try {
+                AxsHomeBackdropGlassTestDiagnosticApertureEvent(
+                    object, slot->className, slot->selectorName);
+            } @catch (__unused NSException *exception) { }
             @try { AxsHomeBackdropGlassTestApertureDispatch(object, slot->event); }
             @catch (__unused NSException *exception) { }
         });
@@ -913,20 +940,32 @@ static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
             AxsHomeBackdropGlassTestApertureCGFloatIMP original =
                 (AxsHomeBackdropGlassTestApertureCGFloatIMP)slot->original;
             original(object, slot->selector, value);
+            @try {
+                AxsHomeBackdropGlassTestDiagnosticApertureEvent(
+                    object, slot->className, slot->selectorName);
+            } @catch (__unused NSException *exception) { }
             @try { AxsHomeBackdropGlassTestApertureDispatch(object, slot->event); }
             @catch (__unused NSException *exception) { }
         });
     }
-    if (!replacement) return NO;
+    if (!replacement) {
+        AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+            slot->className, slot->selectorName, NO);
+        return NO;
+    }
     slot->replacement = replacement;
     (void)class_replaceMethod(cls, selector, replacement, types);
     Method installedMethod = class_getInstanceMethod(cls, selector);
     if (!installedMethod || method_getImplementation(installedMethod) != replacement) {
         imp_removeBlock(replacement);
         slot->replacement = NULL;
+        AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+            slot->className, slot->selectorName, NO);
         return NO;
     }
     slot->installed = YES;
+    AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+        slot->className, slot->selectorName, YES);
     return YES;
 }
 static void AxsHomeBackdropGlassTestApertureInstallOnMain(void) {

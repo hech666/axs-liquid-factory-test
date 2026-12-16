@@ -86,6 +86,12 @@ static BOOL AxsHomeBackdropGlassTestPackageDiagnosticMissingClassLogged;
 static BOOL AxsHomeBackdropGlassTestPackageDiagnosticClassFoundLogged;
 static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticSampleLimit = 8;
 static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticLayerLimit = 24;
+static dispatch_once_t AxsHomeBackdropGlassTestPackageDiagnosticApertureHitOnce[7];
+static NSMutableDictionary<NSString *, NSNumber *> *AxsHomeBackdropGlassTestPackageDiagnosticApertureLastSample;
+static NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticApertureSamples;
+static int AxsHomeBackdropGlassTestPackageDiagnosticApertureInstallState[7] = {-1,-1,-1,-1,-1,-1,-1};
+static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticApertureScanLimit = 8;
+static const NSUInteger AxsHomeBackdropGlassTestPackageDiagnosticApertureViewLimit = 256;
 typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestPackageMode) {
     AxsHomeBackdropGlassTestPackageModeNone,
     AxsHomeBackdropGlassTestPackageModeButton,
@@ -151,7 +157,7 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticAppend(NSString *message) {
         formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
         formatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ssZZZZZ";
         [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendFormat:
-            @"\n[RH26-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
+            @"\n[RH27-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
     }
     [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:message];
     [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:@"\n"];
@@ -191,8 +197,147 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticLog(NSString *message) {
         }
     });
 }
-#define AXS_RH25_DIAGNOSTIC_LOG(...) \
+#define AXS_RH27_DIAGNOSTIC_LOG(...) \
     AxsHomeBackdropGlassTestPackageDiagnosticLog([NSString stringWithFormat:__VA_ARGS__])
+static NSInteger AxsHomeBackdropGlassTestDiagnosticApertureHookIndex(
+        const char *className, const char *selectorName) {
+    static const char *classes[] = {
+        "SBSystemApertureViewController", "SBSystemApertureContainerView",
+        "SBSystemApertureContainerView", "_SBSystemApertureMagiciansCurtainView",
+        "_SBSystemApertureMagiciansCurtainView", "_SBSystemApertureMagiciansCurtainView",
+        "_SBSystemApertureMagiciansCurtainView"};
+    static const char *selectors[] = {"viewDidLayoutSubviews", "didMoveToWindow", "layoutSubviews",
+        "didMoveToWindow", "layoutSubviews", "setHidden:", "setAlpha:"};
+    if (!className || !selectorName) return -1;
+    for (NSUInteger index = 0; index < sizeof(selectors) / sizeof(selectors[0]); ++index)
+        if (strcmp(className, classes[index]) == 0 &&
+            strcmp(selectorName, selectors[index]) == 0) return (NSInteger)index;
+    return -1;
+}
+void AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(
+        const char *className, const char *selectorName, BOOL installed) {
+    NSInteger index = AxsHomeBackdropGlassTestDiagnosticApertureHookIndex(className, selectorName);
+    if (index < 0) return;
+    @synchronized ([AxsHomeBackdropGlassTestPackageJournal class]) {
+        int next = installed ? 1 : 0;
+        if (AxsHomeBackdropGlassTestPackageDiagnosticApertureInstallState[index] == next) return;
+        AxsHomeBackdropGlassTestPackageDiagnosticApertureInstallState[index] = next;
+    }
+    AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] APERTURE_HOOK_INSTALL class=%s selector=%s status=%@",
+        className, selectorName, installed ? @"installed" : @"not-installed");
+}
+void AxsHomeBackdropGlassTestDiagnosticApertureEvent(
+        id object, const char *className, const char *selectorName) {
+    NSInteger index = AxsHomeBackdropGlassTestDiagnosticApertureHookIndex(className, selectorName);
+    if (index < 0 || !object) return;
+    dispatch_once(&AxsHomeBackdropGlassTestPackageDiagnosticApertureHitOnce[index], ^{
+        AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] APERTURE_HOOK_HIT class=%s selector=%s object=%p actualClass=%@",
+            className, selectorName, (void *)object, NSStringFromClass(object_getClass(object)));
+    });
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(
+    CALayer *layer, NSUInteger depth, NSUInteger *budget);
+static BOOL AxsHomeBackdropGlassTestPackageDiagnosticShouldScanApertureRoot(UIView *root) {
+    if (!root || !NSThread.isMainThread ||
+        AxsHomeBackdropGlassTestPackageDiagnosticApertureSamples >=
+            AxsHomeBackdropGlassTestPackageDiagnosticApertureScanLimit) return NO;
+    if (!AxsHomeBackdropGlassTestPackageDiagnosticApertureLastSample)
+        AxsHomeBackdropGlassTestPackageDiagnosticApertureLastSample = [NSMutableDictionary dictionary];
+    NSString *key = [NSString stringWithFormat:@"%p", root];
+    NSTimeInterval now = CACurrentMediaTime();
+    NSTimeInterval last = AxsHomeBackdropGlassTestPackageDiagnosticApertureLastSample[key].doubleValue;
+    if (last > 0.0 && now - last < 1.0) return NO;
+    AxsHomeBackdropGlassTestPackageDiagnosticApertureLastSample[key] = @(now);
+    ++AxsHomeBackdropGlassTestPackageDiagnosticApertureSamples;
+    return YES;
+}
+static NSString *AxsHomeBackdropGlassTestPackageColorSummary(CALayer *layer);
+static void AxsHomeBackdropGlassTestPackageDiagnosticViewTree(
+        UIView *view, NSUInteger depth, NSUInteger *budget) {
+    if (!view || !budget || !*budget || depth > 8) return;
+    @try {
+        --*budget;
+        AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] APERTURE_VIEW depth=%lu ptr=%p class=%@ frame=%@ bounds=%@ hidden=%d alpha=%.2f bg=%@ subviews=%lu",
+            (unsigned long)depth, (void *)view, NSStringFromClass([view class]),
+            NSStringFromCGRect(view.frame), NSStringFromCGRect(view.bounds), (int)view.hidden,
+            (double)view.alpha, AxsHomeBackdropGlassTestPackageColorSummary(view.layer),
+            (unsigned long)view.subviews.count);
+        NSArray<UIView *> *children = view.subviews;
+        NSUInteger childLimit = MIN(children.count, *budget);
+        for (NSUInteger index = 0; index < childLimit && *budget; ++index)
+            AxsHomeBackdropGlassTestPackageDiagnosticViewTree(children[index], depth + 1, budget);
+    } @catch (__unused NSException *exception) {
+        AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] aperture-view-snapshot-exception depth=%lu",
+            (unsigned long)depth);
+    }
+}
+static void AxsHomeBackdropGlassTestPackageDiagnosticCollectPackageViews(
+        UIView *view, NSUInteger depth, NSUInteger *budget, NSMutableArray<UIView *> *matches) {
+    if (!view || !budget || !*budget || depth > 10 || matches.count >= 4) return;
+    --*budget;
+    Class packageClass = objc_getClass("_SBUISystemApertureCAPackageView");
+    if (packageClass && [view isKindOfClass:packageClass] && matches.count < 4)
+        [matches addObject:view];
+    NSArray<UIView *> *children = view.subviews;
+    NSUInteger childLimit = MIN(children.count, *budget);
+    for (NSUInteger index = 0; index < childLimit && *budget; ++index)
+        AxsHomeBackdropGlassTestPackageDiagnosticCollectPackageViews(
+            children[index], depth + 1, budget, matches);
+}
+void AxsHomeBackdropGlassTestDiagnosticScanApertureRoot(id value, const char *eventName) {
+    @try {
+        if (![value isKindOfClass:UIView.class] || !NSThread.isMainThread) return;
+        UIView *root = value;
+        if (!root.window) return;
+        AxsHomeBackdropGlassTestSettings settings = AxsHomeBackdropGlassTestCurrentSettings();
+        if (!settings.enabled || !settings.dynamicIslandEnabled ||
+            !AxsHomeBackdropGlassTestPackageDiagnosticShouldScanApertureRoot(root)) return;
+        NSUInteger viewBudget = AxsHomeBackdropGlassTestPackageDiagnosticApertureViewLimit;
+        NSUInteger viewTraceBudget = 48;
+        AxsHomeBackdropGlassTestPackageDiagnosticViewTree(root, 0, &viewTraceBudget);
+        NSMutableArray<UIView *> *matches = [NSMutableArray array];
+        AxsHomeBackdropGlassTestPackageDiagnosticCollectPackageViews(root, 0, &viewBudget, matches);
+        AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] APERTURE_SCAN event=%s root=%p class=%@ bounds=%@ window=%d viewsVisited=%lu packageViews=%lu remainingBudget=%lu",
+            eventName ?: "unknown", (void *)root, NSStringFromClass([root class]),
+            NSStringFromCGRect(root.bounds), (int)(root.window != nil),
+            (unsigned long)(AxsHomeBackdropGlassTestPackageDiagnosticApertureViewLimit - viewBudget),
+            (unsigned long)matches.count, (unsigned long)viewBudget);
+        NSUInteger remainingLayerBudget = AxsHomeBackdropGlassTestPackageDiagnosticLayerLimit;
+        NSUInteger rootLayerBudget = matches.count ? MIN((NSUInteger)6, remainingLayerBudget)
+            : remainingLayerBudget;
+        NSUInteger rootLayerBudgetBefore = rootLayerBudget;
+        AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] APERTURE_ROOT_LAYER root=%p budget=%lu",
+            (void *)root, (unsigned long)rootLayerBudget);
+        AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(root.layer, 0, &rootLayerBudget);
+        remainingLayerBudget -= rootLayerBudgetBefore - rootLayerBudget;
+        if (matches.count) {
+            for (NSUInteger index = 0; index < matches.count && remainingLayerBudget; ++index) {
+                UIView *host = matches[index];
+                UIView *parent = host.superview;
+                UIView *grandparent = parent.superview;
+                CALayer *first = host.layer.sublayers.firstObject;
+                NSString *rootName = first.name.length > 80
+                    ? [[first.name substringToIndex:80] stringByAppendingString:@"…"]
+                    : (first.name ?: @"-");
+                AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] APERTURE_PACKAGE host=%p bounds=%@ parent=%@ grandparent=%@ rootName=%@",
+                    (void *)host, NSStringFromCGRect(host.bounds), NSStringFromClass([parent class]),
+                    NSStringFromClass([grandparent class]), rootName);
+                NSUInteger remainingHosts = matches.count - index;
+                NSUInteger perHostBudget = remainingHosts > 1
+                    ? MAX(4, remainingLayerBudget / remainingHosts) : remainingLayerBudget;
+                perHostBudget = MIN(perHostBudget, remainingLayerBudget);
+                NSUInteger before = perHostBudget;
+                AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(host.layer, 0, &perHostBudget);
+                remainingLayerBudget -= before - perHostBudget;
+            }
+        }
+    } @catch (__unused NSException *exception) {
+        @try {
+            AXS_RH27_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] aperture-scan-exception event=%s",
+                eventName ?: "unknown");
+        } @catch (__unused NSException *loggingException) { }
+    }
+}
 static NSString *AxsHomeBackdropGlassTestPackageModeName(AxsHomeBackdropGlassTestPackageMode mode) {
     switch (mode) {
         case AxsHomeBackdropGlassTestPackageModeButton: return @"button";
@@ -237,7 +382,7 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(
         NSString *contentsClass = contents ? NSStringFromClass([contents class]) : @"none";
         NSString *name = layer.name.length ? layer.name : @"-";
         if (name.length > 80) name = [[name substringToIndex:80] stringByAppendingString:@"…"];
-        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] layer depth=%lu ptr=%p class=%@ name=%@ bounds=%@ pos=(%.1f,%.1f) hidden=%d opacity=%.2f bg=%@ contentsClass=%@ mask=%@ sublayers=%lu",
+        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] layer depth=%lu ptr=%p class=%@ name=%@ bounds=%@ pos=(%.1f,%.1f) hidden=%d opacity=%.2f bg=%@ contentsClass=%@ mask=%@ sublayers=%lu",
             (unsigned long)depth, (void *)layer, NSStringFromClass([layer class]), name,
             NSStringFromCGRect(layer.bounds), (double)layer.position.x, (double)layer.position.y,
             (int)layer.hidden, (double)layer.opacity,
@@ -253,7 +398,7 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(
             AxsHomeBackdropGlassTestPackageDiagnosticLayerTree(children[index], depth + 1, budget);
         }
     } @catch (__unused NSException *exception) {
-        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH25-DIAG] layer-snapshot-exception depth=%lu", (unsigned long)depth);
+        AXS_RH25_DIAGNOSTIC_LOG(@"[AXS-RH27-DIAG] layer-snapshot-exception depth=%lu", (unsigned long)depth);
     }
 }
 static void AxsHomeBackdropGlassTestPackageDiagnosticSnapshot(

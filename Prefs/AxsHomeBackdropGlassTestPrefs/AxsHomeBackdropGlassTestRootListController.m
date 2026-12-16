@@ -28,7 +28,7 @@ static NSString * const AxsHomeBackdropGlassTestPrefsChanged = @"com.axs.home-ba
         [self presentViewController:alert animated:YES completion:nil];
         return;
     }
-    NSString *filename = [NSString stringWithFormat:@"axs-rh26-diagnostic-%@.log",
+    NSString *filename = [NSString stringWithFormat:@"axs-rh27-diagnostic-%@.log",
         [[NSUUID UUID].UUIDString.lowercaseString substringToIndex:8]];
     NSURL *fileURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:filename]];
     NSError *error = nil;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rh26 static boundary only; no live UIKit or visual proof."""
+"""rh27 static boundary only; no live UIKit or visual proof."""
 from pathlib import Path
 import hashlib, json
 ROOT=Path(__file__).resolve().parents[1]
@@ -9,7 +9,7 @@ def require(ok,message):
     if not ok: raise AssertionError(message)
 def read(path): return (ROOT/path).read_text()
 def main():
-    baseline=json.loads(read('ci/rh26-baseline.json'))
+    baseline=json.loads(read('ci/rh27-baseline.json'))
     for path,wanted in baseline['unchanged_files'].items():
         require(sha((ROOT/path).read_bytes())==wanted,'Frozen source changed: '+path)
     view=read('Sources/Native/'+N+'NativeView.m')
@@ -41,6 +41,6 @@ def main():
     require('return (IMP)'+N+'ApertureGainMapInitWithFrame;' in gain,'Retained C IMP unused')
     require('if (slot->kind != '+N+'ApertureGainMapInitFrame)\n            imp_removeBlock(replacement);' in gain,'C IMP passed to block cleanup')
     require('ApertureFollowupCapacity = 32;' in aperture and 'ApertureDrainLimit = 32;' in aperture,'Finite queue limits absent')
-    print('RH26 STATIC BOUNDARY PASS:',len(baseline['unchanged_files']),'baseline files plus bounded diagnostic target; generic corner/facade unchanged; Aperture visibility/animation/+1/queue contracts')
+    print('RH27 STATIC BOUNDARY PASS:',len(baseline['unchanged_files']),'baseline files plus bounded diagnostic target; generic corner/facade unchanged; Aperture visibility/animation/+1/queue contracts')
     print('DIAGNOSTIC ONLY; no visual behavior change or device hook success is asserted')
 if __name__=='__main__': main()

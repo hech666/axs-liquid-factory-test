@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.26+rh26-diagnostic-export'
+VERSION = '0.1.27+rh27-aperture-fallback-scan'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -118,14 +118,44 @@ def verify_sources():
     for token in ('setBackgroundColor:', 'setHidden:', 'backgroundColor =',
                   'hidden =', 'layer.contents =', 'CGDataProvider', 'CGImageGetDataProvider'):
         check(token not in diag_helpers, 'Diagnostic helper must not mutate or inspect image pixels: ' + token)
-    check('diagnosticCandidate = featureActive && host.window != nil' in aperture_package and
-          'diagnosticCandidate &&' in aperture_package and
-          'AxsHomeBackdropGlassTestPackageDiagnosticShouldSample(host)' in aperture_package and
-          'name.length > 80' in aperture_package and
-          'substringToIndex:80' in aperture_package and
-          'NSArray<CALayer *> *children = layer.sublayers;' in aperture_package and
-          'layer.sublayers.copy' not in diag_helpers,
-          'CAPackage trace must stay visible-host-only, rate-limited, truncated and bounded')
+    for token in ('diagnosticCandidate = featureActive && host.window != nil',
+                  'diagnosticCandidate &&',
+                  'AxsHomeBackdropGlassTestPackageDiagnosticShouldSample(host)',
+                  'name.length > 80', 'substringToIndex:80',
+                  'NSArray<CALayer *> *children = layer.sublayers;',
+                  'layer.sublayers.copy'):
+        check(token not in aperture_package if token == 'layer.sublayers.copy' else token in aperture_package,
+              'CAPackage trace must remain bounded, visible-host-only and name-truncated: ' + token)
+    aperture_scan_helpers = aperture_package.split(
+        'static NSInteger AxsHomeBackdropGlassTestDiagnosticApertureHookIndex', 1)[1].split(
+        'static NSString *AxsHomeBackdropGlassTestPackageModeName', 1)[0]
+    check('void AxsHomeBackdropGlassTestDiagnosticScanApertureRoot(id value, const char *eventName) {\n    @try {' in aperture_scan_helpers,
+          'Diagnostic preflight must be isolated from existing visual callbacks')
+    for token in ('APERTURE_HOOK_INSTALL', 'APERTURE_HOOK_HIT', 'APERTURE_SCAN',
+                  'APERTURE_VIEW', 'APERTURE_PACKAGE', 'APERTURE_ROOT_LAYER', 'matches.count < 4',
+                  'depth > 10', 'depth > 8', 'viewTraceBudget = 48', '!root.window',
+                  'NSString *rootName = first.name.length > 80',
+                  'AxsHomeBackdropGlassTestDiagnosticScanApertureRoot'):
+        check(token in aperture_scan_helpers,
+              'Missing bounded container-triggered fallback trace: ' + token)
+    for token in ('PackageDiagnosticApertureScanLimit = 8',
+                  'PackageDiagnosticApertureViewLimit = 256',
+                  'PackageDiagnosticLayerLimit = 24'):
+        check(token in aperture_package, 'Missing strict Aperture scan budget: ' + token)
+    for token in ('setBackgroundColor:', 'backgroundColor =', 'hidden =',
+                  'contents =', 'CGDataProvider', 'CGImageGetDataProvider',
+                  'renderInContext:', 'drawViewHierarchyInRect:'):
+        check(token not in aperture_scan_helpers,
+              'Container fallback scan must not mutate layers or read image pixels: ' + token)
+    check('view.hidden =' not in aperture_scan_helpers and 'view.alpha =' not in aperture_scan_helpers and
+          'layer.hidden =' not in aperture_scan_helpers and 'layer.opacity =' not in aperture_scan_helpers,
+          'Container fallback scan must not write UIKit or CALayer visibility')
+    check('AxsHomeBackdropGlassTestDiagnosticScanApertureRoot(' in aperture and
+          'container ?: root ?: (UIView *)object' in aperture and
+          '"container-event"' in aperture and '"curtain-event"' in aperture and
+          'AxsHomeBackdropGlassTestDiagnosticApertureEvent(' in aperture and
+          'AxsHomeBackdropGlassTestDiagnosticApertureHookStatus(' in aperture,
+          'Aperture controller/container/curtain callbacks must drive fallback sampling')
     for token in ('CHUISAvocadoHostViewController','CHUISWidgetHostViewController',
                   'SBHWidgetViewController','SBHWidgetStackViewController',
                   'WGWidgetListItemViewController','widgetEnabled'):
