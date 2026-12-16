@@ -157,7 +157,7 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticAppend(NSString *message) {
         formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
         formatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ssZZZZZ";
         [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendFormat:
-            @"\n[RH27-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
+            @"\n[RH28-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
     }
     [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:message];
     [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:@"\n"];
@@ -200,6 +200,13 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticLog(NSString *message) {
 #define AXS_RH27_DIAGNOSTIC_LOG(...) \
     AxsHomeBackdropGlassTestPackageDiagnosticLog([NSString stringWithFormat:__VA_ARGS__])
 #define AXS_RH25_DIAGNOSTIC_LOG(...) AXS_RH27_DIAGNOSTIC_LOG(__VA_ARGS__)
+void AxsHomeBackdropGlassTestDiagnosticApertureRecord(NSString *message) {
+    @try {
+        if (![message isKindOfClass:NSString.class]) return;
+        NSString *bounded = message.length > 2048 ? [message substringToIndex:2048] : message;
+        AxsHomeBackdropGlassTestPackageDiagnosticLog(bounded);
+    } @catch (__unused NSException *exception) { }
+}
 static NSInteger AxsHomeBackdropGlassTestDiagnosticApertureHookIndex(
         const char *className, const char *selectorName) {
     static const char *classes[] = {

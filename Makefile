@@ -15,6 +15,7 @@ AxsHomeBackdropGlassTest_FILES = \
     Sources/AxsHomeBackdropGlassTestAperture.m \
     Sources/AxsHomeBackdropGlassTestApertureGainMap.m \
     Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
+    Sources/AxsHomeBackdropGlassTestApertureGlow.m \
     Sources/AxsHomeBackdropGlassTestWidget.m \
     Sources/AxsHomeBackdropGlassTestFolder.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \

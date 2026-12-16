@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rh27 static boundary only; no live UIKit or visual proof."""
+"""RH28 isolated Glow/edge contracts; not device or visual proof."""
 from pathlib import Path
 import hashlib, json
 ROOT=Path(__file__).resolve().parents[1]
@@ -10,11 +10,21 @@ def require(ok,message):
 def read(path): return (ROOT/path).read_text()
 def main():
     baseline=json.loads(read('ci/rh27-baseline.json'))
+    # Enumerated RH28 integration only. All other baseline hashes stay frozen.
+    permitted={
+        'Headers/'+N+'Preferences.h', 'Sources/'+N+'Preferences.m',
+        'Headers/'+N+'AperturePackageLayers.h', 'Makefile',
+        'Prefs/'+N+'Prefs/Resources/Root.plist',
+        'Prefs/'+N+'Prefs/Resources/'+N+'Root.plist'}
+    frozen=0
     for path,wanted in baseline['unchanged_files'].items():
+        if path in permitted: continue
         require(sha((ROOT/path).read_bytes())==wanted,'Frozen source changed: '+path)
+        frozen+=1
     view=read('Sources/Native/'+N+'NativeView.m')
     aperture=read('Sources/'+N+'Aperture.m')
     gain=read('Sources/'+N+'ApertureGainMap.m')
+    glow=read('Sources/'+N+'ApertureGlow.m')
     flag=N+'Native_apertureOriginalSemantics'
     generic=view[view.index('- (BOOL)axs_homeBackdropNativeReady {'):]
     require(sha(generic)==baseline['generic_facade_tail_sha256'],'Generic ready/update/rebuild semantics changed')
@@ -31,6 +41,8 @@ def main():
     start=view.index('- (BOOL)axs_homeBackdropUpdateApertureForHost:')
     update=view[start:view.index('- (BOOL)axs_homeBackdropNativeReady {',start)]
     require('self.layer.hidden' not in update and 'axs_homeBackdropNativeReady' not in update,'Aperture update still hides on readback')
+    for token in ('foregroundView.hidden = YES','foregroundView.alpha = 0.0'):
+        require(token in update,'Aperture-only foreground ownership missing: '+token)
     require('apertureOriginalSemantics = YES;' in aperture,'Aperture opt-in absent')
     require('axs_homeBackdropNativeReady' not in aperture and N+'ApertureReady' not in aperture,'Aperture readiness teardown remains')
     require('axs_homeBackdropUpdateForHost:' not in aperture,'Aperture calls generic hide facade')
@@ -41,6 +53,13 @@ def main():
     require('return (IMP)'+N+'ApertureGainMapInitWithFrame;' in gain,'Retained C IMP unused')
     require('if (slot->kind != '+N+'ApertureGainMapInitFrame)\n            imp_removeBlock(replacement);' in gain,'C IMP passed to block cleanup')
     require('ApertureFollowupCapacity = 32;' in aperture and 'ApertureDrainLimit = 32;' in aperture,'Finite queue limits absent')
-    print('RH27 STATIC BOUNDARY PASS:',len(baseline['unchanged_files']),'baseline files plus bounded diagnostic target; generic corner/facade unchanged; Aperture visibility/animation/+1/queue contracts')
-    print('DIAGNOSTIC ONLY; no visual behavior change or device hook success is asserted')
+    for token in ('ApertureApplyHostAppearance','host.clipsToBounds = YES','layer.masksToBounds = YES',
+                  'ApertureGlowUpdate(','ApertureGlowRemove(','atIndex:glassIndex',
+                  'ApertureCompositionLogLimit = 24','ApertureLogComposition('):
+        require(token in aperture,'Missing RH28 isolated contract: '+token)
+    for token in ('GlowWidth = 240.0','GlowHeight = 72.0','GlowSpread = 120.0','GlowPower = 1.55'):
+        require(token in glow,'Original Glow geometry/falloff missing: '+token)
+    require('GainMapSnapshotLimit = 32' in gain,'GainMap log budget missing')
+    print('RH28 STATIC BOUNDARY PASS:',frozen,'frozen baseline files; generic corner/facade unchanged; isolated Glow/host shape/foreground and bounded diagnostics')
+    print('SOURCE CONTRACT ONLY; visual behavior and hard-black-block ownership remain unverified')
 if __name__=='__main__': main()

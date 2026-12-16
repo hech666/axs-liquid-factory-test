@@ -13,10 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.27+rh27-aperture-fallback-scan'
+VERSION = '0.1.28+rh28-aperture-glow-edge'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
-CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
+CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊',
+            'dynamicIslandGlowAlpha': '渐变浓度'}
+CONTROL_DEFAULTS = {'refractionThickness': 0.5, 'dispersion': 0.5, 'blur': 0.5,
+                    'dynamicIslandGlowAlpha': 0.92}
 
 
 def check(condition, message):
@@ -38,10 +41,11 @@ def validate_spec(raw):
     check(by_key['enabled']['default'] is True, 'Master default changed')
     for key in SWITCHES:
         check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
+    check(by_key['dynamicIslandGlowEnabled']['default'] is True, 'Original Glow preference default changed')
     for key, label in CONTROLS.items():
         item = by_key[key]
         check(item['label'] == label and item['cellClass'] == NAME + 'SliderCell', 'Wrong slider: ' + key)
-        check(item['min'] == 0 and item['max'] == 1 and item['default'] == 0.5, 'Normalized storage changed')
+        check(item['min'] == 0 and item['max'] == 1 and item['default'] == CONTROL_DEFAULTS[key], 'Normalized storage changed')
     check(all(item['defaults'] == DOMAIN for item in keyed), 'Settings domain changed')
     return spec
 
@@ -56,8 +60,8 @@ def verify_sources():
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'ApertureGainMap', 'AperturePackageLayers', 'Widget', 'Folder')}
-    check(set(files) == expected and len(files) == 11, 'Unexpected translation unit set')
+                 for suffix in ('Aperture', 'ApertureGlow', 'ApertureGainMap', 'AperturePackageLayers', 'Widget', 'Folder')}
+    check(set(files) == expected and len(files) == 12, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
@@ -77,6 +81,7 @@ def verify_sources():
     hooks = source('Hooks/' + NAME + 'Hooks.m')
     routes = source('Headers/' + NAME + 'OriginalRoutes.h')
     aperture = source('Sources/' + NAME + 'Aperture.m')
+    aperture_glow = source('Sources/' + NAME + 'ApertureGlow.m')
     aperture_gainmap = source('Sources/' + NAME + 'ApertureGainMap.m')
     aperture_package = source('Sources/' + NAME + 'AperturePackageLayers.m')
     widget = source('Sources/' + NAME + 'Widget.m')
@@ -163,8 +168,27 @@ def verify_sources():
     for token in ('SBFolderBackgroundView','SBFolderIconImageView',
                   'SBFolderIconZoomAnimator','folderEnabled'):
         check(token in folder, 'Missing confirmed Folder route: ' + token)
-    for key in ('widgetEnabled','folderEnabled','dynamicIslandEnabled'):
+    for key in ('widgetEnabled','folderEnabled','dynamicIslandEnabled',
+                'dynamicIslandGlowEnabled','dynamicIslandGlowAlpha'):
         check(key in preferences, 'Missing preference snapshot key: ' + key)
+    check('dynamicIslandGlowEnabled' in aperture and 'dynamicIslandGlowAlpha' in aperture and
+          'AxsHomeBackdropGlassTestApertureGlowUpdate(' in aperture and
+          'AxsHomeBackdropGlassTestApertureGlowRemove(' in aperture,
+          'Aperture Glow must be preference-gated and detached on teardown')
+    for token in ('GlowWidth = 240.0','GlowHeight = 72.0','GlowSpread = 120.0',
+                  'GlowPower = 1.55','pixels[offset + 3]', 'CGBitmapContextCreate',
+                  'view.autoresizingMask = (UIViewAutoresizing)0x25'):
+        check(token in aperture_glow, 'Missing original soft-black Glow behavior: ' + token)
+    for token in ('AxsHomeBackdropGlassTestDiagnosticApertureRecord', 'GAINMAP_SNAP',
+                  'GAINMAP_INSTALL', 'TRANSITION_SHADOW', 'init-before-black', 'init-after-black'):
+        check(token in aperture_gainmap, 'Missing bounded read-only GainMap evidence: ' + token)
+    for token in ('ApertureApplyHostAppearance','host.clipsToBounds = YES',
+                  'layer.masksToBounds = YES','change.appliedHostBorderWidth',
+                  'ApertureLogComposition','COMPOSITION'):
+        check(token in aperture, 'Missing original edge/geometry diagnostic correction: ' + token)
+    check('foregroundView.hidden = YES' in source('Sources/Native/' + NAME + 'NativeView.m') and
+          'foregroundView.alpha = 0.0' in source('Sources/Native/' + NAME + 'NativeView.m'),
+          'Original Aperture foreground suppression missing')
     prefs_make = source('Prefs/Makefile')
     check(NAME + 'Prefs_CFLAGS = -fobjc-arc -fblocks' in prefs_make,
           'Share sheet completion blocks require explicit block compilation')
@@ -200,7 +224,8 @@ def verify_sources():
           'AxsHomeBackdropGlassTestApertureNeutralize' in aperture and
           'AxsHomeBackdropGlassTestApertureNeutralize(state, container)' in aperture and
           'AxsHomeBackdropGlassTestApertureNeutralize(state, host)' in aperture and
-          'insertSubview:glass atIndex:0' in aperture and
+          'insertSubview:glass atIndex:glassIndex' in aperture and
+          'NSUInteger glassIndex = (glow && glow.superview == host) ? 1U : 0U;' in aperture and
           'settings.enabled && settings.dynamicIslandEnabled' not in aperture.split(
               'static void AxsHomeBackdropGlassTestApertureInstallOnMain(void)')[1].split(
               'void AxsHomeBackdropGlassTestInstallApertureHooks')[0],

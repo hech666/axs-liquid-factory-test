@@ -825,6 +825,11 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
             [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:style];
         [self AxsHomeBackdropGlassTestNative_updateForHostView:host
             preferredStyle:style sourceView:nil];
+        if (valid) {
+            // Original Aperture path hides only this private foreground surface.
+            self.AxsHomeBackdropGlassTestNative_foregroundView.hidden = YES;
+            self.AxsHomeBackdropGlassTestNative_foregroundView.alpha = 0.0;
+        }
     } @catch (__unused NSException *exception) {
         valid = NO;
     } @finally {

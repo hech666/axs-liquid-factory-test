@@ -2,6 +2,7 @@
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestNativeView.h"
 #import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
+#import "AxsHomeBackdropGlassTestApertureGlow.h"
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -60,6 +61,8 @@ static const NSUInteger AxsHomeBackdropGlassTestApertureHookCount =
     sizeof(AxsHomeBackdropGlassTestApertureHooks) / sizeof(AxsHomeBackdropGlassTestApertureHooks[0]);
 static const NSUInteger AxsHomeBackdropGlassTestApertureMaximumInstallEvents = 10;
 static NSUInteger AxsHomeBackdropGlassTestApertureInstallEvents;
+static NSUInteger AxsHomeBackdropGlassTestApertureCompositionLogCount;
+static const NSUInteger AxsHomeBackdropGlassTestApertureCompositionLogLimit = 24;
 static char AxsHomeBackdropGlassTestApertureStateKey;
 static NSHashTable<UIView *> *AxsHomeBackdropGlassTestApertureContainers;
 static BOOL AxsHomeBackdropGlassTestApertureReconciling;
@@ -93,7 +96,8 @@ static void AxsHomeBackdropGlassTestApertureScheduleDrain(void);
 
 typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestApertureChangeKind) {
     AxsHomeBackdropGlassTestApertureChangeHidden,
-    AxsHomeBackdropGlassTestApertureChangeNeutralization
+    AxsHomeBackdropGlassTestApertureChangeNeutralization,
+    AxsHomeBackdropGlassTestApertureChangeHostAppearance
 };
 
 @interface AxsHomeBackdropGlassTestApertureChange : NSObject
@@ -116,6 +120,14 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestApertureChangeKind) {
 @property(nonatomic) BOOL layerBackgroundOwned;
 @property(nonatomic) BOOL filtersOwned;
 @property(nonatomic) BOOL backgroundFiltersOwned;
+@property(nonatomic) BOOL originalHostClipsToBounds;
+@property(nonatomic) BOOL appliedHostClipsToBounds;
+@property(nonatomic) BOOL originalHostMasksToBounds;
+@property(nonatomic) BOOL appliedHostMasksToBounds;
+@property(nonatomic) CGFloat originalHostBorderWidth;
+@property(nonatomic) CGFloat appliedHostBorderWidth;
+@property(nonatomic, strong, nullable) UIColor *originalHostBorderColor;
+@property(nonatomic, strong, nullable) UIColor *appliedHostBorderColor;
 @property(nonatomic) BOOL installed;
 @end
 @implementation AxsHomeBackdropGlassTestApertureChange
@@ -272,6 +284,9 @@ AxsHomeBackdropGlassTestApertureChangeFor(AxsHomeBackdropGlassTestApertureState 
 static BOOL AxsHomeBackdropGlassTestApertureObjectValuesEqual(id a, id b) {
     return a == b || (a && b && [a isEqual:b]);
 }
+static BOOL AxsHomeBackdropGlassTestApertureCGColorsEqual(CGColorRef a, CGColorRef b) {
+    return a == b || (!a && !b) || (a && b && CGColorEqualToColor(a, b));
+}
 static AxsHomeBackdropGlassTestApertureChange * _Nullable
 AxsHomeBackdropGlassTestApertureChangeForKind(AxsHomeBackdropGlassTestApertureState *state,
         UIView *target, AxsHomeBackdropGlassTestApertureChangeKind kind) {
@@ -283,6 +298,12 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(
         AxsHomeBackdropGlassTestApertureState *state,
         AxsHomeBackdropGlassTestApertureChange *change) {
     if (!change.installed) return YES;
+    // Only the live state's own entries may be restored; the target itself may
+    // already be detached from the aperture and still needs exact restoration.
+    if (!state || ![state.changes containsObject:change]) {
+        change.installed = NO;
+        return YES;
+    }
     UIView *target = change.target;
     CALayer *layer = change.layer;
     if (!target || !layer || target.layer != layer) {
@@ -293,6 +314,52 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreOne(
         return YES;
     }
     @try {
+        if (change.kind == AxsHomeBackdropGlassTestApertureChangeHostAppearance) {
+            BOOL complete = YES;
+            const BOOL liveClips = target.clipsToBounds;
+            const BOOL liveMasks = layer.masksToBounds;
+            const BOOL clipsOwned = liveClips == change.appliedHostClipsToBounds;
+            const BOOL masksOwned = liveMasks == change.appliedHostMasksToBounds;
+            const CGFloat liveBorderWidth = layer.borderWidth;
+            CGColorRef liveBorderColor = layer.borderColor;
+            const BOOL borderWidthOwned = liveBorderWidth == change.appliedHostBorderWidth;
+            const BOOL borderColorOwned = AxsHomeBackdropGlassTestApertureCGColorsEqual(
+                liveBorderColor, change.appliedHostBorderColor.CGColor);
+
+            // UIView.clipsToBounds and layer.masksToBounds are coupled on UIKit.
+            // Snapshot both live values; if restoring one setter mutates an
+            // externally changed alias, put that external value back.
+            if (clipsOwned) {
+                target.clipsToBounds = change.originalHostClipsToBounds;
+                if (target.clipsToBounds != change.originalHostClipsToBounds) complete = NO;
+            }
+            if (target.layer == layer) {
+                if (masksOwned) {
+                    layer.masksToBounds = change.originalHostMasksToBounds;
+                    if (layer.masksToBounds != change.originalHostMasksToBounds) complete = NO;
+                } else if (clipsOwned && layer.masksToBounds != liveMasks) {
+                    layer.masksToBounds = liveMasks;
+                    if (layer.masksToBounds != liveMasks) complete = NO;
+                }
+                if (!clipsOwned && masksOwned && target.clipsToBounds != liveClips) {
+                    target.clipsToBounds = liveClips;
+                    if (target.clipsToBounds != liveClips) complete = NO;
+                }
+            }
+            if (borderWidthOwned) {
+                layer.borderWidth = change.originalHostBorderWidth;
+                if (layer.borderWidth != change.originalHostBorderWidth) complete = NO;
+            }
+            if (borderColorOwned) {
+                CGColorRef original = change.originalHostBorderColor
+                    ? change.originalHostBorderColor.CGColor : NULL;
+                layer.borderColor = original;
+                if (!AxsHomeBackdropGlassTestApertureCGColorsEqual(layer.borderColor, original))
+                    complete = NO;
+            }
+            if (complete) change.installed = NO;
+            return complete;
+        }
         if (change.kind == AxsHomeBackdropGlassTestApertureChangeNeutralization) {
             BOOL complete = YES;
             UIColor *viewColorBefore = target.backgroundColor;
@@ -445,6 +512,75 @@ static BOOL AxsHomeBackdropGlassTestApertureNeutralize(
             target.layer == layer && layer.backgroundColor == NULL;
     } @catch (__unused NSException *exception) { return NO; }
 }
+static BOOL AxsHomeBackdropGlassTestApertureApplyHostAppearance(
+        AxsHomeBackdropGlassTestApertureState *state, UIView *host,
+        BOOL inactive, BOOL dark, BOOL applyBorder) {
+    if (!host || !AxsHomeBackdropGlassTestApertureLiveInContainer(state, host)) return NO;
+    @try {
+        CALayer *layer = host.layer;
+        if (!layer) return NO;
+        AxsHomeBackdropGlassTestApertureChange *change =
+            AxsHomeBackdropGlassTestApertureChangeForKind(
+                state, host, AxsHomeBackdropGlassTestApertureChangeHostAppearance);
+        const BOOL clips = host.clipsToBounds;
+        const BOOL masks = layer.masksToBounds;
+        const CGFloat borderWidth = layer.borderWidth;
+        CGColorRef borderColor = layer.borderColor;
+        if (!change) {
+            if (state.changes.count >= 8) return NO;
+            change = [AxsHomeBackdropGlassTestApertureChange new];
+            change.kind = AxsHomeBackdropGlassTestApertureChangeHostAppearance;
+            change.target = host;
+            change.layer = layer;
+            change.originalHostClipsToBounds = clips;
+            change.originalHostMasksToBounds = masks;
+            change.originalHostBorderWidth = borderWidth;
+            change.originalHostBorderColor = borderColor
+                ? [UIColor colorWithCGColor:borderColor] : nil;
+            // Border is still unmodified during the pre-render clip stage.
+            change.appliedHostBorderWidth = borderWidth;
+            change.appliedHostBorderColor = change.originalHostBorderColor;
+            [state.changes addObject:change];
+        } else {
+            if (change.layer != layer) return NO;
+            if (clips != change.appliedHostClipsToBounds ||
+                masks != change.appliedHostMasksToBounds) {
+                // A rewrite of either alias rebases the coupled pair together.
+                change.originalHostClipsToBounds = clips;
+                change.originalHostMasksToBounds = masks;
+            }
+            if (borderWidth != change.appliedHostBorderWidth)
+                change.originalHostBorderWidth = borderWidth;
+            if (!AxsHomeBackdropGlassTestApertureCGColorsEqual(
+                    borderColor, change.appliedHostBorderColor.CGColor))
+                change.originalHostBorderColor = borderColor
+                    ? [UIColor colorWithCGColor:borderColor] : nil;
+        }
+        // Set intended values before setters so a partial write/exception can
+        // still be recognized and restored by the journal.
+        change.appliedHostClipsToBounds = YES;
+        change.appliedHostMasksToBounds = YES;
+        UIColor *border = nil;
+        if (applyBorder) {
+            border = [UIColor colorWithWhite:1.0 alpha:
+                inactive ? 0.0 : (dark ? 0.24 : 0.34)];
+            change.appliedHostBorderWidth = inactive ? 0.0 : 0.8;
+            change.appliedHostBorderColor = border;
+        }
+        change.installed = YES;
+        host.clipsToBounds = YES;
+        if (host.layer != layer) return NO;
+        layer.masksToBounds = YES;
+        if (applyBorder) {
+            layer.borderWidth = change.appliedHostBorderWidth;
+            layer.borderColor = border.CGColor;
+        }
+        return host.layer == layer && host.clipsToBounds && layer.masksToBounds &&
+            (!applyBorder || (layer.borderWidth == (inactive ? 0.0 : 0.8) &&
+             AxsHomeBackdropGlassTestApertureCGColorsEqual(
+                 layer.borderColor, change.appliedHostBorderColor.CGColor)));
+    } @catch (__unused NSException *exception) { return NO; }
+}
 // Exact role predicates at 0x2a774..0x2a8e0: controller background parents
 // are hidden unless identical to root; the selected MTMaterialView is hidden
 // unless it is the aperture container. Protect the host/foreground and ancestors.
@@ -498,6 +634,8 @@ static BOOL AxsHomeBackdropGlassTestApertureSetHidden(
 }
 static void AxsHomeBackdropGlassTestApertureDetachGlass(
         AxsHomeBackdropGlassTestApertureState *state) {
+    UIView *container = state.container;
+    if (container) AxsHomeBackdropGlassTestApertureGlowRemove(container);
     [state.glass removeFromSuperview];
 }
 static void AxsHomeBackdropGlassTestApertureDropState(
@@ -554,6 +692,54 @@ static BOOL AxsHomeBackdropGlassTestApertureHasPendingOutside(
         if (change.installed && (!target || ![keep containsObject:target])) return YES;
     }
     return NO;
+}
+static NSString *AxsHomeBackdropGlassTestApertureColorSummary(CGColorRef color) {
+    if (!color) return @"nil";
+    @try {
+        UIColor *value = [UIColor colorWithCGColor:color];
+        CGFloat r = 0.0, g = 0.0, b = 0.0, a = 0.0, w = 0.0;
+        if ([value getRed:&r green:&g blue:&b alpha:&a])
+            return [NSString stringWithFormat:@"%.2f,%.2f,%.2f,%.2f", r, g, b, a];
+        if ([value getWhite:&w alpha:&a])
+            return [NSString stringWithFormat:@"w%.2f,a%.2f", w, a];
+    } @catch (__unused NSException *exception) { }
+    return @"other";
+}
+static void AxsHomeBackdropGlassTestApertureLogComposition(
+        UIView *container, UIView *host, AxsHomeBackdropGlassTestNativeView *glass,
+        UIView *glow, NSArray<UIView *> *backgrounds) {
+    @synchronized ([AxsHomeBackdropGlassTestApertureChange class]) {
+        if (AxsHomeBackdropGlassTestApertureCompositionLogCount >=
+            AxsHomeBackdropGlassTestApertureCompositionLogLimit) return;
+        ++AxsHomeBackdropGlassTestApertureCompositionLogCount;
+    }
+    @try {
+        CALayer *hostLayer = host.layer;
+        NSUInteger glassIndex = [host.subviews indexOfObjectIdenticalTo:glass];
+        UIView *foreground = nil;
+        @try {
+            id value = [glass valueForKey:@"AxsHomeBackdropGlassTestNative_foregroundView"];
+            if ([value isKindOfClass:UIView.class]) foreground = value;
+        } @catch (__unused NSException *exception) { }
+        NSMutableArray<NSString *> *entries = [NSMutableArray array];
+        for (UIView *view in backgrounds) {
+            CALayer *layer = view.layer;
+            [entries addObject:[NSString stringWithFormat:
+                @"%p/%@/h%d/vbg:%@/lbg:%@", (void *)view,
+                NSStringFromClass(object_getClass(view)), (int)view.hidden,
+                AxsHomeBackdropGlassTestApertureColorSummary(
+                    view.backgroundColor.CGColor),
+                AxsHomeBackdropGlassTestApertureColorSummary(layer.backgroundColor)]];
+        }
+        AxsHomeBackdropGlassTestDiagnosticApertureRecord([NSString stringWithFormat:
+            @"[AXS-RH28-DIAG] COMPOSITION container=%p host=%p/%@ bounds=%@ clip=%d mask=%d radius=%.2f glass=%p frame=%@ bounds=%@ childIndex=%lu fgHidden=%d fgAlpha=%.3f glow=%p frame=%@ hidden=%d backgrounds=%@",
+            (void *)container, (void *)host, NSStringFromClass(object_getClass(host)),
+            NSStringFromCGRect(host.bounds), (int)host.clipsToBounds,
+            (int)hostLayer.masksToBounds, (double)hostLayer.cornerRadius,
+            (void *)glass, NSStringFromCGRect(glass.frame), NSStringFromCGRect(glass.bounds),
+            (unsigned long)glassIndex, (int)foreground.hidden, (double)foreground.alpha,
+            (void *)glow, NSStringFromCGRect(glow.frame), (int)glow.hidden, entries]);
+    } @catch (__unused NSException *exception) { }
 }
 static void AxsHomeBackdropGlassTestApertureApplyInner(
         UIView *container, UIView *root, UIView *background, UIView *subbackground) {
@@ -646,11 +832,23 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
                 success = AxsHomeBackdropGlassTestApertureNeutralize(state, host);
         }
         if (success) {
+            // Preserve the original order: neutralize first, then add the
+            // black soft-alpha Glow beneath the glass, without owning media.
+            UIView *glow = AxsHomeBackdropGlassTestApertureGlowUpdate(
+                container, host, inactive, settings.dynamicIslandGlowEnabled,
+                settings.dynamicIslandGlowAlpha);
             // Original 0x2b684 uses insertSubview:atIndex:, not a layer-only mount.
-            // No glow/media producers are owned here, so the evidenced index is zero.
-            if (glass.superview != host || host.subviews.firstObject != glass)
-                [host insertSubview:glass atIndex:0];
+            // Keep a directly mounted Glow at index 0 and place glass immediately above it.
+            NSUInteger glassIndex = (glow && glow.superview == host) ? 1U : 0U;
+            NSUInteger currentIndex = [host.subviews indexOfObjectIdenticalTo:glass];
+            if (glass.superview != host || currentIndex != glassIndex)
+                [host insertSubview:glass atIndex:glassIndex];
             success = glass.superview == host && glass.layer.superlayer == host.layer;
+            if (success) {
+                // Original 0x2c00c..0x2c01c clips the selected host before updating glass.
+                success = AxsHomeBackdropGlassTestApertureApplyHostAppearance(
+                    state, host, inactive, NO, NO);
+            }
             if (success)
                 success = [glass axs_homeBackdropUpdateApertureForHost:host style:1];
             success = success && glass.superview == host && glass.layer.superlayer == host.layer;
@@ -658,12 +856,21 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
         if (success) {
             for (UIView *material in backgrounds)
                 if (!AxsHomeBackdropGlassTestApertureSetHidden(state, material)) success = NO;
+            if (success) {
+                BOOL dark = host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+                success = AxsHomeBackdropGlassTestApertureApplyHostAppearance(
+                    state, host, inactive, dark, YES);
+            }
         }
         [CATransaction commit];
         if (!success) AxsHomeBackdropGlassTestApertureRestoreState(state);
         else {
             state.window = container.window;
             state.pendingRestore = NO;
+            UIView *loggedGlow = [host.subviews indexOfObjectIdenticalTo:glass] == 1
+                ? host.subviews.firstObject : nil;
+            AxsHomeBackdropGlassTestApertureLogComposition(
+                container, host, glass, loggedGlow, backgrounds);
         }
     } @catch (__unused NSException *exception) {
         @try { [CATransaction commit]; } @catch (__unused NSException *ignored) { }
