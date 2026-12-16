@@ -199,6 +199,7 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticLog(NSString *message) {
 }
 #define AXS_RH27_DIAGNOSTIC_LOG(...) \
     AxsHomeBackdropGlassTestPackageDiagnosticLog([NSString stringWithFormat:__VA_ARGS__])
+#define AXS_RH25_DIAGNOSTIC_LOG(...) AXS_RH27_DIAGNOSTIC_LOG(__VA_ARGS__)
 static NSInteger AxsHomeBackdropGlassTestDiagnosticApertureHookIndex(
         const char *className, const char *selectorName) {
     static const char *classes[] = {
