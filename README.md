@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — RH26 targeted candidate
+# Home Backdrop Glass Test — RH28 Volume original-chain candidate
 
-Current candidate version: `0.1.26+rh26-volume-folder-transition`. This isolated follow-up freezes RH23 TabBar, RH15 keyboard, and all other routes. It only changes Volume HUD transient retention when the same ready source/root tuple briefly differs in animated bounds, and restores the original bounded Folder icon-corner driver (prepare/cleanup and two-second display-link tick). The candidate does **not** establish the device-side cause; first, stable liquid HUD output and square-to-round folder closure still require device verification.
+Current candidate version: `0.1.28+rh28-volume-original-chain`. This isolated RH26-based candidate focuses on reproducing Liquidify's material-centered Volume HUD route, native material ownership/restoration, self-host glass renderer, and bounded geometry/animation synchronization. Other feature implementations remain frozen from RH26. This candidate passes source and strict compiler checks but is **not** a claim of full instruction-level parity or a confirmed device fix; verify on device after cloud packaging.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative: two tweak targets, RH23 adds Volume to the SpringBoard target and a TabBar items/view composition to the UIKit target; the preference bundle has two units.
 

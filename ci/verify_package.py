@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.26+rh26-volume-folder-transition'
+VERSION = '0.1.28+rh28-volume-original-chain'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
@@ -63,8 +63,10 @@ def verify_sources():
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
                  for suffix in ('Aperture', 'AperturePackageLayers', 'Widget', 'Folder')}
-    expected.add('Sources/Volume/' + NAME + 'Rh15Volume.m')
-    check(set(files) == expected and len(files) == 11, 'Unexpected translation unit set')
+    expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
+                'Sources/Volume/' + NAME + 'VolumeView.m',
+                'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
+    check(set(files) == expected and len(files) == 13, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     uikit_match = re.search(r'^' + NAME + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
     check(uikit_match is not None, 'UIKit source target missing')
@@ -119,19 +121,19 @@ def verify_sources():
     for token in ('HookBool', 'HookCGFloat', 'HookCGRect', 'HookCGPoint',
                   'strcmp(arg,@encode(CGRect))', 'strcmp(arg,@encode(CGPoint))'):
         check(token in volume, 'Typed Volume trampoline ABI check missing: ' + token)
-    for token in ('VolumeWrapperForSlider(slider)', 'NSMutableArray<UIView *> *children=[NSMutableArray array];',
-                  'children[i+1]', 'VolumeOriginalRootCandidate(root,12,&budget)',
-                  'VolumeWrapperForMaterial(s.source)==s.wrapper',
-                  'VolumeCandidateMaterial(s,view)',
-                  'VolumeGeometry(source,hudRoot,parent,allowOwnHidden,establishedAttachment)',
-                  'VolumeEstablished(s,source,wrapper,hudRoot,parent)',
-                  '(established || matchingSize)',
-                  's && s.ready && s.source==source && s.wrapper==wrapper && s.hudRoot==root',
-                  'axs_homeBackdropUpdateForHost:s.glass style:1',
-                  'insertSubview:glass aboveSubview:source',
-                  'AxsHomeBackdropGlassTestRh15VolumeOwnsHiddenMaterial(object)'):
-        check(token in volume, 'Original Volume material/root/competition route missing: ' + token)
-    check('source.hidden=YES' not in volume, 'Do not hide the primary backdrop material as a competitor')
+    for token in ('VolumeWrapperForMaterial(material)', 'VolumeHUDRootForMaterial(material)',
+                  'VolumeEligibleMaterial(material)', 'materialIndex+1==rootIndex',
+                  'VolumePrepareNativeShape(state,parent,plan.toRadius)',
+                  'VolumeReconcileMaterialTree(wrapper)', 'axs_homeBackdropVolumeUpdate',
+                  'axs_homeBackdropVolumeConfigureDirectionalBorder',
+                  'AxsHomeBackdropGlassTestVolumeBuildMotionPlan',
+                  'AxsHomeBackdropGlassTestVolumeApplyMotionPlan',
+                  'AxsHomeBackdropGlassTestVolumeRestoreMotionTree',
+                  'AxsHomeBackdropGlassTestRh15VolumeHiddenSnapshot(object)'):
+        check(token in native, 'Original Volume material/renderer route missing: ' + token)
+    check('axs_homeBackdropNativeReady' not in volume, 'Volume must not use generic readiness teardown')
+    check('VolumeSetHiddenOwned(primarySnapshot,YES)' in volume, 'Original primary stock material suppression missing')
+    check('material.frame' in volume, 'Original material frame anchor missing')
     tab_host = source('Sources/TabBar/' + NAME + 'Rh15TabBar.m')
     tab_items = source('Sources/TabBar/' + NAME + 'Rh23TabBarItems.m')
     tab_view = source('Sources/TabBar/' + NAME + 'Rh23TabBarView.m')

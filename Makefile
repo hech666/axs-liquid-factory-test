@@ -17,6 +17,8 @@ AxsHomeBackdropGlassTest_FILES = \
     Sources/AxsHomeBackdropGlassTestWidget.m \
     Sources/AxsHomeBackdropGlassTestFolder.m \
     Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.m \
+    Sources/Volume/AxsHomeBackdropGlassTestVolumeView.m \
+    Sources/Volume/AxsHomeBackdropGlassTestVolumeAnimations.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m
