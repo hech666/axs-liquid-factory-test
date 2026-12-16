@@ -215,9 +215,6 @@ static AxsHomeBackdropGlassTestRh15VolumeSnapshot *AxsHomeBackdropGlassTestRh15V
     }
     return nil;
 }
-static BOOL AxsHomeBackdropGlassTestRh15VolumeOwnsHiddenMaterial(UIView *view) {
-    return AxsHomeBackdropGlassTestRh15VolumeHiddenSnapshot(view)!=nil;
-}
 static void AxsHomeBackdropGlassTestRh15VolumeSetHiddenOwned(
         AxsHomeBackdropGlassTestRh15VolumeSnapshot *snapshot,BOOL hidden) {
     UIView *view=snapshot.view;
