@@ -1,8 +1,6 @@
-# Home Backdrop Glass Test — RH23 targeted candidate
+# Home Backdrop Glass Test — RH26 targeted candidate
 
-Current candidate version: `0.1.23+rh23-tabbar-lens-volume`. This isolated follow-up freezes RH22 and rh15 inputs. UIKit keyboard behavior and preferences are unchanged from RH22 (user-reported working). TabBar now replaces native item contents with namespaced controls, a live RH15 CA/backdrop/mesh base and selected lens, tracking, drag, lift and spring feedback; this is a functional UIKit composition, **not** Liquidify's exact 320-IMP Metal/shader renderer or pixel-perfect replica. Volume processing now retains the material/root context, inserts the glass in the original ordering, uses itself as live renderer host, and journals narrowly matched competing materials without hiding the foreground root. These are source-level corrections, not a confirmed device root cause.
-
-Static syntax and source checks must be reported separately from cloud compilation and device rendering. This tree has not yet been cloud-built, installed or visually accepted. SpringBoard hierarchy matching, UIKit private view layout, live CA/backdrop output, interaction, animation curves and restoration remain device-test open. Do not edit the frozen rh15 or RH22 source trees.
+Current candidate version: `0.1.26+rh26-volume-folder-transition`. This isolated follow-up freezes RH23 TabBar, RH15 keyboard, and all other routes. It only changes Volume HUD transient retention when the same ready source/root tuple briefly differs in animated bounds, and restores the original bounded Folder icon-corner driver (prepare/cleanup and two-second display-link tick). The candidate does **not** establish the device-side cause; first, stable liquid HUD output and square-to-round folder closure still require device verification.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative: two tweak targets, RH23 adds Volume to the SpringBoard target and a TabBar items/view composition to the UIKit target; the preference bundle has two units.
 

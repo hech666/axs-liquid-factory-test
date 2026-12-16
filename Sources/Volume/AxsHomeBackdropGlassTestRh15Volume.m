@@ -298,13 +298,37 @@ static void AxsHomeBackdropGlassTestRh15VolumeSyncAnimations(AxsHomeBackdropGlas
         [to removeAnimationForKey:key]; [s.animationTokens removeObjectForKey:[key substringFromIndex:AxsHomeBackdropGlassTestRh15VolumeAnimationPrefix.length]];
     }
 }
-static BOOL AxsHomeBackdropGlassTestRh15VolumeGeometry(UIView *source,UIView *root,UIView *parent,BOOL allowsOwnHidden) {
+/* A ready attachment has already passed initial source identification. During
+ * elastic show/settle, source and root model bounds need not advance together.
+ * Keep that exact live tuple eligible; never extend this to a new material,
+ * a changed wrapper/window, a detached glass or a failed native renderer. */
+static BOOL AxsHomeBackdropGlassTestRh15VolumeEstablished(
+        AxsHomeBackdropGlassTestRh15VolumeAttachment *s,UIView *source,
+        UIView *wrapper,UIView *root,UIView *parent) {
+    return s && s.ready && s.source==source && s.wrapper==wrapper && s.hudRoot==root &&
+        source && root && parent && source.superview==parent && s.glass.superview==parent &&
+        s.glass.layer.superlayer==parent.layer && s.glass.window!=nil &&
+        s.glass.window==source.window && root.window==source.window && parent.window==source.window &&
+        AxsHomeBackdropGlassTestRh15VolumeContains(wrapper,s.slider) &&
+        AxsHomeBackdropGlassTestRh15VolumeContains(wrapper,source) &&
+        AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(source)==wrapper &&
+        (root.superview==parent || AxsHomeBackdropGlassTestRh15VolumeContains(root,parent));
+}
+static BOOL AxsHomeBackdropGlassTestRh15VolumeGeometry(UIView *source,UIView *root,UIView *parent,
+        BOOL allowsOwnHidden,BOOL established) {
     CGRect f=AxsHomeBackdropGlassTestRh15VolumeFrame(root,parent);
     CGSize sourceSize=source.bounds.size, rootSize=root.bounds.size;
+    /* 0x1fef0..0x1ff40 uses equal sizes to classify competing materials, not
+     * as an every-refresh teardown condition for an established source/root.
+     * Preserve strict initial selection while following the root's frame once
+     * attached. Nonfinite, zero/huge, hidden and off-window cases still fail. */
+    BOOL matchingSize=fabs(sourceSize.width-rootSize.width)<=1.0 &&
+        fabs(sourceSize.height-rootSize.height)<=1.0;
     return source && root && parent && AxsHomeBackdropGlassTestRh15VolumeFiniteRect(f) &&
+        AxsHomeBackdropGlassTestRh15VolumeFiniteRect(source.bounds) &&
+        AxsHomeBackdropGlassTestRh15VolumeFiniteRect(root.bounds) &&
         isfinite(root.layer.cornerRadius) && isfinite(source.alpha) && isfinite(root.alpha) &&
-        isfinite(sourceSize.width) && isfinite(sourceSize.height) &&
-        fabs(sourceSize.width-rootSize.width)<=1.0 && fabs(sourceSize.height-rootSize.height)<=1.0 &&
+        (established || matchingSize) &&
         (!source.hidden || allowsOwnHidden) && !root.hidden && source.window!=nil &&
         root.window==source.window && parent.window==source.window;
 }
@@ -345,11 +369,12 @@ static void AxsHomeBackdropGlassTestRh15VolumeReconcileOne(UIView *slider) {
         UIView *liveWrapper=AxsHomeBackdropGlassTestRh15VolumeWrapperForSlider(slider);
         AxsHomeBackdropGlassTestRh15VolumeLayerJournal *journal=s.journals.firstObject;
         BOOL ownHidden=s && journal.view==s.source && journal.ownsViewHidden;
+        BOOL established=AxsHomeBackdropGlassTestRh15VolumeEstablished(s,s.source,s.wrapper,s.hudRoot,s.source.superview);
         BOOL retained=s && s.source && s.hudRoot && s.wrapper && liveWrapper==s.wrapper &&
-            AxsHomeBackdropGlassTestRh15VolumeContains(s.wrapper,slider) &&
+            established && AxsHomeBackdropGlassTestRh15VolumeContains(s.wrapper,slider) &&
             AxsHomeBackdropGlassTestRh15VolumeContains(s.wrapper,s.source) &&
             AxsHomeBackdropGlassTestRh15VolumeWrapperForMaterial(s.source)==s.wrapper &&
-            AxsHomeBackdropGlassTestRh15VolumeGeometry(s.source,s.hudRoot,s.source.superview,ownHidden);
+            AxsHomeBackdropGlassTestRh15VolumeGeometry(s.source,s.hudRoot,s.source.superview,ownHidden,YES);
         if (retained) { source=s.source; wrapper=s.wrapper; hudRoot=s.hudRoot; }
         else { if (s) AxsHomeBackdropGlassTestRh15VolumeDrop(slider); return; }
     }
@@ -360,7 +385,8 @@ static void AxsHomeBackdropGlassTestRh15VolumeReconcileOne(UIView *slider) {
     UIView *parent=source.superview;
     AxsHomeBackdropGlassTestRh15VolumeLayerJournal *sourceJournal=s.journals.firstObject;
     BOOL allowOwnHidden=s && sourceJournal.view==source && sourceJournal.ownsViewHidden;
-    if (!parent || !AxsHomeBackdropGlassTestRh15VolumeGeometry(source,hudRoot,parent,allowOwnHidden)) {
+    BOOL establishedAttachment=AxsHomeBackdropGlassTestRh15VolumeEstablished(s,source,wrapper,hudRoot,parent);
+    if (!parent || !AxsHomeBackdropGlassTestRh15VolumeGeometry(source,hudRoot,parent,allowOwnHidden,establishedAttachment)) {
         AxsHomeBackdropGlassTestRh15VolumeFail(@"invalid-source-geometry");
         if (s) AxsHomeBackdropGlassTestRh15VolumeDrop(slider); return;
     }

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.23+rh23-tabbar-lens-volume'
+VERSION = '0.1.26+rh26-volume-folder-transition'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
@@ -85,9 +85,13 @@ def verify_sources():
     for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();'):
         check(NAME + token in entry, 'Missing UIKit initialization: ' + token)
     native = '\n'.join(source(name) for name in files + uikit_files)
+    folder_path = 'Sources/' + NAME + 'Folder.m'
+    without_folder = '\n'.join(source(name) for name in files + uikit_files if name != folder_path)
+    check('CADisplayLink' not in without_folder,
+          'Only the original bounded Folder animator driver may use a display link')
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
-                      'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice', 'CADisplayLink',
+                      'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
                       'renderInContext:', 'drawViewHierarchyInRect:', 'AVPlayer', 'NSTimer'):
         check(forbidden not in native, 'Old renderer/capture/media dependency returned: ' + forbidden)
     native_uikit_header = source('Sources/UIKitNative/' + NAME + 'UIKitNativeView.h')
@@ -118,8 +122,14 @@ def verify_sources():
     for token in ('VolumeWrapperForSlider(slider)', 'NSMutableArray<UIView *> *children=[NSMutableArray array];',
                   'children[i+1]', 'VolumeOriginalRootCandidate(root,12,&budget)',
                   'VolumeWrapperForMaterial(s.source)==s.wrapper',
-                  'VolumeCandidateMaterial(s,view)', 'axs_homeBackdropUpdateForHost:s.glass style:1',
-                  'insertSubview:glass aboveSubview:source', 'AxsHomeBackdropGlassTestRh15VolumeOwnsHiddenMaterial(object)'):
+                  'VolumeCandidateMaterial(s,view)',
+                  'VolumeGeometry(source,hudRoot,parent,allowOwnHidden,establishedAttachment)',
+                  'VolumeEstablished(s,source,wrapper,hudRoot,parent)',
+                  '(established || matchingSize)',
+                  's && s.ready && s.source==source && s.wrapper==wrapper && s.hudRoot==root',
+                  'axs_homeBackdropUpdateForHost:s.glass style:1',
+                  'insertSubview:glass aboveSubview:source',
+                  'AxsHomeBackdropGlassTestRh15VolumeOwnsHiddenMaterial(object)'):
         check(token in volume, 'Original Volume material/root/competition route missing: ' + token)
     check('source.hidden=YES' not in volume, 'Do not hide the primary backdrop material as a competitor')
     tab_host = source('Sources/TabBar/' + NAME + 'Rh15TabBar.m')
@@ -147,7 +157,7 @@ def verify_sources():
     public_view = source('Sources/Native/' + NAME + 'NativeView.h')
     check('axs_homeBackdropCreateWithFrame' in public_view, 'Nullable native factory API missing')
     for token in ('MTLCreateSystemDefaultDevice', 'captureBackground]', 'renderInContext:',
-                  'drawViewHierarchyInRect:', 'CADisplayLink', 'preferredFramesPerSecond',
+                  'drawViewHierarchyInRect:', 'preferredFramesPerSecond',
                   'captureInterval', '#import <Metal'):
         check(token not in native, 'Legacy render/capture path in native target: ' + token)
     mesh = source('Sources/Native/' + NAME + 'NativeMesh.m')
@@ -208,6 +218,21 @@ def verify_sources():
           'Folder final glass update must restore native material on failure')
     folder_suppress=folder.split('static BOOL AxsHomeBackdropGlassTestFolderSuppress',1)[1].split('static CGFloat AxsHomeBackdropGlassTestFolderRadius',1)[0]
     check(0<=folder_suppress.find('r.installed=YES;')<folder_suppress.find('v.hidden=YES;'), 'Folder must journal before hide')
+    for token in ('@property(nonatomic,weak) id animator;',
+                  'if (CACurrentMediaTime()-self.startTime>2.0)',
+                  'displayLinkWithTarget:AxsHomeBackdropGlassTestFolderCornerDriver',
+                  'forMode:NSRunLoopCommonModes',
+                  'AxsHomeBackdropGlassTestFolderStopCornerDriver()',
+                  'AxsHomeBackdropGlassTestFolderApplyWithIconRadius',
+                  '0x1.ca233a0000000p-3'):
+        check(token in folder, 'Bounded original Folder corner driver contract missing: ' + token)
+    check('if (!AxsHomeBackdropGlassTestFolderEnabled()) AxsHomeBackdropGlassTestFolderStopCornerDriver();' in folder,
+          'Folder feature disable must stop corner driver immediately')
+    check('r=material.layer.cornerRadius;' in folder and 'r=root.layer.cornerRadius;' in folder,
+          'Explicit Folder radius must remain fallback behind material/root radius')
+    check('AxsHomeBackdropGlassTestFolderEventAnimatorCleanup' in folder and
+          'if (cleanup) AxsHomeBackdropGlassTestFolderDispatch(obj,slot->event);' in folder,
+          'Folder cleanup must corner-sync before the original invalidates animator')
     check('com.apple.springboard' in widget and
           'class_addMethod(cls,selector,replacement,types)' in widget,
           'Widget route scope or inherited-method safety contract missing')

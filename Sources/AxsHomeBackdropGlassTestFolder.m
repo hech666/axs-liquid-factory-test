@@ -13,9 +13,9 @@
  * 0x87f0 owns a UIView at index zero of the exact folder root, NOT a
  * layer-only attachment or an overlay inside its descendant MTMaterialView.
  * Preserve its root-first phase, then 0x8418's material-first reconciliation.
- * Original 0x8028's two-second display-link corner driver is deliberately NOT
- * ported: only the existing prepare/cleanup and lifecycle events reconcile.
- * No App Library category pods, full-screen Home, global UIView hooks or timers.
+ * 0x8028 / 0x81a0 now bound icon corner synchronization to one shared,
+ * weak-animator display link, with 0x413c's strict >2-second timeout.
+ * No App Library category pods, full-screen Home or global UIView hooks.
  * The unrelated controller-background weighting preference is not implemented. */
 static char AxsHomeBackdropGlassTestFolderStateKey;
 static char AxsHomeBackdropGlassTestFolderChangeKey;
@@ -87,6 +87,104 @@ static BOOL AxsHomeBackdropGlassTestFolderMaterial(UIView *view) {
     return AxsHomeBackdropGlassTestOriginalIsKind(view,@"MTMaterialView");
 }
 static void AxsHomeBackdropGlassTestFolderApply(UIView *root);
+static void AxsHomeBackdropGlassTestFolderApplyWithIconRadius(UIView *root,CGFloat iconRadius);
+static UIView *AxsHomeBackdropGlassTestFolderFindClass(UIView *root,Class cls,NSUInteger depth,NSUInteger *budget);
+
+/* 0x4218 / 0x8294: target itself, then child-first descendant DFS, depth 8.
+ * Keep the existing 512-node safety budget and catch arbitrary KVC throws. */
+static UIView *AxsHomeBackdropGlassTestFolderIconForAnimator(id animator) {
+    Class cls=NSClassFromString(@"SBFolderIconImageView");
+    if (!animator || !cls) return nil;
+    @try {
+        id target=[animator valueForKey:@"targetIconView"];
+        if ([target isKindOfClass:cls]) return target;
+        if ([target isKindOfClass:UIView.class]) {
+            NSUInteger budget=512;
+            return AxsHomeBackdropGlassTestFolderFindClass(target,cls,8,&budget);
+        }
+    } @catch (__unused id exception) { }
+    return nil;
+}
+/* 0x4318: two bounds reads, comparison (not fmin), exact binary64 constant. */
+static CGFloat AxsHomeBackdropGlassTestFolderIconRadius(UIView *icon) {
+    CGFloat width=[icon bounds].size.width, height=[icon bounds].size.height;
+    CGFloat smaller=width<height?width:height;
+    CGFloat scaled=smaller*0x1.ca233a0000000p-3;
+    return scaled>1.0?scaled:14.0;
+}
+static void AxsHomeBackdropGlassTestFolderApplyIconCorner(UIView *icon) {
+    if (!NSThread.isMainThread || !icon || !AxsHomeBackdropGlassTestFolderEnabled() ||
+        AxsHomeBackdropGlassTestFolderBusy || AxsHomeBackdropGlassTestFolderDraining) return;
+    AxsHomeBackdropGlassTestFolderDraining=YES;
+    @try {
+        AxsHomeBackdropGlassTestFolderApplyWithIconRadius(icon,AxsHomeBackdropGlassTestFolderIconRadius(icon));
+    } @finally { AxsHomeBackdropGlassTestFolderDraining=NO; }
+}
+
+@interface AxsHomeBackdropGlassTestFolderIconCornerDriver : NSObject
+@property(nonatomic,weak) id animator;
+@property(nonatomic,strong) CADisplayLink *link;
+@property(nonatomic) CFTimeInterval startTime;
+- (void)axs_homeBackdropGlassTestFolderTick:(CADisplayLink *)sender;
+@end
+@implementation AxsHomeBackdropGlassTestFolderIconCornerDriver
+/* 0x413c: apply only while attached; timeout ALWAYS runs, even after a failed
+ * lookup/window check/throw. Invalidate the stored link, never sender. */
+- (void)axs_homeBackdropGlassTestFolderTick:(CADisplayLink *)sender {
+    (void)sender;
+    @try {
+        if (!AxsHomeBackdropGlassTestFolderEnabled()) {
+            [self.link invalidate]; self.link=nil; self.animator=nil;
+        } else {
+            UIView *icon=AxsHomeBackdropGlassTestFolderIconForAnimator(self.animator);
+            if (icon.window) AxsHomeBackdropGlassTestFolderApplyIconCorner(icon);
+        }
+    } @catch (__unused id exception) { }
+    @finally {
+        if (CACurrentMediaTime()-self.startTime>2.0) {
+            [self.link invalidate]; self.link=nil;
+        }
+    }
+}
+@end
+/* Original shared driver at 0x89928, not one timer per folder/root. */
+static AxsHomeBackdropGlassTestFolderIconCornerDriver *AxsHomeBackdropGlassTestFolderCornerDriver;
+static void AxsHomeBackdropGlassTestFolderStopCornerDriver(void) {
+    [AxsHomeBackdropGlassTestFolderCornerDriver.link invalidate];
+    AxsHomeBackdropGlassTestFolderCornerDriver.link=nil;
+    AxsHomeBackdropGlassTestFolderCornerDriver.animator=nil;
+}
+static void AxsHomeBackdropGlassTestFolderAnimatorEvent(id animator,BOOL cleanup) {
+    if (!NSThread.isMainThread) {
+        __weak id weakAnimator=animator;
+        dispatch_async(dispatch_get_main_queue(),^{
+            AxsHomeBackdropGlassTestFolderAnimatorEvent(weakAnimator,cleanup);
+        });
+        return;
+    }
+    /* Cancel first even on repeated/disabled prepares or reentrant cleanup.
+     * 0x81a0 stops, final-applies the argument's target, THEN calls original. */
+    AxsHomeBackdropGlassTestFolderStopCornerDriver();
+    if (!animator || !AxsHomeBackdropGlassTestFolderEnabled()) return;
+    @try {
+        if (cleanup) {
+            AxsHomeBackdropGlassTestFolderApplyIconCorner(AxsHomeBackdropGlassTestFolderIconForAnimator(animator));
+            return;
+        }
+        /* 0x8028 runs AFTER original prepare: weak animator, immediate apply,
+         * fresh start time, one link in the main run loop's common modes. */
+        if (!AxsHomeBackdropGlassTestFolderCornerDriver)
+            AxsHomeBackdropGlassTestFolderCornerDriver=[AxsHomeBackdropGlassTestFolderIconCornerDriver new];
+        AxsHomeBackdropGlassTestFolderCornerDriver.animator=animator;
+        AxsHomeBackdropGlassTestFolderApplyIconCorner(AxsHomeBackdropGlassTestFolderIconForAnimator(animator));
+        AxsHomeBackdropGlassTestFolderCornerDriver.startTime=CACurrentMediaTime();
+        AxsHomeBackdropGlassTestFolderCornerDriver.link=[CADisplayLink
+            displayLinkWithTarget:AxsHomeBackdropGlassTestFolderCornerDriver
+            selector:@selector(axs_homeBackdropGlassTestFolderTick:)];
+        [AxsHomeBackdropGlassTestFolderCornerDriver.link addToRunLoop:NSRunLoop.mainRunLoop
+            forMode:NSRunLoopCommonModes];
+    } @catch (__unused id exception) { AxsHomeBackdropGlassTestFolderStopCornerDriver(); }
+}
 
 /* Safety adaptation of 0x8418's stop-at-material LIFO hide. Never hide a
  * material carrying foreground, another routed host, or unknown layer contents.
@@ -209,26 +307,35 @@ static BOOL AxsHomeBackdropGlassTestFolderSuppress(UIView *root,
     }
     return YES;
 }
-static CGFloat AxsHomeBackdropGlassTestFolderRadius(UIView *root,UIView *material,BOOL icon) {
+static CGFloat AxsHomeBackdropGlassTestFolderRadius(UIView *root,UIView *material,BOOL icon,CGFloat iconRadius) {
     CGFloat r=root.layer.cornerRadius;
     if (material && r<=0.0) r=material.layer.cornerRadius;
+    /* 0x87f0's requested radius is fallback-only: never replace the stock
+     * root/material corner when it is already positive. */
     if (r<=0.0 && icon) {
-        CGRect b=root.bounds;
-        CGFloat small=b.size.width<b.size.height?b.size.width:b.size.height;
-        CGFloat scaled=small*0x1.ca233a0000000p-3;
-        r=scaled>1.0?scaled:14.0; /* original binary64 radius constant */
+        if (isfinite(iconRadius) && iconRadius>0.0) r=iconRadius;
+        else {
+            CGRect b=root.bounds;
+            CGFloat small=b.size.width<b.size.height?b.size.width:b.size.height;
+            CGFloat scaled=small*0x1.ca233a0000000p-3;
+            r=scaled>1.0?scaled:14.0; /* original binary64 radius constant */
+        }
     }
     if (r<=0.0) r=39.0; /* folder background's recovered 0x69638 default */
     return isfinite(r)?r:0.0;
 }
-static CGFloat AxsHomeBackdropGlassTestFolderSettledRadius(UIView *root,UIView *material,BOOL icon) {
+static CGFloat AxsHomeBackdropGlassTestFolderSettledRadius(UIView *root,UIView *material,BOOL icon,CGFloat iconRadius) {
+    /* A positive material corner always wins, just as in 0x8418. */
     CGFloat r=material.layer.cornerRadius;
     if (r<=0.0) r=root.layer.cornerRadius;
     if (r<=0.0 && icon) {
-        CGRect b=root.bounds;
-        CGFloat small=b.size.width<b.size.height?b.size.width:b.size.height;
-        CGFloat scaled=small*0x1.ca233a0000000p-3;
-        r=scaled>1.0?scaled:14.0;
+        if (isfinite(iconRadius) && iconRadius>0.0) r=iconRadius;
+        else {
+            CGRect b=root.bounds;
+            CGFloat small=b.size.width<b.size.height?b.size.width:b.size.height;
+            CGFloat scaled=small*0x1.ca233a0000000p-3;
+            r=scaled>1.0?scaled:14.0;
+        }
     }
     if (r<=0.0) r=39.0;
     return isfinite(r)?r:0.0;
@@ -250,6 +357,9 @@ static void AxsHomeBackdropGlassTestFolderCopyAnimations(CALayer *src,CALayer *d
 }
 
 static void AxsHomeBackdropGlassTestFolderApply(UIView *root) {
+    AxsHomeBackdropGlassTestFolderApplyWithIconRadius(root,0.0);
+}
+static void AxsHomeBackdropGlassTestFolderApplyWithIconRadius(UIView *root,CGFloat iconRadius) {
     if (!NSThread.isMainThread || !root) return;
     if (AxsHomeBackdropGlassTestFolderBusy) return;
     AxsHomeBackdropGlassTestFolderBusy=YES;
@@ -285,7 +395,7 @@ static void AxsHomeBackdropGlassTestFolderApply(UIView *root) {
         }
         AxsHomeBackdropGlassTestNativeView *glass=s.glass;
         CGFloat visibleAlpha=glass.alpha;
-        CGFloat radius=AxsHomeBackdropGlassTestFolderRadius(root,material,icon);
+        CGFloat radius=AxsHomeBackdropGlassTestFolderRadius(root,material,icon,iconRadius);
         UIView *visualSource=material?:root;
         BOOL phaseReady=NO;
         @try {
@@ -330,7 +440,7 @@ static void AxsHomeBackdropGlassTestFolderApply(UIView *root) {
             [CATransaction begin]; [CATransaction setDisableActions:YES];
             @try {
                 if (material) {
-                    glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderSettledRadius(root,material,icon);
+                    glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderSettledRadius(root,material,icon,iconRadius);
                     glass.layer.maskedCorners=material.layer.maskedCorners;
                     glass.layer.cornerCurve=material.layer.cornerCurve;
                     if (glass.alpha!=material.alpha) glass.alpha=material.alpha;
@@ -339,7 +449,7 @@ static void AxsHomeBackdropGlassTestFolderApply(UIView *root) {
                     AxsHomeBackdropGlassTestFolderCopyAnimations(material.layer,glass.layer,NO);
                     AxsHomeBackdropGlassTestFolderCopyAnimations(material.layer,glass.layer,YES);
                 } else {
-                    glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderSettledRadius(root,nil,icon);
+                    glass.layer.cornerRadius=AxsHomeBackdropGlassTestFolderSettledRadius(root,nil,icon,iconRadius);
                 }
                 [glass axs_homeBackdropUpdateForHost:glass style:1];
                 phaseReady=[glass axs_homeBackdropNativeReady];
@@ -362,7 +472,8 @@ typedef NS_ENUM(NSUInteger,AxsHomeBackdropGlassTestFolderArg){
 };
 typedef NS_ENUM(NSUInteger,AxsHomeBackdropGlassTestFolderEventKind){
     AxsHomeBackdropGlassTestFolderEventMaterial,AxsHomeBackdropGlassTestFolderEventIcon,
-    AxsHomeBackdropGlassTestFolderEventBackground,AxsHomeBackdropGlassTestFolderEventAnimator
+    AxsHomeBackdropGlassTestFolderEventBackground,AxsHomeBackdropGlassTestFolderEventAnimator,
+    AxsHomeBackdropGlassTestFolderEventAnimatorCleanup
 };
 typedef struct {
     const char *cls,*sel;
@@ -380,7 +491,7 @@ static AxsHomeBackdropGlassTestFolderHook AxsHomeBackdropGlassTestFolderHooks[]=
     AXS_FOLDER_HOOK("SBFolderIconImageView","didMoveToWindow",AxsHomeBackdropGlassTestFolderArgNone,AxsHomeBackdropGlassTestFolderEventIcon),
     AXS_FOLDER_HOOK("SBFolderIconImageView","layoutSubviews",AxsHomeBackdropGlassTestFolderArgNone,AxsHomeBackdropGlassTestFolderEventIcon),
     AXS_FOLDER_HOOK("SBFolderIconZoomAnimator","_prepareAnimation",AxsHomeBackdropGlassTestFolderArgNone,AxsHomeBackdropGlassTestFolderEventAnimator),
-    AXS_FOLDER_HOOK("SBFolderIconZoomAnimator","_cleanupAnimation",AxsHomeBackdropGlassTestFolderArgNone,AxsHomeBackdropGlassTestFolderEventAnimator)
+    AXS_FOLDER_HOOK("SBFolderIconZoomAnimator","_cleanupAnimation",AxsHomeBackdropGlassTestFolderArgNone,AxsHomeBackdropGlassTestFolderEventAnimatorCleanup)
 };
 #undef AXS_FOLDER_HOOK
 static const NSUInteger AxsHomeBackdropGlassTestFolderHookCount=sizeof(AxsHomeBackdropGlassTestFolderHooks)/sizeof(AxsHomeBackdropGlassTestFolderHooks[0]);
@@ -404,6 +515,12 @@ static void AxsHomeBackdropGlassTestFolderEventNow(id object,NSUInteger event) {
         __weak id weakObject=object;
         dispatch_async(dispatch_get_main_queue(),^{ id strong=weakObject;
             if (strong) AxsHomeBackdropGlassTestFolderEventNow(strong,event); }); return;
+    }
+    if (event==AxsHomeBackdropGlassTestFolderEventAnimator ||
+        event==AxsHomeBackdropGlassTestFolderEventAnimatorCleanup) {
+        AxsHomeBackdropGlassTestFolderAnimatorEvent(object,
+            event==AxsHomeBackdropGlassTestFolderEventAnimatorCleanup);
+        return;
     }
     if (AxsHomeBackdropGlassTestFolderBusy) return;
     AxsHomeBackdropGlassTestFolderDraining=YES;
@@ -441,8 +558,7 @@ static BOOL AxsHomeBackdropGlassTestFolderInstallOne(AxsHomeBackdropGlassTestFol
     slot->owner=cls;slot->selector=sel;slot->original=original;
     if (slot->arg==AxsHomeBackdropGlassTestFolderArgNone) {
         slot->replacement=imp_implementationWithBlock(^(__unsafe_unretained id obj){
-            BOOL cleanup=slot->event==AxsHomeBackdropGlassTestFolderEventAnimator &&
-                strcmp(slot->sel,"_cleanupAnimation")==0;
+            BOOL cleanup=slot->event==AxsHomeBackdropGlassTestFolderEventAnimatorCleanup;
             /* Liquidify 0x81a0 reads/synchronizes targetIconView BEFORE the
              * original cleanup invalidates transition state. Prepare remains
              * the ordinary original-then-reconcile sequence. */
@@ -504,6 +620,7 @@ void AxsHomeBackdropGlassTestInstallFolderHooks(void) {
 }
 static void AxsHomeBackdropGlassTestRefreshFoldersOnMain(void) {
     if (!NSThread.isMainThread) return;
+    if (!AxsHomeBackdropGlassTestFolderEnabled()) AxsHomeBackdropGlassTestFolderStopCornerDriver();
     AxsHomeBackdropGlassTestFolderInstallOnMain();
     NSArray<UIView *> *roots=AxsHomeBackdropGlassTestFolderRoots.allObjects.copy;
     for (UIView *root in roots) {
