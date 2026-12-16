@@ -623,12 +623,12 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 - (void)setRefractionHeightOverride:(NSNumber *)value {
     if (value && (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue))) return;
     if ([_refractionHeightOverride isEqual:value]) return;
-    _refractionHeightOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; self.layer.hidden=YES; [self setNeedsLayout];
+    _refractionHeightOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; if (!self.AxsHomeBackdropGlassTestNative_apertureOriginalSemantics) self.layer.hidden=YES; [self setNeedsLayout];
 }
 - (void)setRefractionStrengthOverride:(NSNumber *)value {
     if (value && (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue))) return;
     if ([_refractionStrengthOverride isEqual:value]) return;
-    _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; self.layer.hidden=YES; [self setNeedsLayout];
+    _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; if (!self.AxsHomeBackdropGlassTestNative_apertureOriginalSemantics) self.layer.hidden=YES; [self setNeedsLayout];
 }
 // 0x173a0. Original raw double tables: 0x6da90/0x6db30/0x6dbd0.
 - (void)AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:(NSInteger)style {
@@ -697,6 +697,21 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     // Integration adaptation of 0x17d94: maintain only our corner animation copies.
     // Source timing/delegate and cancelled/replaced keys must not restart native work.
     CALayer *from=host.layer,*to=self.AxsHomeBackdropGlassTestNative_contentView.layer;
+    if (self.AxsHomeBackdropGlassTestNative_apertureOriginalSemantics) {
+        // Original 0x17d94: System Aperture owns ordinary CA animation keys,
+        // not NativeOverlay's associated token map. Copy only a missing radius
+        // animation under its original key, without restarting it each layout.
+        if (from && to) for (NSString *key in from.animationKeys) {
+            if ([to animationForKey:key]) continue;
+            CAAnimation *animation=[from animationForKey:key];
+            NSString *path=[animation isKindOfClass:CAPropertyAnimation.class] ?
+                ((CAPropertyAnimation *)animation).keyPath : nil;
+            if ([key rangeOfString:@"cornerRadius"].location!=NSNotFound ||
+                [path isEqualToString:@"cornerRadius"])
+                [to addAnimation:[animation copy] forKey:key];
+        }
+    } else {
+    // Keep the frozen token-based behavior for every non-Aperture instance.
     NSString *prefix=@"AxsHomeBackdropGlassTestNative.cornerRadius.";
     NSMutableSet *wanted=[NSMutableSet set];
     NSMutableDictionary *sourceTokens=objc_getAssociatedObject(from,&AxsHomeBackdropGlassTestNativeAnimationTokenMapKey);
@@ -721,6 +736,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     }
     for (NSString *key in to.animationKeys) if ([key hasPrefix:prefix] && ![wanted containsObject:key]) {
         [to removeAnimationForKey:key]; [targetTokens removeObjectForKey:key];
+    }
     }
     self.AxsHomeBackdropGlassTestNative_backdropLayer.frame=bounds; self.AxsHomeBackdropGlassTestNative_foregroundView.frame=bounds;
     NSString *curve=host.layer.cornerCurve ?: kCACornerCurveCircular;
@@ -789,9 +805,37 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     }
     _AxsHomeBackdropGlassTestNative_configurationNumbers=[clean copy];
     self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
-    self.layer.hidden=YES;
+    if (!self.AxsHomeBackdropGlassTestNative_apertureOriginalSemantics) self.layer.hidden=YES;
     [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
 }
+- (BOOL)axs_homeBackdropUpdateApertureForHost:(UIView *)host style:(NSInteger)style {
+    if (![NSThread isMainThread] || !host || (style != 0 && style != 1)) return NO;
+    CGSize size = self.bounds.size;
+    if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 1.0 ||
+        size.height <= 1.0 || !isfinite(host.layer.cornerRadius) ||
+        !isfinite(self.bounds.origin.x) || !isfinite(self.bounds.origin.y)) return NO;
+    self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences = NO;
+    self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences = NO;
+    BOOL valid = YES;
+    [CATransaction begin];
+    @try {
+        if (!self->_AxsHomeBackdropGlassTestNative_filtersConfigured)
+            [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:style];
+        [self AxsHomeBackdropGlassTestNative_updateForHostView:host
+            preferredStyle:style sourceView:nil];
+        if (valid) {
+            // Original Aperture path hides only this private foreground surface.
+            self.AxsHomeBackdropGlassTestNative_foregroundView.hidden = YES;
+            self.AxsHomeBackdropGlassTestNative_foregroundView.alpha = 0.0;
+        }
+    } @catch (__unused NSException *exception) {
+        valid = NO;
+    } @finally {
+        [CATransaction commit];
+    }
+    return valid;
+}
+
 - (BOOL)axs_homeBackdropNativeReady {
     if (![NSThread isMainThread] || !_AxsHomeBackdropGlassTestNative_filtersConfigured ||
         !self.AxsHomeBackdropGlassTestNative_cachedShellPrepared || !self.AxsHomeBackdropGlassTestNative_cachedMeshEnabled ||

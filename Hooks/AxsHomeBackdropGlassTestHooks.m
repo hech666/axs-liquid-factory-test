@@ -5,7 +5,6 @@
 #import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import "AxsHomeBackdropGlassTestWidget.h"
 #import "AxsHomeBackdropGlassTestFolder.h"
-#import "../Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.h"
 #import <objc/runtime.h>
 #import <dispatch/dispatch.h>
 
@@ -429,9 +428,14 @@ static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
     AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks();
     AxsHomeBackdropGlassTestInstallWidgetHooks();
     AxsHomeBackdropGlassTestInstallFolderHooks();
-    AxsHomeBackdropGlassTestRh15VolumeInstall();
 }
 __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitialize(void) {
+    // Match Liquidify's eager GainMap class-method hook: UIKit asks layerClass
+    // while the view constructs its backing layer, so main-queue deferral can
+    // leave an already-created CAGainMapLayer untouched.
+    @autoreleasepool {
+        AxsHomeBackdropGlassTestInstallApertureGainMapHooksEarly();
+    }
     dispatch_async(dispatch_get_main_queue(),^{
         AxsHomeBackdropGlassTestStartPreferenceObserver();
         AxsHomeBackdropGlassTestOriginalRootHosts=[NSMapTable weakToWeakObjectsMapTable];
@@ -442,10 +446,8 @@ __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitial
             id token=[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
                 queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
                     AxsHomeBackdropGlassTestOriginalTryInstall();
-                    if ([name isEqualToString:UIApplicationDidBecomeActiveNotification]) {
+                    if ([name isEqualToString:UIApplicationDidBecomeActiveNotification])
                         AxsHomeBackdropGlassTestRefreshAllHosts();
-                        AxsHomeBackdropGlassTestRh15VolumeRefresh();
-                    }
                 }];
             if (token) [AxsHomeBackdropGlassTestOriginalObserverTokens addObject:token];
         }

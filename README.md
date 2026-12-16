@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — RH30 Volume level-visibility candidate
+# Home Backdrop Glass Test — RH31 RH29 Aperture + RH30 Volume integration
 
-Current candidate version: `0.1.30+rh30-volume-level-visibility`. This narrow follow-up starts from the published RH28 Volume branch. It limits competing-material suppression to the recovered elastic wrapper subtree, qualifies each candidate's immediate parent, compares candidate bounds to that parent's bounds, and removes the crop-exclusion hide bypass. Renderer, animation and non-Volume implementations remain unchanged from that RH28 branch. It does not merge the separate RH29 Aperture work. Strict source/compiler checks are not device-level proof that the volume fill is restored; this remains a test candidate.
+Current candidate version: `0.1.31+rh31-aperture-rh30-volume`. This narrow follow-up starts from the published RH28 Volume branch. It limits competing-material suppression to the recovered elastic wrapper subtree, qualifies each candidate's immediate parent, compares candidate bounds to that parent's bounds, and removes the crop-exclusion hide bypass. Renderer, animation and non-Volume implementations remain unchanged from that RH28 branch. This integrates RH29 Aperture behavior while preserving RH30 Volume files. Strict source/compiler checks are not device-level proof that the volume fill is restored; this remains a test candidate.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative: two tweak targets, RH23 adds Volume to the SpringBoard target and a TabBar items/view composition to the UIKit target; the preference bundle has two units.
 

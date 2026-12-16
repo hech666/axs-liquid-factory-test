@@ -1,6 +1,6 @@
 Package: com.axs.home-backdrop-glass-test
 Name: Home Backdrop Glass Test
-Version: 0.1.30+rh30-volume-level-visibility
+Version: 0.1.31+rh31-aperture-rh30-volume
 Architecture: iphoneos-arm64e
 Description: rh15-based live CA glass adapters for Volume HUD, keyboard, and app TabBar.
 Maintainer: Axs

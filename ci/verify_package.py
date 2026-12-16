@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.30+rh30-volume-level-visibility'
+VERSION = '0.1.31+rh31-aperture-rh30-volume'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
@@ -62,11 +62,11 @@ def verify_sources():
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'AperturePackageLayers', 'Widget', 'Folder')}
+                 for suffix in ('Aperture', 'AperturePackageLayers', 'ApertureGainMap', 'ApertureGlow', 'Widget', 'Folder')}
     expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
                 'Sources/Volume/' + NAME + 'VolumeView.m',
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    check(set(files) == expected and len(files) == 13, 'Unexpected translation unit set')
+    check(set(files) == expected and len(files) == 15, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     uikit_match = re.search(r'^' + NAME + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
     check(uikit_match is not None, 'UIKit source target missing')
@@ -227,7 +227,7 @@ def verify_sources():
           'AxsHomeBackdropGlassTestApertureNeutralize' in aperture and
           'AxsHomeBackdropGlassTestApertureNeutralize(state, container)' in aperture and
           'AxsHomeBackdropGlassTestApertureNeutralize(state, host)' in aperture and
-          'insertSubview:glass atIndex:0' in aperture and
+          'insertSubview:glass atIndex:glassIndex' in aperture and 'NSUInteger glassIndex = (glow && glow.superview == host) ? 1U : 0U;' in aperture and
           'settings.enabled && settings.dynamicIslandEnabled' not in aperture.split(
               'static void AxsHomeBackdropGlassTestApertureInstallOnMain(void)')[1].split(
               'void AxsHomeBackdropGlassTestInstallApertureHooks')[0],

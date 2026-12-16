@@ -11,6 +11,8 @@ typedef struct {
     BOOL widgetEnabled;
     BOOL folderEnabled;
     BOOL dynamicIslandEnabled;
+    BOOL dynamicIslandGlowEnabled;
+    CGFloat dynamicIslandGlowAlpha;
     BOOL volumeHUDEnabled;
     CGFloat refractionThickness;
     CGFloat dispersion;

@@ -12,6 +12,11 @@ __attribute__((visibility("hidden")))
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 // Always source:nil, main scope. Call after every bounds/radius/corners/trait change.
 - (void)axs_homeBackdropUpdateForHost:(UIView *)host style:(NSInteger)style;
+// Aperture-only original animation/visibility semantics; default NO, never global.
+@property (nonatomic) BOOL AxsHomeBackdropGlassTestNative_apertureOriginalSemantics;
+// Does not hide the root or use NativeReady; the owner controls inactive visibility.
+// NO reports invalid input/exception, not transient CA filter/mesh readback.
+- (BOOL)axs_homeBackdropUpdateApertureForHost:(UIView *)host style:(NSInteger)style;
 // Structural attachment/readback only. NOT pixels, first-frame or compositing proof.
 - (BOOL)axs_homeBackdropNativeReady;
 // Explicit single retry for non-Dock route owners; ordinary updates are unchanged.

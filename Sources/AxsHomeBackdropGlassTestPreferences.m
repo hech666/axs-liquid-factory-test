@@ -15,7 +15,8 @@ static NSString * const AxsHomeBackdropGlassTestChangedName = @"com.axs.home-bac
 static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = {
     .enabled=YES, .dockEnabled=NO, .quickActionsEnabled=NO,
     .bannerEnabled=NO, .searchPillEnabled=NO, .widgetEnabled=NO,
-    .folderEnabled=NO, .dynamicIslandEnabled=NO, .volumeHUDEnabled=NO,
+    .folderEnabled=NO, .dynamicIslandEnabled=NO, .dynamicIslandGlowEnabled=YES,
+    .dynamicIslandGlowAlpha=0.92, .volumeHUDEnabled=NO,
     .refractionThickness=0.5, .dispersion=0.5, .blur=0.5
 };
 static dispatch_once_t AxsHomeBackdropGlassTestObserverOnce;
@@ -29,6 +30,8 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     id quick = snapshot[@"quickActionsEnabled"];
     id notifications = snapshot[@"notificationEnabled"];
     id searchPill = snapshot[@"searchPillEnabled"];
+    id glowEnabled = snapshot[@"dynamicIslandGlowEnabled"];
+    id glowAlphaValue = snapshot[@"dynamicIslandGlowAlpha"];
     id volumeHUD = snapshot[@"volumeHUDEnabled"];
     id thickness = snapshot[@"refractionThickness"];
     id dispersion = snapshot[@"dispersion"];
@@ -36,9 +39,11 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     double t = [thickness respondsToSelector:@selector(doubleValue)] ? [thickness doubleValue] : 0.5;
     double d = [dispersion respondsToSelector:@selector(doubleValue)] ? [dispersion doubleValue] : 0.5;
     double b = [blur respondsToSelector:@selector(doubleValue)] ? [blur doubleValue] : 0.5;
+    double glowAlpha = [glowAlphaValue respondsToSelector:@selector(doubleValue)] ? [glowAlphaValue doubleValue] : 0.92;
     if (!isfinite(t)) t = 0.5;
     if (!isfinite(d)) d = 0.5;
     if (!isfinite(b)) b = 0.5;
+    if (!isfinite(glowAlpha)) glowAlpha = 0.92;
     AxsHomeBackdropGlassTestSettings settings = {
         .enabled=enabled ? [enabled boolValue] : YES,
         .dockEnabled=dock ? [dock boolValue] : NO,
@@ -48,6 +53,8 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
         .widgetEnabled=[snapshot[@"widgetEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"widgetEnabled"] boolValue] : NO,
         .folderEnabled=[snapshot[@"folderEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"folderEnabled"] boolValue] : NO,
         .dynamicIslandEnabled=[snapshot[@"dynamicIslandEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"dynamicIslandEnabled"] boolValue] : NO,
+        .dynamicIslandGlowEnabled=glowEnabled ? [glowEnabled boolValue] : YES,
+        .dynamicIslandGlowAlpha=(CGFloat)fmax(0.0, fmin(1.0, glowAlpha)),
         .volumeHUDEnabled=volumeHUD ? [volumeHUD boolValue] : NO,
         .refractionThickness=(CGFloat)fmax(0.0, fmin(1.0, t)),
         .dispersion=(CGFloat)fmax(0.0, fmin(1.0, d)),
