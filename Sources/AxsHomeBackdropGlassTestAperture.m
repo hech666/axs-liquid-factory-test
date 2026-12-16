@@ -732,7 +732,7 @@ static void AxsHomeBackdropGlassTestApertureLogComposition(
                 AxsHomeBackdropGlassTestApertureColorSummary(layer.backgroundColor)]];
         }
         AxsHomeBackdropGlassTestDiagnosticApertureRecord([NSString stringWithFormat:
-            @"[AXS-RH28-DIAG] COMPOSITION container=%p host=%p/%@ bounds=%@ clip=%d mask=%d radius=%.2f glass=%p frame=%@ bounds=%@ childIndex=%lu fgHidden=%d fgAlpha=%.3f glow=%p frame=%@ hidden=%d backgrounds=%@",
+            @"[AXS-RH29-DIAG] COMPOSITION container=%p host=%p/%@ bounds=%@ clip=%d mask=%d radius=%.2f glass=%p frame=%@ bounds=%@ childIndex=%lu fgHidden=%d fgAlpha=%.3f glow=%p frame=%@ hidden=%d backgrounds=%@",
             (void *)container, (void *)host, NSStringFromClass(object_getClass(host)),
             NSStringFromCGRect(host.bounds), (int)host.clipsToBounds,
             (int)hostLayer.masksToBounds, (double)hostLayer.cornerRadius,

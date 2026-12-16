@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RH28 isolated Glow/edge contracts; not device or visual proof."""
+"""RH29 isolated early-GainMap integration; not device or visual proof."""
 from pathlib import Path
 import hashlib, json
 ROOT=Path(__file__).resolve().parents[1]
@@ -12,8 +12,9 @@ def main():
     baseline=json.loads(read('ci/rh27-baseline.json'))
     # Enumerated RH28 integration only. All other baseline hashes stay frozen.
     permitted={
-        'Headers/'+N+'Preferences.h', 'Sources/'+N+'Preferences.m',
-        'Headers/'+N+'AperturePackageLayers.h', 'Makefile',
+        'Headers/'+N+'Preferences.h', 'Headers/'+N+'Aperture.h',
+        'Headers/'+N+'AperturePackageLayers.h', 'Hooks/'+N+'Hooks.m',
+        'Sources/'+N+'Preferences.m', 'Makefile',
         'Prefs/'+N+'Prefs/Resources/Root.plist',
         'Prefs/'+N+'Prefs/Resources/'+N+'Root.plist'}
     frozen=0
@@ -60,6 +61,12 @@ def main():
     for token in ('GlowWidth = 240.0','GlowHeight = 72.0','GlowSpread = 120.0','GlowPower = 1.55'):
         require(token in glow,'Original Glow geometry/falloff missing: '+token)
     require('GainMapSnapshotLimit = 32' in gain,'GainMap log budget missing')
-    print('RH28 STATIC BOUNDARY PASS:',frozen,'frozen baseline files; generic corner/facade unchanged; isolated Glow/host shape/foreground and bounded diagnostics')
+    hooks=read('Hooks/'+N+'Hooks.m')
+    constructor=hooks.split('__attribute__((constructor))',1)[1]
+    require(constructor.index('InstallApertureGainMapHooksEarly()') < constructor.index('dispatch_async'),
+            'RH29 GainMap layerClass hook is not installed before main-queue deferral')
+    require('GAINMAP_EARLY_INSTALL' in gain and 'GAINMAP_LAYERCLASS' in gain,
+            'Early install and actual layerClass return diagnostics are missing')
+    print('RH29 STATIC BOUNDARY PASS:',frozen,'frozen baseline files; early layerClass hook; original Glow/host shape/foreground and bounded diagnostics')
     print('SOURCE CONTRACT ONLY; visual behavior and hard-black-block ownership remain unverified')
 if __name__=='__main__': main()

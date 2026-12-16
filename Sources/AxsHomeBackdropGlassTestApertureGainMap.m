@@ -106,8 +106,10 @@ static NSString *AxsHomeBackdropGlassTestGainMapViewFields(UIView *view) {
         if (view.window) @try { screenRect = NSStringFromCGRect([view convertRect:view.bounds toView:nil]); }
             @catch (__unused NSException *exception) { screenRect = @"unreadable"; }
         CALayer *mask = layer.mask;
+        NSArray<UIView *> *siblings = parent ? parent.subviews : @[];
+        NSUInteger parentIndex = parent ? [siblings indexOfObjectIdenticalTo:view] : NSNotFound;
         return [NSString stringWithFormat:
-            @"view=%p/%@ parent=%p/%@ actualLayerClass=%@ frame=%@ bounds=%@ transform=(%.5f,%.5f,%.5f,%.5f,%.2f,%.2f) screenRect=%@ masksToBounds=%d cornerRadius=%.3f presentationBounds=%@ presentationRadius=%@ bgViewRGBA=%@ bgLayerRGBA=%@ mask=%p/%@ borderWidth=%.3f borderRGBA=%@ renderMode=%@",
+            @"view=%p/%@ parent=%p/%@ actualLayerClass=%@ frame=%@ bounds=%@ transform=(%.5f,%.5f,%.5f,%.5f,%.2f,%.2f) screenRect=%@ masksToBounds=%d cornerRadius=%.3f presentationBounds=%@ presentationRadius=%@ bgViewRGBA=%@ bgLayerRGBA=%@ mask=%p/%@ borderWidth=%.3f borderRGBA=%@ renderMode=%@ viewHidden=%d viewAlpha=%.3f layerHidden=%d layerOpacity=%.3f zPosition=%.3f parentSubviewIndex=%lu parentSubviewCount=%lu",
             (void *)view, AxsHomeBackdropGlassTestGainMapClassName(view), (void *)parent,
             AxsHomeBackdropGlassTestGainMapClassName(parent), AxsHomeBackdropGlassTestGainMapClassName(layer),
             NSStringFromCGRect(view.frame), NSStringFromCGRect(view.bounds), (double)view.transform.a,
@@ -121,7 +123,9 @@ static NSString *AxsHomeBackdropGlassTestGainMapViewFields(UIView *view) {
             (void *)mask, AxsHomeBackdropGlassTestGainMapClassName(mask), (double)layer.borderWidth,
             AxsHomeBackdropGlassTestGainMapColorRGBA(layer.borderColor ?
                 [UIColor colorWithCGColor:layer.borderColor] : nil, view.traitCollection),
-            AxsHomeBackdropGlassTestGainMapRenderMode(layer)];
+            AxsHomeBackdropGlassTestGainMapRenderMode(layer), (int)view.hidden, (double)view.alpha,
+            (int)layer.hidden, (double)layer.opacity, (double)layer.zPosition,
+            (unsigned long)parentIndex, (unsigned long)siblings.count];
     } @catch (__unused NSException *exception) { return @"snapshot=exception"; }
 }
 static void AxsHomeBackdropGlassTestGainMapRecordEvent(NSString *key, NSString *message) {
@@ -152,7 +156,7 @@ static void AxsHomeBackdropGlassTestGainMapRecordFirstHit(
         if (!slot || slot->firstHitLogged || !AxsHomeBackdropGlassTestGainMapIsDiagnosticThread()) return;
         slot->firstHitLogged = YES;
         AxsHomeBackdropGlassTestDiagnosticApertureRecord([NSString stringWithFormat:
-            @"[AXS-RH28-DIAG] %@ hook=%s/%s firstHit=1 object=%p/%@ %@",
+            @"[AXS-RH29-DIAG] %@ hook=%s/%s firstHit=1 object=%p/%@ %@",
             tag, slot->className, slot->selectorName, (void *)object,
             AxsHomeBackdropGlassTestGainMapClassName(object), detail ?: @""]);
     } @catch (__unused NSException *exception) { }
@@ -165,7 +169,7 @@ static void AxsHomeBackdropGlassTestGainMapSnapshot(
         NSString *key = [NSString stringWithFormat:@"%p|%s|%@|%@", (void *)view, slot->selectorName,
             stage ?: @"", fields];
         AxsHomeBackdropGlassTestGainMapRecordGeometry(key, [NSString stringWithFormat:
-            @"[AXS-RH28-DIAG] GAINMAP_SNAP hook=%s/%s stage=%@ decision=%@ snapshot=%lu/%lu %@",
+            @"[AXS-RH29-DIAG] GAINMAP_SNAP hook=%s/%s stage=%@ decision=%@ snapshot=%lu/%lu %@",
             slot->className, slot->selectorName, stage ?: @"unknown", decision ?: @"none",
             (unsigned long)AxsHomeBackdropGlassTestGainMapSnapshotCount,
             (unsigned long)AxsHomeBackdropGlassTestGainMapSnapshotLimit, fields]);
@@ -184,13 +188,13 @@ static void AxsHomeBackdropGlassTestGainMapTransitionSnapshot(
             NSString *fields = AxsHomeBackdropGlassTestGainMapViewFields((UIView *)value);
             NSString *key = [NSString stringWithFormat:@"%p|%s|%@|%@", (void *)value, slot->selectorName, stage, fields];
             AxsHomeBackdropGlassTestGainMapRecordGeometry(key, [NSString stringWithFormat:
-                @"[AXS-RH28-DIAG] TRANSITION_SHADOW hook=%s stage=%@ snapshot=%lu/%lu %@ %@",
+                @"[AXS-RH29-DIAG] TRANSITION_SHADOW hook=%s stage=%@ snapshot=%lu/%lu %@ %@",
                 slot->selectorName, stage, (unsigned long)AxsHomeBackdropGlassTestGainMapSnapshotCount,
                 (unsigned long)AxsHomeBackdropGlassTestGainMapSnapshotLimit, ownerInfo, fields]);
         } else {
             NSString *key = [NSString stringWithFormat:@"transition|%s|%@|%@", slot->selectorName, stage, ownerInfo];
             AxsHomeBackdropGlassTestGainMapRecordEvent(key, [NSString stringWithFormat:
-                @"[AXS-RH28-DIAG] TRANSITION_SHADOW hook=%s stage=%@ %@",
+                @"[AXS-RH29-DIAG] TRANSITION_SHADOW hook=%s stage=%@ %@",
                 slot->selectorName, stage, ownerInfo]);
         }
     } @catch (__unused NSException *exception) { }
@@ -201,7 +205,7 @@ static void AxsHomeBackdropGlassTestGainMapInstallStatus(
         if (!slot || slot->diagnosticStatus == state) return;
         slot->diagnosticStatus = state;
         AxsHomeBackdropGlassTestDiagnosticApertureRecord([NSString stringWithFormat:
-            @"[AXS-RH28-DIAG] GAINMAP_INSTALL class=%s selector=%s status=%@ installed=%d",
+            @"[AXS-RH29-DIAG] GAINMAP_INSTALL class=%s selector=%s status=%@ installed=%d",
             slot->className, slot->selectorName, status ?: @"unknown", (int)slot->installed]);
     } @catch (__unused NSException *exception) { }
 }
@@ -284,9 +288,17 @@ static IMP AxsHomeBackdropGlassTestApertureGainMapReplacement(
         return imp_implementationWithBlock(^Class(__unsafe_unretained id object) {
             AxsHomeBackdropGlassTestApertureGainMapClassIMP original =
                 (AxsHomeBackdropGlassTestApertureGainMapClassIMP)slot->original;
-            return AxsHomeBackdropGlassTestApertureGainMapFeatureActive()
+            BOOL active = AxsHomeBackdropGlassTestApertureGainMapFeatureActive();
+            Class result = active
                 ? AxsHomeBackdropGlassTestApertureFakeGainMapLayer.class
                 : original(object, slot->selector);
+            NSString *className = result ? NSStringFromClass(result) : @"nil";
+            AxsHomeBackdropGlassTestGainMapRecordEvent(
+                [NSString stringWithFormat:@"layerClass|%@", className],
+                [NSString stringWithFormat:
+                    @"[AXS-RH29-DIAG] GAINMAP_LAYERCLASS receiver=%p active=%d returned=%@",
+                    (void *)object, (int)active, className]);
+            return result;
         });
     }
     return imp_implementationWithBlock(^(__unsafe_unretained id object) {
@@ -340,4 +352,20 @@ void AxsHomeBackdropGlassTestInstallApertureGainMapHooks(void) {
         AxsHomeBackdropGlassTestGainMapInstallStatus(slot, installed ? 1 : 0,
             installed ? @"installed" : @"class-method-or-signature-unavailable");
     }
+}
+void AxsHomeBackdropGlassTestInstallApertureGainMapHooksEarly(void) {
+    // UIKit asks +layerClass while each view creates its backing layer. Install
+    // only this class-method hook synchronously, without reading preferences or
+    // touching views, so the first live GainMap does not permanently retain a
+    // pre-hook CAGainMapLayer. If the class is not registered yet, the normal
+    // main-queue install below retries all hooks after SpringBoard launch.
+    if (![NSProcessInfo.processInfo.processName isEqualToString:@"SpringBoard"]) return;
+    AxsHomeBackdropGlassTestApertureGainMapHook *slot =
+        &AxsHomeBackdropGlassTestApertureGainMapHooks[2];
+    BOOL installed = AxsHomeBackdropGlassTestApertureGainMapInstallOne(slot);
+    AxsHomeBackdropGlassTestGainMapInstallStatus(slot, installed ? 1 : 0,
+        installed ? @"early-constructor-installed" : @"early-class-unavailable-retry-on-main");
+    AxsHomeBackdropGlassTestDiagnosticApertureRecord([NSString stringWithFormat:
+        @"[AXS-RH29-DIAG] GAINMAP_EARLY_INSTALL phase=constructor layerClassInstalled=%d",
+        (int)installed]);
 }

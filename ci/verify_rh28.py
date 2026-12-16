@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""RH28 source/syntax/numeric checks. Never UIKit, installed, or visual proof."""
+"""RH29 source/syntax/numeric checks. Never UIKit, installed, or visual proof."""
 from pathlib import Path
 import hashlib, json, os, plistlib, re, shutil, subprocess, types
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 ORIGINAL = Path('/var/minis/shared/liquidify/1.4.0-direct-reverse-20261204/parent-verified-46tu-candidate-20261209/reconstructed/Core/LiquidifyApertureMediaSupportRecovery.m')
-OUT = ROOT / 'validation-rh28'
+OUT = ROOT / 'validation-rh29'
 OUT.mkdir(exist_ok=True)
 results = {}
 def read(p): return (ROOT / p).read_text()
@@ -18,6 +18,7 @@ def run(cmd, **kwargs):
 
 def boundary():
     allowed = {'Headers/'+NAME+'Preferences.h', 'Headers/'+NAME+'AperturePackageLayers.h',
+        'Headers/'+NAME+'Aperture.h', 'Hooks/'+NAME+'Hooks.m',
         'Sources/'+NAME+'Preferences.m', 'Sources/'+NAME+'Aperture.m',
         'Sources/'+NAME+'ApertureGainMap.m', 'Sources/'+NAME+'AperturePackageLayers.m',
         'Sources/Native/'+NAME+'NativeView.m', 'Makefile',
@@ -71,7 +72,15 @@ def contracts():
         'pixels[offset + 3] = (uint8_t)(int64_t)rint(opacity * 255.0)', 'view.autoresizingMask = (UIViewAutoresizing)0x25',
         'sameImage || !sameHost', 'CGBitmapContextCreate'):
         require(token in glow, 'Original Glow rendering/layout missing: '+token)
-    results['contracts'] = 'legacy contracts adapted ONLY for additional TU/index plus independent RH28 contracts PASS'
+    gainmap = read('Sources/'+NAME+'ApertureGainMap.m')
+    hooks = read('Hooks/'+NAME+'Hooks.m')
+    constructor = hooks.split('__attribute__((constructor))',1)[1]
+    require(constructor.index('InstallApertureGainMapHooksEarly()') < constructor.index('dispatch_async'),
+        'GainMap layerClass hooks must install before main-queue deferral')
+    require('AxsHomeBackdropGlassTestInstallApertureGainMapHooksEarly(void)' in gainmap and
+        'GAINMAP_LAYERCLASS receiver=' in gainmap and 'parentSubviewIndex=%lu' in gainmap,
+        'Missing early hook entry, layerClass return trace, or live visibility/z-order diagnostics')
+    results['contracts'] = 'RH29 early GainMap hook order and bounded visibility/z-order trace PASS; original Glow contracts preserved'
 
 def numeric():
     cc = shutil.which('cc') or shutil.which('clang') or shutil.which('gcc')

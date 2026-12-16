@@ -157,7 +157,7 @@ static void AxsHomeBackdropGlassTestPackageDiagnosticAppend(NSString *message) {
         formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
         formatter.dateFormat = @"yyyy-MM-dd'T'HH:mm:ssZZZZZ";
         [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendFormat:
-            @"\n[RH28-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
+            @"\n[RH29-SESSION] %@\n", [formatter stringFromDate:[NSDate date]]];
     }
     [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:message];
     [AxsHomeBackdropGlassTestPackageDiagnosticBuffer appendString:@"\n"];
