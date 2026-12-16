@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.15+rh15-notification'
+VERSION = '0.1.32+rh32-rh15-search-widget-lifecycle'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
@@ -168,25 +168,67 @@ def verify_sources():
           'BOOL transientGeometry=b.size.width<=1 || b.size.height<=1;' in native_overlay and
           'if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry))' in native_overlay and
           'if (routeMayUnhide && transientGeometry) return;' in native_overlay and
-          'Original 0x4c88 does not gate Quick/Search/Notification on host alpha' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)' in native_overlay,
-          'Quick/Search/Notification must retain transient alpha while preserving Dock semantics')
+          'Quick/Notification transient alpha handling and Dock semantics must remain unchanged')
     check('AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)' in hooks and
           'route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window' in hooks and
           'AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host)' in native_overlay and
           's.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer' in native_overlay and
           'if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;' in native_overlay and
-          '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))' in native_overlay and
+          '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))))' in native_overlay and
           'BOOL transientNotificationMiss=' in native_overlay and
           'if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);' in native_overlay,
           'Established notification attachment must survive transient window/route misses only')
-    check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
-          '@property(nonatomic,weak) id object;' in hooks and
-          '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and
-          'pending.object==object && pending.action==slot->action' in hooks and
-          'if (AxsHomeBackdropGlassTestOriginalInReconcile ||\n        AxsHomeBackdropGlassTestNativeTransactionActive())' in hooks and
-          'AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);' in hooks,
-          'Per-batch bounded lifecycle recheck and nested replacement-host recovery missing')
+    native_view = source('Sources/Native/' + NAME + 'NativeView.m')
+    search_impl = native_overlay.split('void AxsHomeBackdropGlassTestProcessOriginalSearchMaterial(',1)[1].split('\n}',1)[0]
+    search_after = hooks.split('static void AxsHomeBackdropGlassTestOriginalAfter(id object,',2)[-1]
+    check('AxsHomeBackdropGlassTestOriginalActionSearch' in hooks and
+          'MTMaterialView","didMoveToWindow"' in hooks and
+          'MTMaterialView","layoutSubviews"' in hooks and
+          'AxsHomeBackdropGlassTestProcessOriginalSearchMaterial(object);' in search_after,
+          'Search must use its two separate original synchronous callbacks')
+    check('if (!host.window) return;' in search_impl and
+          'AxsHomeBackdropGlassTestSearchMatches(host)' in search_impl and
+          'AxsHomeBackdropGlassTestSearchPrepare(host, radius);' in search_impl and
+          'AxsHomeBackdropGlassTestSearchApply(host, radius, settings);' in search_impl,
+          'Search must follow original window/eligibility/de3c/4c88 sequence')
+    check('BOOL AxsHomeBackdropGlassTestSearchOwns(UIView *host)' in native_overlay and
+          'if (AxsHomeBackdropGlassTestSearchMatches(host) || AxsHomeBackdropGlassTestSearchOwns(host)) return;' in native_overlay,
+          'Generic reconciliation must never teardown or update Search hosts')
+    check('AxsHomeBackdropGlassTestCanRetainSearchMaterial' not in hooks+native_overlay and
+          'NativeKeepEstablishedSearch' not in native_overlay and
+          'searchEstablished' not in native_overlay and
+          'activeSearch=' not in native_overlay and
+          'transientSearchMiss' not in native_overlay,
+          'Remove bespoke Search retention/readiness state from shared overlay')
+    check('AxsHomeBackdropGlassTestSearchSuppressView(host, glass, 6, YES);' in native_overlay and
+          'host.hidden = NO;' in native_overlay and
+          'AxsHomeBackdropGlassTestSearchCopyCornerAnimations(host.layer, glass.layer);' in native_overlay and
+          '[host.layer insertSublayer:glass.layer atIndex:0];' in native_overlay and
+          'AxsHomeBackdropGlassTestSearchCacheMatches' in native_overlay,
+          'Search must apply original suppression/cache/layer mount/animation order')
+    search_update = native_view.split('- (void)axs_homeBackdropUpdateOriginalSearchForHost:',1)[1].split('\n}',1)[0]
+    check('axs_homeBackdropUpdateOriginalSearchForHost:' in native_view and
+          '[self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil]' in search_update and
+          'axs_homeBackdropNativeReady' not in search_update and
+          'self.layer.hidden' not in search_update and
+          'axs_homeBackdropRebuildForHost' not in search_update,
+          'Search update must not wait on readiness, hide root, rebuild, or teardown')
+    check('maximumVersion' not in native_view,
+          'No new renderer/config/mesh modules allowed')
+    widget_source = source('Sources/AxsHomeBackdropGlassTestWidget.m')
+    widget_proc = widget_source.split('static void AxsHomeBackdropGlassTestWidgetProcess(',1)[1].split('\n}',1)[0]
+    widget_update = native_view.split('- (BOOL)axs_homeBackdropUpdateOriginalWidgetForHost:',1)[1].split('\n}',1)[0]
+    check('axs_homeBackdropCreateWidgetWithFrame:bounds' in widget_proc and
+          'axs_homeBackdropUpdateOriginalWidgetForHost:glass style:1' in widget_proc and
+          'if (widget) self.layer.hidden=YES' in native_view and
+          'state.established=YES;' in widget_proc,
+          'Widget route must use its fail-closed dedicated glass lifecycle')
+    check('if (!state.established) (void)AxsHomeBackdropGlassTestWidgetRestore(state);' in widget_proc and
+          'BOOL retainEstablished=state.established && state.glass.superview==root && state.window==root.window;' in widget_proc and
+          'rendererNotReady && state.established && glass.superview==root && state.window==root.window' in widget_proc and
+          'if (wasVisible) self.layer.hidden=NO;' in widget_update,
+          'Widget must retain established same-root glass through transient readiness misses')
     check('AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(root)' in native_overlay and
           'material && AxsHomeBackdropGlassTestOriginalRouteForHost(material)==AxsHomeBackdropGlassTestOriginalRouteNotification' in native_overlay and
           'AxsHomeBackdropGlassTestNativeSet(s,view,@"hidden",@YES,NO)' in native_overlay and

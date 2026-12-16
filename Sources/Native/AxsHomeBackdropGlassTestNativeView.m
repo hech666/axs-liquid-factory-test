@@ -11,6 +11,14 @@
 #include "AxsHomeBackdropGlassTestNativeAssets.h"
 
 char AxsHomeBackdropGlassTestNativeAnimationTokenMapKey;
+static char AxsHomeBackdropGlassTestNativeOriginalSearchLifecycleKey;
+static char AxsHomeBackdropGlassTestNativeOriginalWidgetLifecycleKey;
+static BOOL AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(id view) {
+    return [objc_getAssociatedObject(view,&AxsHomeBackdropGlassTestNativeOriginalSearchLifecycleKey) boolValue];
+}
+static BOOL AxsHomeBackdropGlassTestNativeUsesOriginalWidgetLifecycle(id view) {
+    return [objc_getAssociatedObject(view,&AxsHomeBackdropGlassTestNativeOriginalWidgetLifecycleKey) boolValue];
+}
 static NSCache *AxsHomeBackdropGlassTestNative_MeshCache;
 static id AxsHomeBackdropGlassTestNative_LightLUT;
 static id AxsHomeBackdropGlassTestNative_DarkLUT;
@@ -242,10 +250,23 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     } @catch (NSException *exception) { (void)exception; return NO; }
 }
 
+@interface AxsHomeBackdropGlassTestNativeView (AxsHomeBackdropGlassTestSearchInitialization)
+- (instancetype)initWithFrame:(CGRect)frame axs_homeBackdropOriginalSearchLifecycle:(BOOL)search widgetLifecycle:(BOOL)widget;
+@end
+
 @implementation AxsHomeBackdropGlassTestNativeView
 + (nullable instancetype)axs_homeBackdropCreateWithFrame:(CGRect)frame {
     if (![NSThread isMainThread]) return nil;
     @try { return [[self alloc] initWithFrame:frame]; }
+    @catch (NSException *exception) { (void)exception; return nil; }
+}
++ (nullable instancetype)axs_homeBackdropCreateSearchWithFrame:(CGRect)frame {
+    @try { return [[self alloc] initWithFrame:frame axs_homeBackdropOriginalSearchLifecycle:YES widgetLifecycle:NO]; }
+    @catch (NSException *exception) { (void)exception; return nil; }
+}
++ (nullable instancetype)axs_homeBackdropCreateWidgetWithFrame:(CGRect)frame {
+    if (!NSThread.isMainThread) return nil;
+    @try { return [[self alloc] initWithFrame:frame axs_homeBackdropOriginalSearchLifecycle:NO widgetLifecycle:YES]; }
     @catch (NSException *exception) { (void)exception; return nil; }
 }
 @synthesize AxsHomeBackdropGlassTestNative_contentView=_AxsHomeBackdropGlassTestNative_contentView, AxsHomeBackdropGlassTestNative_manualBackdropView=_AxsHomeBackdropGlassTestNative_manualBackdropView;
@@ -277,12 +298,19 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 
 // 0x12b94. Gate failure (including backdrop allocation failure) returns nil.
 - (instancetype)initWithFrame:(CGRect)frame {
-    if (![NSThread isMainThread] || !isfinite(frame.size.width) || !isfinite(frame.size.height) ||
-        !isfinite(frame.origin.x) || !isfinite(frame.origin.y) || frame.size.width<0 || frame.size.height<0) return nil;
+    return [self initWithFrame:frame axs_homeBackdropOriginalSearchLifecycle:NO widgetLifecycle:NO];
+}
+- (instancetype)initWithFrame:(CGRect)frame axs_homeBackdropOriginalSearchLifecycle:(BOOL)search widgetLifecycle:(BOOL)widget {
+    if (!search && !widget && (![NSThread isMainThread] || !isfinite(frame.size.width) || !isfinite(frame.size.height) ||
+        !isfinite(frame.origin.x) || !isfinite(frame.origin.y) || frame.size.width<0 || frame.size.height<0)) return nil;
     self=[super initWithFrame:frame];
     if (!self || !NSClassFromString(@"CABackdropLayer") || !NSClassFromString(@"CAFilter") ||
         !NSSelectorFromString(@"filterWithName:") || !NSClassFromString(@"CAMutableMeshTransform") ||
         !NSSelectorFromString(@"meshTransformWithVertexCount:vertices:faceCount:faces:depthNormalization:")) return nil;
+    if (search) objc_setAssociatedObject(self,&AxsHomeBackdropGlassTestNativeOriginalSearchLifecycleKey,
+                                       @YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (widget) objc_setAssociatedObject(self,&AxsHomeBackdropGlassTestNativeOriginalWidgetLifecycleKey,
+                                       @YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     self.userInteractionEnabled=NO; self.backgroundColor=UIColor.clearColor;
     self.opaque=NO; self.clipsToBounds=NO; self.AxsHomeBackdropGlassTestNative_meshEnabled=YES; self.AxsHomeBackdropGlassTestNative_glassShellEnabled=YES;
     self.AxsHomeBackdropGlassTestNative_contentView=[[UIView alloc] initWithFrame:CGRectZero];
@@ -307,17 +335,20 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     [self.AxsHomeBackdropGlassTestNative_foregroundView.layer addSublayer:self.AxsHomeBackdropGlassTestNative_directionalBorderLayer];
     self.AxsHomeBackdropGlassTestNative_directionalBorderEnabled=YES;
     [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:0];
-    // Probe both filters and a real mesh attachment; never substitute a flat renderer.
-    if (!_AxsHomeBackdropGlassTestNative_filtersConfigured || !AxsHomeBackdropGlassTestNativeFilterStructure(self.AxsHomeBackdropGlassTestNative_backdropLayer,YES,2.0)) return nil;
-    if (!AxsHomeBackdropGlassTestNative_GlassFilter(@"colorMatrix")) return nil;
-    id probe=AxsHomeBackdropGlassTestNativeCreateMesh(8,8,4,20,12,2,12,NO);
-    if (!probe || !AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"meshTransform",probe)) return nil;
-    @try {
-        id attached=[self.AxsHomeBackdropGlassTestNative_backdropLayer valueForKey:@"meshTransform"];
-        if (!AxsHomeBackdropGlassTestNativeAttachedMeshMatches(attached,probe)) return nil;
-    } @catch (NSException *exception) { (void)exception; return nil; }
-    if (!AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"meshTransform",nil)) return nil;
-    self.layer.hidden=YES; // Becomes visible only following a structurally ready host update.
+    if (!search && !widget) {
+        // The ordinary initializer retains its strict filter + mesh probe unchanged.
+        if (!_AxsHomeBackdropGlassTestNative_filtersConfigured || !AxsHomeBackdropGlassTestNativeFilterStructure(self.AxsHomeBackdropGlassTestNative_backdropLayer,YES,2.0)) return nil;
+        if (!AxsHomeBackdropGlassTestNative_GlassFilter(@"colorMatrix")) return nil;
+        id probe=AxsHomeBackdropGlassTestNativeCreateMesh(8,8,4,20,12,2,12,NO);
+        if (!probe || !AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"meshTransform",probe)) return nil;
+        @try {
+            id attached=[self.AxsHomeBackdropGlassTestNative_backdropLayer valueForKey:@"meshTransform"];
+            if (!AxsHomeBackdropGlassTestNativeAttachedMeshMatches(attached,probe)) return nil;
+        } @catch (NSException *exception) { (void)exception; return nil; }
+        if (!AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"meshTransform",nil)) return nil;
+        self.layer.hidden=YES; // Ordinary lifecycle waits for a structurally ready update.
+    }
+    if (widget) self.layer.hidden=YES; // Widget first install stays fail-closed until ready.
 
     // No preference IO, registry, Darwin notification or external lifecycle ownership.
     return self;
@@ -623,12 +654,18 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 - (void)setRefractionHeightOverride:(NSNumber *)value {
     if (value && (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue))) return;
     if ([_refractionHeightOverride isEqual:value]) return;
-    _refractionHeightOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; self.layer.hidden=YES; [self setNeedsLayout];
+    _refractionHeightOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self) &&
+        !AxsHomeBackdropGlassTestNativeUsesOriginalWidgetLifecycle(self)) self.layer.hidden=YES;
+    [self setNeedsLayout];
 }
 - (void)setRefractionStrengthOverride:(NSNumber *)value {
     if (value && (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue))) return;
     if ([_refractionStrengthOverride isEqual:value]) return;
-    _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; self.layer.hidden=YES; [self setNeedsLayout];
+    _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self) &&
+        !AxsHomeBackdropGlassTestNativeUsesOriginalWidgetLifecycle(self)) self.layer.hidden=YES;
+    [self setNeedsLayout];
 }
 // 0x173a0. Original raw double tables: 0x6da90/0x6db30/0x6dbd0.
 - (void)AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:(NSInteger)style {
@@ -789,8 +826,28 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     }
     _AxsHomeBackdropGlassTestNative_configurationNumbers=[clean copy];
     self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero;
-    self.layer.hidden=YES;
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self) &&
+        !AxsHomeBackdropGlassTestNativeUsesOriginalWidgetLifecycle(self)) self.layer.hidden=YES;
     [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
+}
+- (BOOL)axs_homeBackdropRendererStructurallyValid {
+    if (![NSThread isMainThread] || !self.AxsHomeBackdropGlassTestNative_cachedMeshEnabled ||
+        self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences || self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences ||
+        self.AxsHomeBackdropGlassTestNative_cachedUsesManualBackdrop || !self.AxsHomeBackdropGlassTestNative_cachedMeshTransform) return NO;
+    CGSize size=self.bounds.size;
+    if (!isfinite(size.width) || !isfinite(size.height) || size.width<=1 || size.height<=1 ||
+        !CGSizeEqualToSize(size,self.AxsHomeBackdropGlassTestNative_cachedMeshSize)) return NO;
+    if (self.AxsHomeBackdropGlassTestNative_contentView.layer.superlayer!=self.layer ||
+        self.AxsHomeBackdropGlassTestNative_backdropLayer.superlayer!=self.AxsHomeBackdropGlassTestNative_contentView.layer ||
+        ![self.AxsHomeBackdropGlassTestNative_backdropLayer isKindOfClass:NSClassFromString(@"CABackdropLayer")] ||
+        self.AxsHomeBackdropGlassTestNative_backdropLayer.hidden) return NO;
+    double blur=self.blurRadiusOverride ? self.blurRadiusOverride.doubleValue :
+        AxsHomeBackdropGlassTestNative_GlassBlur(self.AxsHomeBackdropGlassTestNative_cachedStyle,0,self.AxsHomeBackdropGlassTestNative_configurationNumbers);
+    if (!AxsHomeBackdropGlassTestNativeFilterStructure(self.AxsHomeBackdropGlassTestNative_backdropLayer,self.AxsHomeBackdropGlassTestNative_cachedStyle==0 || self.backdropColorMatrixOverride.count==20,blur)) return NO;
+    @try {
+        id mesh=[self.AxsHomeBackdropGlassTestNative_backdropLayer valueForKey:@"meshTransform"];
+        return AxsHomeBackdropGlassTestNativeAttachedMeshMatches(mesh,self.AxsHomeBackdropGlassTestNative_cachedMeshTransform);
+    } @catch (NSException *exception) { (void)exception; return NO; }
 }
 - (BOOL)axs_homeBackdropNativeReady {
     if (![NSThread isMainThread] || !_AxsHomeBackdropGlassTestNative_filtersConfigured ||
@@ -836,6 +893,34 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     self.AxsHomeBackdropGlassTestNative_cachedShellPrepared=NO;
     [self axs_homeBackdropUpdateForHost:host style:style];
     return [self axs_homeBackdropNativeReady];
+}
+
+- (BOOL)axs_homeBackdropUseOriginalSearchLifecycle {
+    return AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self);
+}
+- (void)axs_homeBackdropUpdateOriginalSearchForHost:(UIView *)host style:(NSInteger)style {
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalSearchLifecycle(self)) return;
+    [self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil];
+}
+- (BOOL)axs_homeBackdropUseOriginalWidgetLifecycle {
+    return AxsHomeBackdropGlassTestNativeUsesOriginalWidgetLifecycle(self);
+}
+- (BOOL)axs_homeBackdropUpdateOriginalWidgetForHost:(UIView *)host style:(NSInteger)style {
+    if (!AxsHomeBackdropGlassTestNativeUsesOriginalWidgetLifecycle(self) ||
+        !NSThread.isMainThread || !host || (style!=0 && style!=1)) return NO;
+    BOOL wasVisible=(self.superview!=nil && !self.layer.hidden);
+    @try {
+        if (!_AxsHomeBackdropGlassTestNative_filtersConfigured)
+            [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:style];
+        [self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil];
+        BOOL ready=[self axs_homeBackdropNativeReady];
+        if (ready || wasVisible) self.layer.hidden=NO;
+        return ready;
+    } @catch (NSException *exception) {
+        (void)exception;
+        if (wasVisible) self.layer.hidden=NO;
+        return NO;
+    }
 }
 
 // ARC emits original .cxx_destruct (0x19658) for the 31 strong ivars, in reverse declaration order.

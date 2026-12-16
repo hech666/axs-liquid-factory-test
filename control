@@ -1,6 +1,6 @@
 Package: com.axs.home-backdrop-glass-test
 Name: Home Backdrop Glass Test
-Version: 0.1.15+rh15-notification
+Version: 0.1.32+rh32-rh15-search-widget-lifecycle
 Architecture: iphoneos-arm64e
 Description: Standalone SpringBoard liquid backdrop visual test with settings.
 Maintainer: Axs

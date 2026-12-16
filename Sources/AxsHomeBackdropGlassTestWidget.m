@@ -85,6 +85,7 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestWidgetHelper) {
 @property(nonatomic, weak) UIView *helperBackground;
 @property(nonatomic) AxsHomeBackdropGlassTestWidgetHelper helper;
 @property(nonatomic) BOOL conflicted;
+@property(nonatomic) BOOL established;
 @end
 
 static BOOL AxsHomeBackdropGlassTestWidgetEqual(id a, id b) {
@@ -227,7 +228,7 @@ static BOOL AxsHomeBackdropGlassTestWidgetRestore(AxsHomeBackdropGlassTestWidget
     if (!state) return YES;
     [state.glass removeFromSuperview];
     BOOL complete=AxsHomeBackdropGlassTestWidgetRestoreJournal(state.root,state.changes);
-    if (complete) { state.glass=nil; state.background=nil; state.helperBackground=nil; state.window=nil; }
+    if (complete) { state.glass=nil; state.background=nil; state.helperBackground=nil; state.window=nil; state.established=NO; }
     return complete;
 }
 
@@ -426,21 +427,27 @@ static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) 
     }
     /* 111b4/111dc/111f8 defer, retaining an already-owned glass on SAME root. */
     if (!root.window || w<=2.0 || h<=2.0) return;
-    if (MAX(w,h)/MIN(w,h)>=5.0) { (void)AxsHomeBackdropGlassTestWidgetRestore(state); return; }
+    if (MAX(w,h)/MIN(w,h)>=5.0) {
+        if (!state.established) (void)AxsHomeBackdropGlassTestWidgetRestore(state);
+        return;
+    }
     UIView *background=AxsHomeBackdropGlassTestWidgetBackground(root);
     AxsHomeBackdropGlassTestWidgetHelper helper=AxsHomeBackdropGlassTestWidgetHelperForController(controller);
     UIView *helperBackground=AxsHomeBackdropGlassTestWidgetHelperBackground(root,helper);
     if (!AxsHomeBackdropGlassTestWidgetSafeBackground(root,background) ||
         (helperBackground && !AxsHomeBackdropGlassTestWidgetSafeBackground(root,helperBackground))) {
-        (void)AxsHomeBackdropGlassTestWidgetRestore(state); return;
+        BOOL retainEstablished=state.established && state.glass.superview==root && state.window==root.window;
+        if (!retainEstablished) (void)AxsHomeBackdropGlassTestWidgetRestore(state);
+        return;
     }
     if (state.background!=background || state.helperBackground!=helperBackground ||
         state.helper!=helper || state.window!=root.window)
         if (!AxsHomeBackdropGlassTestWidgetRestore(state)) return;
     state.background=background; state.helperBackground=helperBackground; state.helper=helper; state.window=root.window;
-    if (!state.glass) state.glass = [AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:bounds];
-    AxsHomeBackdropGlassTestNativeView *glass = state.glass;
+    AxsHomeBackdropGlassTestNativeView *glass=state.glass;
+    if (!glass) glass=[AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWidgetWithFrame:bounds];
     if (!glass) return;
+    state.glass=glass;
     CGFloat radius = background.layer.cornerRadius;
     if (!isfinite(radius) || radius <= 0.0) {
         radius = root.layer.cornerRadius;
@@ -465,6 +472,7 @@ static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) 
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     BOOL ready = NO;
+    BOOL rendererNotReady = NO;
     @try {
         glass.frame = bounds; glass.bounds = (CGRect){CGPointZero,bounds.size};
         glass.layer.cornerRadius = radius; glass.layer.cornerCurve = kCACornerCurveContinuous;
@@ -473,8 +481,9 @@ static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) 
         /* Original 115c0/11618: attach to ROOT, update using GLASS itself. */
         if (glass.superview!=root) [root insertSubview:glass atIndex:0];
         [root sendSubviewToBack:glass];
-        [glass axs_homeBackdropUpdateForHost:glass style:1];
+        [glass axs_homeBackdropUpdateOriginalWidgetForHost:glass style:1];
         ready = [glass axs_homeBackdropNativeReady];
+        rendererNotReady = !ready;
         if (ready) {
             if (glass.superview != root) [root insertSubview:glass atIndex:0];
             [root sendSubviewToBack:glass];
@@ -499,7 +508,15 @@ static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) 
         }
     } @catch (__unused NSException *exception) { ready = NO; }
     @finally { [CATransaction commit]; }
-    if (!ready) (void)AxsHomeBackdropGlassTestWidgetRestore(state);
+    if (ready) {
+        state.established=YES;
+        glass.layer.hidden=NO;
+    } else if (rendererNotReady && state.established && glass.superview==root && state.window==root.window) {
+        /* Preserve an already-visible glass through transient CA filter/mesh readback misses. */
+        glass.layer.hidden=NO;
+    } else {
+        (void)AxsHomeBackdropGlassTestWidgetRestore(state);
+    }
 }
 static void AxsHomeBackdropGlassTestWidgetAfter(UIViewController *controller) {
     if (!NSThread.isMainThread) {
