@@ -275,12 +275,23 @@ static void AxsHomeBackdropGlassTestRh15VolumeReconcileMaterialTree(UIView *root
     for (UIView *material in AxsHomeBackdropGlassTestRh15VolumeCollectMaterials(root))
         AxsHomeBackdropGlassTestRh15VolumeReconcileMaterial(material);
 }
-static BOOL AxsHomeBackdropGlassTestRh15VolumeCompetes(UIView *candidate,UIView *primary,UIView *root) {
-    if (!candidate||candidate==primary||!AxsHomeBackdropGlassTestRh15VolumeIsMaterial(candidate)||
-        candidate.window!=primary.window||AxsHomeBackdropGlassTestRh15VolumeCropExcluded(candidate,root)) return NO;
-    CGSize a=candidate.bounds.size,b=primary.bounds.size;
-    return isfinite(a.width)&&isfinite(a.height)&&isfinite(b.width)&&isfinite(b.height)&&
-        fabs(a.width-b.width)<=1.0&&fabs(a.height-b.height)<=1.0;
+static BOOL AxsHomeBackdropGlassTestRh15VolumeCompetes(UIView *candidate,UIView *primary,UIView *root,UIView *wrapper) {
+    if (!candidate||candidate==primary||!AxsHomeBackdropGlassTestRh15VolumeIsMaterial(candidate)||!root||
+        !wrapper||!AxsHomeBackdropGlassTestRh15VolumeIsKind(wrapper,@"SBElasticSliderMaterialWrapperView")||
+        candidate.window!=root.window) return NO;
+    /* Original 1f224: collect within the elastic material wrapper. A candidate's
+     * immediate parent must be that wrapper or one of the two slider classes;
+     * compare candidate bounds to that immediate parent's bounds (x19 in
+     * 1feac/1fef0/1ff10), not to the primary or to the outer wrapper. */
+    UIView *parent=candidate.superview;
+    BOOL acceptedParent=parent==wrapper ||
+        AxsHomeBackdropGlassTestRh15VolumeIsKind(parent,@"SBElasticSliderView") ||
+        AxsHomeBackdropGlassTestRh15VolumeIsKind(parent,@"SBElasticVolumeSliderView");
+    if (!acceptedParent) return NO;
+    CGSize child=candidate.bounds.size,reference=parent.bounds.size;
+    return isfinite(child.width)&&isfinite(child.height)&&
+        isfinite(reference.width)&&isfinite(reference.height)&&
+        fabs(child.width-reference.width)<=1.0&&fabs(child.height-reference.height)<=1.0;
 }
 
 static void AxsHomeBackdropGlassTestRh15VolumeCleanup(UIView *material);
@@ -431,11 +442,12 @@ static void AxsHomeBackdropGlassTestRh15VolumeReconcileMaterial(UIView *material
                 [shaped addObject:child];
             }
         }
-        NSArray<UIView *> *treeMaterials=AxsHomeBackdropGlassTestRh15VolumeCollectMaterials(root);
+        NSArray<UIView *> *treeMaterials=
+            AxsHomeBackdropGlassTestRh15VolumeIsKind(wrapper,@"SBElasticSliderMaterialWrapperView") ?
+            AxsHomeBackdropGlassTestRh15VolumeCollectMaterials(wrapper) : @[];
         NSMutableOrderedSet<UIView *> *competitors=[NSMutableOrderedSet orderedSet];
         for (UIView *candidate in treeMaterials)
-            if (candidate!=material && (AxsHomeBackdropGlassTestRh15VolumeCropExcluded(candidate,root) ||
-                AxsHomeBackdropGlassTestRh15VolumeCompetes(candidate,material,root))) {
+            if (candidate!=material && AxsHomeBackdropGlassTestRh15VolumeCompetes(candidate,material,root,wrapper)) {
                 [competitors addObject:candidate];
                 AxsHomeBackdropGlassTestRh15VolumeSnapshotFor(state,candidate,YES);
             }

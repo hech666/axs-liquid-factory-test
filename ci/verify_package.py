@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.28+rh28-volume-original-chain'
+VERSION = '0.1.30+rh30-volume-level-visibility'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
@@ -129,10 +129,35 @@ def verify_sources():
                   'AxsHomeBackdropGlassTestVolumeBuildMotionPlan',
                   'AxsHomeBackdropGlassTestVolumeApplyMotionPlan',
                   'AxsHomeBackdropGlassTestVolumeRestoreMotionTree',
-                  'AxsHomeBackdropGlassTestRh15VolumeHiddenSnapshot(object)'):
+                  'AxsHomeBackdropGlassTestRh15VolumeHiddenSnapshot(object)',
+                  'candidate.superview', 'parent==wrapper',
+                  'SBElasticSliderMaterialWrapperView',
+                  'SBElasticSliderView', 'SBElasticVolumeSliderView',
+                  'fabs(child.width-reference.width)<=1.0',
+                  'fabs(child.height-reference.height)<=1.0'):
         check(token in native, 'Original Volume material/renderer route missing: ' + token)
     check('axs_homeBackdropNativeReady' not in volume, 'Volume must not use generic readiness teardown')
     check('VolumeSetHiddenOwned(primarySnapshot,YES)' in volume, 'Original primary stock material suppression missing')
+    competitor_start = volume.index('static BOOL AxsHomeBackdropGlassTestRh15VolumeCompetes(')
+    competitor_end = volume.index('static void AxsHomeBackdropGlassTestRh15VolumeCleanup(', competitor_start)
+    competitor_filter = volume[competitor_start:competitor_end]
+    check('candidate.superview' in competitor_filter and 'parent==wrapper' in competitor_filter,
+          'Original Volume wrapper-parent qualification missing')
+    check('AxsHomeBackdropGlassTestRh15VolumeIsKind(wrapper,@"SBElasticSliderMaterialWrapperView")' in competitor_filter,
+          'Original competitor loop must be limited to elastic material wrapper')
+    check('AxsHomeBackdropGlassTestRh15VolumeCropExcluded' not in competitor_filter,
+          'Crop exclusion must not broaden competitor material suppression')
+    check('reference=parent.bounds.size' in competitor_filter,
+          'Original competitor sizes must use the immediate parent, not outer wrapper')
+    check('fabs(child.width-reference.width)<=1.0' in competitor_filter and
+          'fabs(child.height-reference.height)<=1.0' in competitor_filter,
+          'Original Volume competitor-to-parent size predicate missing')
+    check('AxsHomeBackdropGlassTestRh15VolumeCollectMaterials(wrapper)' in volume,
+          'Original competitor enumeration must stay within the elastic material wrapper')
+    loop_start = volume.index('for (UIView *candidate in treeMaterials)')
+    loop_end = volume.index('NSMutableSet<UIView *> *retained=', loop_start)
+    check('CropExcluded' not in volume[loop_start:loop_end],
+          'Crop exclusion must not bypass the competitor predicate')
     check('material.frame' in volume, 'Original material frame anchor missing')
     tab_host = source('Sources/TabBar/' + NAME + 'Rh15TabBar.m')
     tab_items = source('Sources/TabBar/' + NAME + 'Rh23TabBarItems.m')

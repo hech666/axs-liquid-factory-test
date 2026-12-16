@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — RH28 Volume original-chain candidate
+# Home Backdrop Glass Test — RH30 Volume level-visibility candidate
 
-Current candidate version: `0.1.28+rh28-volume-original-chain`. This isolated RH26-based candidate focuses on reproducing Liquidify's material-centered Volume HUD route, native material ownership/restoration, self-host glass renderer, and bounded geometry/animation synchronization. Other feature implementations remain frozen from RH26. This candidate passes source and strict compiler checks but is **not** a claim of full instruction-level parity or a confirmed device fix; verify on device after cloud packaging.
+Current candidate version: `0.1.30+rh30-volume-level-visibility`. This narrow follow-up starts from the published RH28 Volume branch. It limits competing-material suppression to the recovered elastic wrapper subtree, qualifies each candidate's immediate parent, compares candidate bounds to that parent's bounds, and removes the crop-exclusion hide bypass. Renderer, animation and non-Volume implementations remain unchanged from that RH28 branch. It does not merge the separate RH29 Aperture work. Strict source/compiler checks are not device-level proof that the volume fill is restored; this remains a test candidate.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative: two tweak targets, RH23 adds Volume to the SpringBoard target and a TabBar items/view composition to the UIKit target; the preference bundle has two units.
 
