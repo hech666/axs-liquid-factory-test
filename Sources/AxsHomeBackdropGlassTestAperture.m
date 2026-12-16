@@ -817,8 +817,6 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
         else {
             state.window = container.window;
             state.pendingRestore = NO;
-            UIView *loggedGlow = [host.subviews indexOfObjectIdenticalTo:glass] == 1
-                ? host.subviews.firstObject : nil;
         }
     } @catch (__unused NSException *exception) {
         @try { [CATransaction commit]; } @catch (__unused NSException *ignored) { }
