@@ -8,12 +8,6 @@
 	<array>
 		<dict>
 			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>实时原生材质测试</string>
-		</dict>
-		<dict>
-			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
 			<string>启用液态背景</string>
@@ -26,93 +20,15 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>折射边缘宽度（1—23）</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-			<key>label</key>
-			<string>折射边缘宽度</string>
-			<key>key</key>
-			<string>refractionThickness</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.5</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>折射强度（0—40）</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-			<key>label</key>
-			<string>折射强度</string>
-			<key>key</key>
-			<string>dispersion</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.5</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>模糊（0—12，默认 6）</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-			<key>label</key>
-			<string>模糊</string>
-			<key>key</key>
-			<string>blur</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.5</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-		</dict>
-		<dict>
-			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>Dock 栏液态效果</string>
+			<string>Dock栏</string>
 			<key>key</key>
 			<string>dockEnabled</string>
 			<key>defaults</key>
 			<string>com.axs.home-backdrop-glass-test</string>
 			<key>default</key>
 			<false/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>其他系统界面</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -152,15 +68,9 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>桌面组件与灵动岛</string>
-		</dict>
-		<dict>
-			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>主屏幕小组件液态</string>
+			<string>小组件</string>
 			<key>key</key>
 			<string>widgetEnabled</string>
 			<key>defaults</key>
@@ -172,7 +82,7 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>文件夹图标与背景液态</string>
+			<string>文件夹图标与背景</string>
 			<key>key</key>
 			<string>folderEnabled</string>
 			<key>defaults</key>
@@ -184,7 +94,7 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>灵动岛液态</string>
+			<string>灵动岛</string>
 			<key>key</key>
 			<string>dynamicIslandEnabled</string>
 			<key>defaults</key>
@@ -206,41 +116,9 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSTitleValueCell</string>
-			<key>cellClass</key>
-			<string>AxsHomeBackdropGlassTestSliderCell</string>
-			<key>label</key>
-			<string>渐变浓度</string>
-			<key>key</key>
-			<string>dynamicIslandGlowAlpha</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>0.92</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>1.0</real>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>导出灵动岛诊断日志</string>
-			<key>action</key>
-			<string>axs_homeBackdropGlassTestExportApertureDiagnosticLog</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>音量 HUD、键盘与应用底栏</string>
-		</dict>
-		<dict>
-			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>音量 HUD 液态</string>
+			<string>音量 HUD</string>
 			<key>key</key>
 			<string>volumeHUDEnabled</string>
 			<key>defaults</key>
@@ -252,7 +130,7 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>键盘液态</string>
+			<string>键盘</string>
 			<key>key</key>
 			<string>keyboardEnabled</string>
 			<key>defaults</key>
@@ -264,19 +142,73 @@
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>键盘玻璃材质</string>
+			<string>应用底栏（TabBar）</string>
 			<key>key</key>
-			<string>keyboardLiquidGlassEnabled</string>
+			<string>tabBarEnabled</string>
 			<key>defaults</key>
 			<string>com.axs.home-backdrop-glass-test</string>
 			<key>default</key>
-			<true/>
+			<false/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>cellClass</key>
+			<string>AxsHomeBackdropGlassTestSliderCell</string>
+			<key>label</key>
+			<string>折射边缘宽度</string>
+			<key>key</key>
+			<string>refractionThickness</string>
+			<key>defaults</key>
+			<string>com.axs.home-backdrop-glass-test</string>
+			<key>default</key>
+			<real>0.5</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>1.0</real>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>cellClass</key>
+			<string>AxsHomeBackdropGlassTestSliderCell</string>
+			<key>label</key>
+			<string>折射强度</string>
+			<key>key</key>
+			<string>dispersion</string>
+			<key>defaults</key>
+			<string>com.axs.home-backdrop-glass-test</string>
+			<key>default</key>
+			<real>0.5</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>1.0</real>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSTitleValueCell</string>
+			<key>cellClass</key>
+			<string>AxsHomeBackdropGlassTestSliderCell</string>
+			<key>label</key>
+			<string>模糊</string>
+			<key>key</key>
+			<string>blur</string>
+			<key>defaults</key>
+			<string>com.axs.home-backdrop-glass-test</string>
+			<key>default</key>
+			<real>0.5</real>
+			<key>min</key>
+			<real>0.0</real>
+			<key>max</key>
+			<real>1.0</real>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSliderCell</string>
 			<key>label</key>
-			<string>键盘圆角（0—100）</string>
+			<string>键盘圆角</string>
 			<key>key</key>
 			<string>keyboardCornerRadius</string>
 			<key>defaults</key>
@@ -289,30 +221,6 @@
 			<real>100.0</real>
 			<key>showValue</key>
 			<true/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>强制暗色键盘</string>
-			<key>key</key>
-			<string>keyboardForceDarkModeEnabled</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<false/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>应用底栏（TabBar）液态</string>
-			<key>key</key>
-			<string>tabBarEnabled</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<false/>
 		</dict>
 	</array>
 </dict>

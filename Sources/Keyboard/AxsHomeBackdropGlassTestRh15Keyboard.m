@@ -103,10 +103,6 @@ static AxsHomeBackdropGlassTestRh15KeyboardViewState *AxsHomeBackdropGlassTestRh
 static BOOL AxsHomeBackdropGlassTestRh15KeyboardEnabled(void) {
     return AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"keyboardEnabled");
 }
-static BOOL AxsHomeBackdropGlassTestRh15KeyboardGlassEnabled(void) {
-    id value=AxsHomeBackdropGlassTestUIKitPreference(@"keyboardLiquidGlassEnabled");
-    return [value respondsToSelector:@selector(boolValue)] ? [value boolValue] : YES;
-}
 static CGFloat AxsHomeBackdropGlassTestRh15KeyboardRadius(void) {
     id value=AxsHomeBackdropGlassTestUIKitPreference(@"keyboardCornerRadius");
     double radius=[value respondsToSelector:@selector(doubleValue)] ? [value doubleValue] : 30.0;
@@ -146,7 +142,7 @@ static void AxsHomeBackdropGlassTestRh15KeyboardApplyShape(UIView *view,AxsHomeB
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardProcessBackdrop(UIView *view) {
     AxsHomeBackdropGlassTestRh15KeyboardViewState *state=AxsHomeBackdropGlassTestRh15KeyboardGetState(view,AxsHomeBackdropGlassTestRh15KeyboardRoleBackdrop);
-    if (!AxsHomeBackdropGlassTestRh15KeyboardEnabled() || !AxsHomeBackdropGlassTestRh15KeyboardGlassEnabled() || !view.window || !NSThread.isMainThread) {
+    if (!AxsHomeBackdropGlassTestRh15KeyboardEnabled() || !view.window || !NSThread.isMainThread) {
         AxsHomeBackdropGlassTestRh15KeyboardRestore(view,state); return;
     }
     AxsHomeBackdropGlassTestRh15KeyboardApplyShape(view,state);
@@ -217,7 +213,7 @@ static void AxsHomeBackdropGlassTestRh15KeyboardRestoreStock(UIView *view,AxsHom
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardProcessStock(UIView *view) {
     AxsHomeBackdropGlassTestRh15KeyboardViewState *state=AxsHomeBackdropGlassTestRh15KeyboardGetState(view,AxsHomeBackdropGlassTestRh15KeyboardRoleStock);
-    if (!AxsHomeBackdropGlassTestRh15KeyboardEnabled() || !AxsHomeBackdropGlassTestRh15KeyboardGlassEnabled() || !view.window || !AxsHomeBackdropGlassTestRh15KeyboardHasReadyReplacement(view)) {
+    if (!AxsHomeBackdropGlassTestRh15KeyboardEnabled() || !view.window || !AxsHomeBackdropGlassTestRh15KeyboardHasReadyReplacement(view)) {
         AxsHomeBackdropGlassTestRh15KeyboardRestoreStock(view,state); return;
     }
     // Recovered route: only immediate child layers whose runtime class contains "Backdrop".
@@ -370,7 +366,7 @@ static void AxsHomeBackdropGlassTestRh15KeyboardStockLayout(id self,SEL cmd) {
     AxsHomeBackdropGlassTestRh15KeyboardObserveFromHook((UIView *)self);
 }
 static BOOL AxsHomeBackdropGlassTestRh15KeyboardLightKeyboard(id self,SEL cmd) {
-    if (AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"keyboardForceDarkModeEnabled")) return NO;
+    if (AxsHomeBackdropGlassTestRh15KeyboardEnabled()) return NO;
     return ((BOOL(*)(id,SEL))AxsHomeBackdropGlassTestRh15KeyboardOrigLightKeyboard)(self,cmd);
 }
 static BOOL AxsHomeBackdropGlassTestRh15KeyboardCandidateArrow(id self,SEL cmd) {

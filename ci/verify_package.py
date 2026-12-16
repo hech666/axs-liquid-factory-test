@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.31+rh31-aperture-rh30-volume'
+VERSION = '0.1.32+rh32-settings-cleanup'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'keyboardForceDarkModeEnabled', 'tabBarEnabled'}
+            'keyboardEnabled', 'tabBarEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -37,11 +37,13 @@ def validate_spec(raw):
     check(len(keyed) == len(by_key), 'Duplicate settings keys')
     check(SWITCHES | set(CONTROLS) | {'enabled'} <= set(by_key), 'Missing settings')
     check(by_key['enabled']['default'] is True, 'Master default changed')
-    check(by_key.get('keyboardLiquidGlassEnabled', {}).get('default') is True,
-          'Keyboard glass sub-switch must default on')
+    check(not ({'keyboardLiquidGlassEnabled', 'keyboardForceDarkModeEnabled', 'dynamicIslandGlowAlpha'} & set(by_key)),
+          'Removed duplicate keyboard/gradient controls returned')
+    check(by_key.get('dynamicIslandGlowEnabled', {}).get('default') is True,
+          'Dynamic Island glow must remain enabled by default')
     radius = by_key.get('keyboardCornerRadius', {})
-    check(radius.get('min') == 0 and radius.get('max') == 100 and radius.get('default') == 30,
-          'Keyboard corner-radius range/default changed')
+    check(radius.get('label') == '键盘圆角' and radius.get('min') == 0 and radius.get('max') == 100 and radius.get('default') == 30,
+          'Keyboard corner-radius label/range/default changed')
     for key in SWITCHES:
         check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
     for key, label in CONTROLS.items():

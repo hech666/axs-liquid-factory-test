@@ -1,6 +1,5 @@
 #import "AxsHomeBackdropGlassTestRootListController.h"
 #import "AxsHomeBackdropGlassTestSliderCell.h"
-#import "AxsHomeBackdropGlassTestDiagnosticStore.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <UIKit/UIKit.h>
 #include <math.h>
@@ -13,47 +12,6 @@ static NSString * const AxsHomeBackdropGlassTestPrefsChanged = @"com.axs.home-ba
     if (!_specifiers)
         _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
     return _specifiers;
-}
-- (void)axs_homeBackdropGlassTestExportApertureDiagnosticLog {
-    if (self.presentedViewController) return;
-    NSUserDefaults *defaults = AxsHomeBackdropGlassTestDiagnosticStore();
-    (void)[defaults synchronize];
-    id saved = [defaults objectForKey:AxsHomeBackdropGlassTestDiagnosticLogKey()];
-    NSString *log = [saved isKindOfClass:NSString.class] ? saved : nil;
-    if (log.length == 0 || log.length > AxsHomeBackdropGlassTestDiagnosticTextLimit) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"暂无诊断日志"
-            message:@"请先返回桌面，复现一次带活动图标的灵动岛并停留几秒，再回到此页导出。"
-            preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
-        return;
-    }
-    NSString *filename = [NSString stringWithFormat:@"axs-rh27-diagnostic-%@.log",
-        [[NSUUID UUID].UUIDString.lowercaseString substringToIndex:8]];
-    NSURL *fileURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:filename]];
-    NSError *error = nil;
-    NSData *data = [log dataUsingEncoding:NSUTF8StringEncoding];
-    if (!data || ![data writeToURL:fileURL options:NSDataWritingAtomic error:&error]) {
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"导出失败"
-            message:error.localizedDescription ?: @"无法创建诊断日志文件。"
-            preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:alert animated:YES completion:nil];
-        return;
-    }
-    UIActivityViewController *share = [[UIActivityViewController alloc]
-        initWithActivityItems:@[fileURL] applicationActivities:nil];
-    share.completionWithItemsHandler = ^(__unused UIActivityType activityType,
-        __unused BOOL completed, __unused NSArray *returnedItems, __unused NSError *shareError) {
-        [[NSFileManager defaultManager] removeItemAtURL:fileURL error:nil];
-    };
-    UIPopoverPresentationController *popover = share.popoverPresentationController;
-    if (popover) {
-        popover.sourceView = self.view;
-        popover.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
-        popover.permittedArrowDirections = 0;
-    }
-    [self presentViewController:share animated:YES completion:nil];
 }
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
     NSString *key = [specifier propertyForKey:@"key"];
