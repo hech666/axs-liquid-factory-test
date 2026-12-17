@@ -11,17 +11,61 @@ extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *origi
 
 @interface AxsHomeBackdropGlassTestControlGlassView : UIView
 @property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *renderer;
+@property(nonatomic,strong) CAGradientLayer *chromaticFringeLayer;
+@property(nonatomic,strong) CAShapeLayer *chromaticFringeMask;
+@property(nonatomic,strong) CAShapeLayer *chromaticRedLayer;
+@property(nonatomic,strong) CAShapeLayer *chromaticBlueLayer;
+@property(nonatomic) CGFloat chromaticIntensity;
 @property(nonatomic,readonly) BOOL axs_homeBackdropControlSupported;
 - (BOOL)axs_homeBackdropControlRefresh;
+- (void)axs_homeBackdropControlUpdateChromaticFringe;
 @end
 @implementation AxsHomeBackdropGlassTestControlGlassView
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
         self.backgroundColor=UIColor.clearColor; self.opaque=NO; self.clipsToBounds=NO; self.userInteractionEnabled=NO;
+        self.chromaticIntensity=0.62;
         _renderer=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:self.bounds];
         if (_renderer) { _renderer.userInteractionEnabled=NO; _renderer.backgroundColor=UIColor.clearColor; [self addSubview:_renderer]; }
+        _chromaticFringeLayer=[CAGradientLayer layer];
+        _chromaticFringeLayer.name=@"AxsHomeBackdropGlassTestControlChromaticFringe";
+        _chromaticFringeLayer.colors=@[(id)[UIColor colorWithRed:1 green:0.08 blue:0.12 alpha:1].CGColor,
+            (id)[UIColor colorWithRed:0.95 green:0.12 blue:0.85 alpha:1].CGColor,
+            (id)[UIColor clearColor].CGColor,
+            (id)[UIColor colorWithRed:0.08 green:0.85 blue:1 alpha:1].CGColor,
+            (id)[UIColor colorWithRed:0.12 green:0.25 blue:1 alpha:1].CGColor];
+        _chromaticFringeLayer.locations=@[@0.0,@0.22,@0.5,@0.78,@1.0];
+        _chromaticFringeLayer.startPoint=CGPointMake(0,0.5); _chromaticFringeLayer.endPoint=CGPointMake(1,0.5);
+        _chromaticFringeLayer.opacity=0.52; [self.layer addSublayer:_chromaticFringeLayer];
+        _chromaticFringeMask=[CAShapeLayer layer]; _chromaticFringeMask.fillColor=UIColor.clearColor.CGColor;
+        _chromaticFringeMask.strokeColor=UIColor.whiteColor.CGColor; _chromaticFringeMask.lineWidth=1.45;
+        _chromaticFringeLayer.mask=_chromaticFringeMask;
+        _chromaticRedLayer=[CAShapeLayer layer]; _chromaticRedLayer.fillColor=UIColor.clearColor.CGColor;
+        _chromaticRedLayer.strokeColor=[UIColor colorWithRed:1 green:0.05 blue:0.1 alpha:1].CGColor; _chromaticRedLayer.lineWidth=0.85;
+        _chromaticRedLayer.opacity=0.68; [self.layer addSublayer:_chromaticRedLayer];
+        _chromaticBlueLayer=[CAShapeLayer layer]; _chromaticBlueLayer.fillColor=UIColor.clearColor.CGColor;
+        _chromaticBlueLayer.strokeColor=[UIColor colorWithRed:0.1 green:0.3 blue:1 alpha:1].CGColor; _chromaticBlueLayer.lineWidth=0.85;
+        _chromaticBlueLayer.opacity=0.68; [self.layer addSublayer:_chromaticBlueLayer];
+        [self axs_homeBackdropControlUpdateChromaticFringe];
     }
     return self;
+}
+- (void)axs_homeBackdropControlUpdateChromaticFringe {
+    CGRect bounds=self.bounds; CGFloat width=CGRectGetWidth(bounds),height=CGRectGetHeight(bounds);
+    if (!isfinite(width) || !isfinite(height) || width<2.0 || height<2.0) return;
+    CGFloat radius=MIN(MAX(self.layer.cornerRadius,0.0),MIN(width,height)*0.5);
+    CGRect strokeRect=CGRectInset(bounds,0.85,0.85);
+    CGFloat strokeRadius=MAX(0.0,radius-0.85);
+    CGPathRef path=[UIBezierPath bezierPathWithRoundedRect:strokeRect cornerRadius:strokeRadius].CGPath;
+    self.chromaticFringeLayer.frame=bounds; self.chromaticFringeLayer.opacity=MIN(MAX(self.chromaticIntensity*0.82,0.0),1.0);
+    self.chromaticFringeMask.frame=bounds; self.chromaticFringeMask.path=path;
+    self.chromaticRedLayer.frame=bounds; self.chromaticRedLayer.path=path;
+    self.chromaticBlueLayer.frame=bounds; self.chromaticBlueLayer.path=path;
+    self.chromaticRedLayer.opacity=MIN(MAX(self.chromaticIntensity*0.68,0.0),0.68);
+    self.chromaticBlueLayer.opacity=MIN(MAX(self.chromaticIntensity*0.68,0.0),0.68);
+    CGFloat offset=MIN(MAX(0.55+self.chromaticIntensity*0.75,0.55),1.35);
+    self.chromaticRedLayer.transform=CATransform3DMakeTranslation(-offset,0,0);
+    self.chromaticBlueLayer.transform=CATransform3DMakeTranslation(offset,0,0);
 }
 - (BOOL)axs_homeBackdropControlSupported { return self.renderer!=nil; }
 - (BOOL)axs_homeBackdropControlRefresh {
@@ -33,9 +77,10 @@ extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *origi
     [self.renderer axs_homeBackdropUpdateForHost:self.renderer style:1];
     BOOL ready=[self.renderer axs_homeBackdropNativeReady];
     if (!ready) ready=[self.renderer axs_homeBackdropRebuildForHost:self.renderer style:1];
+    [self axs_homeBackdropControlUpdateChromaticFringe];
     return ready;
 }
-- (void)layoutSubviews { [super layoutSubviews]; if (self.renderer) (void)[self axs_homeBackdropControlRefresh]; }
+- (void)layoutSubviews { [super layoutSubviews]; if (self.renderer) (void)[self axs_homeBackdropControlRefresh]; [self axs_homeBackdropControlUpdateChromaticFringe]; }
 @end
 
 static const void *AxsHomeBackdropGlassTestUIKitSwitchOverlayKey=&AxsHomeBackdropGlassTestUIKitSwitchOverlayKey;
@@ -254,6 +299,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
 - (void)dealloc { [self.displayLink invalidate]; }
 - (void)axs_restore {
     [self axs_stopMotion]; self.dragging=NO; AxsHomeBackdropGlassTestUIKitRestoreVisibility(self.hiddenViews);
+    self.glassThumb.chromaticIntensity=0.0; [self.glassThumb axs_homeBackdropControlUpdateChromaticFringe];
     UISlider *host=self.host;
     if (host && self.hostClippingSnapshotValid) {
         if (!host.clipsToBounds) host.clipsToBounds=self.originalClipsToBounds;
@@ -325,6 +371,8 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
     CGFloat expansion=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedExpansion,0.0,1.0);
     self.glassThumb.alpha=expansion; self.glassThumb.hidden=!self.glassReady || expansion<0.01;
+    self.glassThumb.chromaticIntensity=expansion;
+    [self.glassThumb axs_homeBackdropControlUpdateChromaticFringe];
     self.contractedThumb.alpha=1.0-expansion; self.contractedThumb.hidden=expansion>0.995;
 }
 - (void)axs_homeBackdropControlTick:(CADisplayLink *)link {
@@ -438,6 +486,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
 - (void)dealloc { [self.displayLink invalidate]; }
 - (void)axs_restore {
     [self axs_stopMotion]; self.dragging=NO; AxsHomeBackdropGlassTestUIKitRestoreVisibility(self.hiddenViews);
+    self.glassThumb.chromaticIntensity=0.0; [self.glassThumb axs_homeBackdropControlUpdateChromaticFringe];
     UISwitch *host=self.host;
     if (host && self.hostClippingSnapshotValid) {
         if (!host.clipsToBounds) host.clipsToBounds=self.originalClipsToBounds;
@@ -490,6 +539,8 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     self.glassThumb.layer.cornerRadius=size.height*0.5; self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
     if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
     self.glassThumb.alpha=expansion; self.glassThumb.hidden=!self.glassReady || expansion<0.01;
+    self.glassThumb.chromaticIntensity=expansion;
+    [self.glassThumb axs_homeBackdropControlUpdateChromaticFringe];
     self.contractedThumb.alpha=1.0-expansion; self.contractedThumb.hidden=expansion>0.995;
 }
 - (void)axs_homeBackdropControlTick:(CADisplayLink *)link {

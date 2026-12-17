@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-liquidass-controls'
+VERSION = '0.1.36+rh36-control-chromatic-style'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -106,6 +106,13 @@ def verify_sources():
         check(token in controls, 'LiquidAss-style bounded control motion missing: ' + token)
     check(controls.count('[self axs_stopMotion]') >= 2,
           'Both controls must invalidate their display links during restoration')
+    for token in ('AxsHomeBackdropGlassTestControlChromaticFringe',
+                  'chromaticRedLayer', 'chromaticBlueLayer',
+                  'axs_homeBackdropControlUpdateChromaticFringe',
+                  'CATransform3DMakeTranslation(-offset,0,0)',
+                  'CATransform3DMakeTranslation(offset,0,0)',
+                  'self.glassThumb.chromaticIntensity=expansion'):
+        check(token in controls, 'Control-local chromatic style missing: ' + token)
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
