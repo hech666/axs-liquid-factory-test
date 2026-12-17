@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.33+rh33-keyboard-radius-hot-refresh'
+VERSION = '0.1.34+rh34-switch-slider-liquid'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'tabBarEnabled'}
+            'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -76,17 +76,18 @@ def verify_sources():
                       'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
                       'Sources/TabBar/' + NAME + 'Rh15TabBar.m',
                       'Sources/TabBar/' + NAME + 'Rh23TabBarItems.m',
-                      'Sources/TabBar/' + NAME + 'Rh23TabBarView.m'}
+                      'Sources/TabBar/' + NAME + 'Rh23TabBarView.m',
+                      'Sources/Controls/' + NAME + 'UIKitControls.m'}
     expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
                        for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 9,
-          'UIKit must use the isolated rh15 renderer and RH23 replacement TabBar modules')
+    check(set(uikit_files) == expected_uikit and len(uikit_files) == 10,
+          'UIKit must include the isolated control adapters plus RH15/RH23 modules')
     check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
     check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
           'UIKit mesh must use MRC')
     entry = source('Sources/' + NAME + 'UIKitEntry.m')
-    for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();'):
-        check(NAME + token in entry, 'Missing UIKit initialization: ' + token)
+    for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
+        check(token in entry, 'Missing UIKit initialization: ' + token)
     native = '\n'.join(source(name) for name in files + uikit_files)
     folder_path = 'Sources/' + NAME + 'Folder.m'
     without_folder = '\n'.join(source(name) for name in files + uikit_files if name != folder_path)

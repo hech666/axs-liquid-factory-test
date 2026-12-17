@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — RH32 RH29 Aperture + RH30 Volume + settings cleanup
+# Home Backdrop Glass Test — RH34 switch/slider Liquidify-style controls
 
-Current candidate version: `0.1.33+rh33-keyboard-radius-hot-refresh`. This release keeps the RH29 Dynamic Island GainMap/Glow and RH30 Volume integration, streamlines feature toggles and sliders, removes the separate keyboard glass/force-dark controls, fixes the keyboard glass radius at 30 points without a radius preference, fixes Dock/Search preference refresh to reconcile existing glass in place, fixes Glow alpha at 1.0, and removes Dynamic Island diagnostic collection, storage, and export. Cloud build success is not device appearance proof; this remains a test candidate.
+Current candidate version: `0.1.34+rh34-switch-slider-liquid`. This release adds independent default-off `开关液态` and `滑条液态` UIKit controls. They keep the native UISwitch/UISlider as the state, accessibility, target-action, and touch authority while placing a namespaced live CA glass control overlay, synchronizing values, ranges, tint/images, enabled state, layout, and control events. Native control visuals are hidden only through bounded, reversible records. The implementation is static-checked only; cloud build and device appearance/touch/restoration remain unverified.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative: two tweak targets, RH23 adds Volume to the SpringBoard target and a TabBar items/view composition to the UIKit target; the preference bundle has two units.
 

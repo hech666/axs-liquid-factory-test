@@ -109,7 +109,7 @@ static UIControl *AxsHomeBackdropGlassTestRh23TabBarNativeControl(UITabBarItem *
     UITabBar *bar=owner.tabBar;
     UITraitCollection *traits=bar.traitCollection;
     BOOL compact=traits.verticalSizeClass==UIUserInterfaceSizeClassCompact;
-    BOOL selected=(owner.selectedIndex==index);
+    BOOL selected=((NSInteger)owner.selectedIndex==index);
     self.AxsHomeBackdropGlassTestRh23TabBarCompact=compact;
     self.AxsHomeBackdropGlassTestRh23TabBarWide=compact;
     self.enabled=item.enabled;
