@@ -646,9 +646,11 @@ NSUInteger AxsHomeBackdropGlassTestScanDockMaterials(Class ignoredClass) {
 void AxsHomeBackdropGlassTestRefreshAllHosts(void) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{AxsHomeBackdropGlassTestRefreshAllHosts();}); return; }
     for (UIView *host in AxsHomeBackdropGlassTestNativeHosts.allObjects) {
-        BOOL transientNotificationMiss=AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host) &&
-            AxsHomeBackdropGlassTestNativeRouteFor(host)==AxsHomeBackdropGlassTestNativeNone;
-        if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);
+        /* Preference refresh is an in-place reconcile. Pre-removing every
+         * attachment races UIKit's material rebuild and can leave a pending
+         * restore with no later layout callback, which makes Dock/Search stay
+         * native until SpringBoard is restarted. Reconcile itself still
+         * removes disabled, detached, or failed attachments when appropriate. */
         AxsHomeBackdropGlassTestReconcileDockMaterial(host);
     }
     (void)AxsHomeBackdropGlassTestScanDockMaterials(objc_getClass("MTMaterialView") ?: UIView.class);

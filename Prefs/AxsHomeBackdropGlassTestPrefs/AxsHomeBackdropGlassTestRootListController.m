@@ -30,10 +30,6 @@ static NSString * const AxsHomeBackdropGlassTestPrefsChanged = @"com.axs.home-ba
         double n = [value respondsToSelector:@selector(doubleValue)] ? [value doubleValue] : 0.5;
         if (!isfinite(n)) n = 0.5;
         value = @(fmax(0.0, fmin(1.0, n)));
-    } else if ([key isEqualToString:@"keyboardCornerRadius"]) {
-        double n=[value respondsToSelector:@selector(doubleValue)] ? [value doubleValue] : 30.0;
-        if (!isfinite(n)) n=30.0;
-        value=@(round(fmax(0.0,fmin(100.0,n))*100.0)/100.0);
     }
     snapshot[key] = value;
     [defaults setPersistentDomain:snapshot forName:AxsHomeBackdropGlassTestPrefsDomain];

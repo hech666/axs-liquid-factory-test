@@ -1,6 +1,6 @@
 Package: com.axs.home-backdrop-glass-test
 Name: Home Backdrop Glass Test
-Version: 0.1.32+rh32-settings-cleanup
+Version: 0.1.33+rh33-keyboard-radius-hot-refresh
 Architecture: iphoneos-arm64e
 Description: rh15-based live CA glass adapters for Volume HUD, keyboard, and app TabBar.
 Maintainer: Axs

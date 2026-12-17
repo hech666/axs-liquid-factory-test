@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.32+rh32-settings-cleanup'
+VERSION = '0.1.33+rh33-keyboard-radius-hot-refresh'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled'}
@@ -35,15 +35,14 @@ def validate_spec(raw):
     keyed = [item for item in items if isinstance(item, dict) and 'key' in item]
     by_key = {item['key']: item for item in keyed}
     check(len(keyed) == len(by_key), 'Duplicate settings keys')
-    check(SWITCHES | set(CONTROLS) | {'enabled'} <= set(by_key), 'Missing settings')
+    expected_keys = SWITCHES | set(CONTROLS) | {'enabled', 'dynamicIslandGlowEnabled'}
+    check(set(by_key) == expected_keys, 'Settings keys changed or an unapproved control returned')
     check(by_key['enabled']['default'] is True, 'Master default changed')
-    check(not ({'keyboardLiquidGlassEnabled', 'keyboardForceDarkModeEnabled', 'dynamicIslandGlowAlpha'} & set(by_key)),
-          'Removed duplicate keyboard/gradient controls returned')
+    check(not ({'keyboardLiquidGlassEnabled', 'keyboardForceDarkModeEnabled',
+                'dynamicIslandGlowAlpha', 'keyboardCornerRadius'} & set(by_key)),
+          'Removed duplicate/adjustable controls returned')
     check(by_key.get('dynamicIslandGlowEnabled', {}).get('default') is True,
           'Dynamic Island glow must remain enabled by default')
-    radius = by_key.get('keyboardCornerRadius', {})
-    check(radius.get('label') == '键盘圆角' and radius.get('min') == 0 and radius.get('max') == 100 and radius.get('default') == 30,
-          'Keyboard corner-radius label/range/default changed')
     for key in SWITCHES:
         check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
     for key, label in CONTROLS.items():
@@ -107,6 +106,9 @@ def verify_sources():
     for token in ('#import <roothide.h>', 'rootfs(logicalPath)', 'jbroot(logicalPath)',
                   'if (!snapshot[key] && disk[key])'):
         check(token in uikit_preferences, 'Cross-process preference fallback missing: ' + token)
+    keyboard = source('Sources/Keyboard/' + NAME + 'Rh15Keyboard.m')
+    check('return 30.0;' in keyboard and 'keyboardCornerRadius' not in keyboard,
+          'Keyboard corner radius must remain fixed at 30 without a preference')
     volume = source('Sources/Volume/' + NAME + 'Rh15Volume.m')
     hook_table = volume.split('AxsHomeBackdropGlassTestRh15VolumeHooks[]={',1)[1].split('};',1)[0]
     required_volume_hooks = ('"MTMaterialView","setHidden:"', '"MTMaterialView","setFrame:"',
@@ -309,9 +311,9 @@ def verify_sources():
           's.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer' in native_overlay and
           'if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;' in native_overlay and
           '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))' in native_overlay and
-          'BOOL transientNotificationMiss=' in native_overlay and
-          'if (!transientNotificationMiss) AxsHomeBackdropGlassTestRemoveDockMaterialOverlay(host);' in native_overlay,
-          'Established notification attachment must survive transient window/route misses only')
+          'Preference refresh is an in-place reconcile.' in native_overlay and
+          'AxsHomeBackdropGlassTestReconcileDockMaterial(host);' in native_overlay,
+          'Preference refresh must reconcile existing attachments in place')
     check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
           '@property(nonatomic,weak) id object;' in hooks and
           '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and

@@ -204,24 +204,6 @@
 			<key>max</key>
 			<real>1.0</real>
 		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>键盘圆角</string>
-			<key>key</key>
-			<string>keyboardCornerRadius</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<real>30.0</real>
-			<key>min</key>
-			<real>0.0</real>
-			<key>max</key>
-			<real>100.0</real>
-			<key>showValue</key>
-			<true/>
-		</dict>
 	</array>
 </dict>
 </plist>

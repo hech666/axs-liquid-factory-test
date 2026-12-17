@@ -104,10 +104,9 @@ static BOOL AxsHomeBackdropGlassTestRh15KeyboardEnabled(void) {
     return AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"keyboardEnabled");
 }
 static CGFloat AxsHomeBackdropGlassTestRh15KeyboardRadius(void) {
-    id value=AxsHomeBackdropGlassTestUIKitPreference(@"keyboardCornerRadius");
-    double radius=[value respondsToSelector:@selector(doubleValue)] ? [value doubleValue] : 30.0;
-    if (!isfinite(radius)) radius=30.0;
-    return fmin(100.0,fmax(0.0,radius));
+    // Keyboard glass shape is intentionally fixed; there is no user-facing
+    // radius preference. Keep the original RH15 value at exactly 30 points.
+    return 30.0;
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardRestoreJournal(AxsHomeBackdropGlassTestRh15KeyboardViewState *state) {
     for (AxsHomeBackdropGlassTestRh15KeyboardLayerJournal *entry in state.journal.copy) {
