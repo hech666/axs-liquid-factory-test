@@ -106,6 +106,7 @@ typedef NS_ENUM(NSUInteger, AxsHomeBackdropGlassTestApertureChangeKind) {
 @property(nonatomic) BOOL originalLayerHidden;
 @property(nonatomic) BOOL appliedViewHidden;
 @property(nonatomic) BOOL appliedLayerHidden;
+@property(nonatomic) BOOL preserveOnGlassFailure;
 @property(nonatomic) BOOL originalOpaque;
 @property(nonatomic) BOOL appliedOpaque;
 @property(nonatomic, strong, nullable) UIColor *originalViewBackgroundColor;
@@ -442,6 +443,19 @@ static BOOL AxsHomeBackdropGlassTestApertureRestoreChanges(
     state.changes = pending;
     return complete && pending.count == 0;
 }
+static BOOL AxsHomeBackdropGlassTestApertureRestoreChangesPreservingBackgroundHides(
+        AxsHomeBackdropGlassTestApertureState *state) {
+    BOOL complete = YES;
+    for (AxsHomeBackdropGlassTestApertureChange *change in state.changes.reverseObjectEnumerator) {
+        if (change.installed && change.preserveOnGlassFailure) continue;
+        if (!AxsHomeBackdropGlassTestApertureRestoreOne(state, change)) complete = NO;
+    }
+    NSMutableArray *pending = [NSMutableArray array];
+    for (AxsHomeBackdropGlassTestApertureChange *change in state.changes)
+        if (change.installed) [pending addObject:change];
+    state.changes = pending;
+    return complete;
+}
 static BOOL AxsHomeBackdropGlassTestApertureNeutralize(
         AxsHomeBackdropGlassTestApertureState *state, UIView *target) {
     if (!target || !AxsHomeBackdropGlassTestApertureLiveInContainer(state, target)) return NO;
@@ -586,9 +600,9 @@ static BOOL AxsHomeBackdropGlassTestApertureBackgroundTargetAllowed(
         AxsHomeBackdropGlassTestApertureState *state, UIView *host, UIView *target) {
     if (!state || !target) return NO;
     UIView *container = state.container;
-    if (!container || !host || target == host ||
-        target == container || target == state.glass ||
-        [container isDescendantOfView:target] || [host isDescendantOfView:target] ||
+    if (!container || target == container || target == state.glass ||
+        target == host || [container isDescendantOfView:target] ||
+        (host && [host isDescendantOfView:target]) ||
         (state.glass && [state.glass isDescendantOfView:target])) return NO;
     if (target == state.backgroundParent || target == state.subbackgroundParent)
         return target != state.rootParent;
@@ -621,6 +635,7 @@ static BOOL AxsHomeBackdropGlassTestApertureSetHidden(
             change.originalViewHidden = viewValue;
             change.originalLayerHidden = layerValue;
         }
+        change.preserveOnGlassFailure = YES;
         change.appliedViewHidden = YES;
         change.appliedLayerHidden = YES;
         change.installed = YES;
@@ -652,6 +667,14 @@ static void AxsHomeBackdropGlassTestApertureRestoreState(
     AxsHomeBackdropGlassTestApertureDetachGlass(state);
     state.pendingRestore = !AxsHomeBackdropGlassTestApertureRestoreChanges(state);
     if (!state.pendingRestore) AxsHomeBackdropGlassTestApertureDropState(state);
+}
+static void AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(
+        AxsHomeBackdropGlassTestApertureState *state) {
+    if (!state) return;
+    AxsHomeBackdropGlassTestApertureDetachGlass(state);
+    state.pendingRestore = !AxsHomeBackdropGlassTestApertureRestoreChangesPreservingBackgroundHides(state);
+    if (!state.pendingRestore && state.changes.count == 0)
+        AxsHomeBackdropGlassTestApertureDropState(state);
 }
 static NSArray<UIView *> *AxsHomeBackdropGlassTestAperturePureBackgrounds(
         AxsHomeBackdropGlassTestApertureState *state, UIView *host) {
@@ -700,39 +723,48 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
     if (subbackground) state.subbackgroundParent = subbackground;
 
     AxsHomeBackdropGlassTestSettings settings = AxsHomeBackdropGlassTestCurrentSettings();
-    if (!settings.enabled || !settings.dynamicIslandEnabled || !container.window) {
+    if (!settings.enabled || !settings.dynamicIslandEnabled) {
         AxsHomeBackdropGlassTestApertureRestoreState(state);
         return;
     }
     if (state.pendingRestore) {
-        // Never rebuild over a partially restored transaction. Retry the exact
-        // journaled writes first, keeping the glass detached until they settle.
+        // Retry transient glass/host restoration without revealing original
+        // aperture backgrounds while the effect is active.
         AxsHomeBackdropGlassTestApertureDetachGlass(state);
-        if (!AxsHomeBackdropGlassTestApertureRestoreChanges(state)) return;
+        if (!AxsHomeBackdropGlassTestApertureRestoreChangesPreservingBackgroundHides(state)) return;
         state.pendingRestore = NO;
     }
-    UIView *host = AxsHomeBackdropGlassTestApertureFindClippingHost(container, state.glass);
-    CGRect bounds = host.bounds;
-    CGFloat width = CGRectGetWidth(bounds), height = CGRectGetHeight(bounds);
-    if (!host.window || !isfinite(width) || !isfinite(height) || width <= 1.0 || height <= 1.0 ||
-        width > 4096.0 || height > 4096.0) {
-        AxsHomeBackdropGlassTestApertureRestoreState(state);
-        return;
-    }
 
-    NSArray<UIView *> *backgrounds = AxsHomeBackdropGlassTestAperturePureBackgrounds(state, host);
-    NSMutableArray<UIView *> *ownedTargets = [NSMutableArray arrayWithObjects:container, host, nil];
-    for (UIView *backgroundView in backgrounds)
-        if (![ownedTargets containsObject:backgroundView]) [ownedTargets addObject:backgroundView];
+    UIView *host = AxsHomeBackdropGlassTestApertureFindClippingHost(container, state.glass);
     if (state.host != host) {
         AxsHomeBackdropGlassTestApertureDetachGlass(state);
         AxsHomeBackdropGlassTestApertureRestoreStaleBackgrounds(state, @[]);
         state.host = host;
     }
+    NSArray<UIView *> *backgrounds = AxsHomeBackdropGlassTestAperturePureBackgrounds(state, host);
+    NSMutableArray<UIView *> *ownedTargets = [NSMutableArray arrayWithObject:container];
+    if (host) [ownedTargets addObject:host];
+    for (UIView *backgroundView in backgrounds)
+        if (![ownedTargets containsObject:backgroundView]) [ownedTargets addObject:backgroundView];
     AxsHomeBackdropGlassTestApertureRestoreStaleBackgrounds(state, ownedTargets);
+
+    // Match the original callback order: suppress the selected stock
+    // backgrounds before attempting any glass update/readback. Keep these
+    // journal entries even if the glass renderer is temporarily unavailable.
+    for (UIView *backgroundView in backgrounds)
+        (void)AxsHomeBackdropGlassTestApertureSetHidden(state, backgroundView);
+
     if (AxsHomeBackdropGlassTestApertureHasPendingOutside(state, ownedTargets)) {
         state.pendingRestore = YES;
         AxsHomeBackdropGlassTestApertureDetachGlass(state);
+        return;
+    }
+
+    CGRect bounds = host ? host.bounds : CGRectZero;
+    CGFloat width = CGRectGetWidth(bounds), height = CGRectGetHeight(bounds);
+    if (!container.window || !host || !host.window || !isfinite(width) || !isfinite(height) ||
+        width <= 1.0 || height <= 1.0 || width > 4096.0 || height > 4096.0) {
+        AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(state);
         return;
     }
 
@@ -740,7 +772,7 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
         state.glass = [AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:
             CGRectMake(0.0, 0.0, width, height)];
         if (!state.glass) {
-            AxsHomeBackdropGlassTestApertureRestoreState(state);
+            AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(state);
             return;
         }
         // Select the recovered Aperture visibility ownership before any
@@ -804,23 +836,19 @@ static void AxsHomeBackdropGlassTestApertureApplyInner(
             success = success && glass.superview == host && glass.layer.superlayer == host.layer;
         }
         if (success) {
-            for (UIView *material in backgrounds)
-                if (!AxsHomeBackdropGlassTestApertureSetHidden(state, material)) success = NO;
-            if (success) {
-                BOOL dark = host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
-                success = AxsHomeBackdropGlassTestApertureApplyHostAppearance(
-                    state, host, inactive, dark, YES);
-            }
+            BOOL dark = host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+            success = AxsHomeBackdropGlassTestApertureApplyHostAppearance(
+                state, host, inactive, dark, YES);
         }
         [CATransaction commit];
-        if (!success) AxsHomeBackdropGlassTestApertureRestoreState(state);
+        if (!success) AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(state);
         else {
             state.window = container.window;
             state.pendingRestore = NO;
         }
     } @catch (__unused NSException *exception) {
         @try { [CATransaction commit]; } @catch (__unused NSException *ignored) { }
-        AxsHomeBackdropGlassTestApertureRestoreState(state);
+        AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(state);
     }
 }
 static void AxsHomeBackdropGlassTestApertureEnqueue(
@@ -941,7 +969,7 @@ static void AxsHomeBackdropGlassTestApertureApplySafe(
             @try { state = objc_getAssociatedObject(container, &AxsHomeBackdropGlassTestApertureStateKey); }
             @catch (__unused NSException *ignored) { }
             if (state) {
-                @try { AxsHomeBackdropGlassTestApertureRestoreState(state); }
+                @try { AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(state); }
                 @catch (__unused NSException *ignored) { state.pendingRestore = YES; }
             }
         }
@@ -1060,12 +1088,19 @@ static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
             original(object, slot->selector);
             @try { AxsHomeBackdropGlassTestApertureDispatch(object, slot->event); }
             @catch (__unused NSException *exception) { }
+            if (slot->event == AxsHomeBackdropGlassTestApertureCurtainEvent &&
+                slot->selector == @selector(layoutSubviews)) @try {
+                UIView *curtain = (UIView *)object;
+                if (!curtain.hidden) [curtain setHidden:YES];
+            } @catch (__unused NSException *exception) { }
         });
     } else if (slot->argumentKind == AxsHomeBackdropGlassTestApertureArgBool) {
         replacement = imp_implementationWithBlock(^(__unsafe_unretained id object, BOOL value) {
             AxsHomeBackdropGlassTestApertureBoolIMP original =
                 (AxsHomeBackdropGlassTestApertureBoolIMP)slot->original;
-            original(object, slot->selector, value); // Preserve UIKit's requested value.
+            BOOL effectiveValue = (slot->event == AxsHomeBackdropGlassTestApertureCurtainEvent &&
+                slot->selector == @selector(setHidden:)) ? YES : value;
+            original(object, slot->selector, effectiveValue);
             @try { AxsHomeBackdropGlassTestApertureDispatch(object, slot->event); }
             @catch (__unused NSException *exception) { }
         });
@@ -1073,7 +1108,9 @@ static BOOL AxsHomeBackdropGlassTestApertureInstallOne(
         replacement = imp_implementationWithBlock(^(__unsafe_unretained id object, CGFloat value) {
             AxsHomeBackdropGlassTestApertureCGFloatIMP original =
                 (AxsHomeBackdropGlassTestApertureCGFloatIMP)slot->original;
-            original(object, slot->selector, value);
+            CGFloat effectiveValue = (slot->event == AxsHomeBackdropGlassTestApertureCurtainEvent &&
+                slot->selector == @selector(setAlpha:)) ? 0.0 : value;
+            original(object, slot->selector, effectiveValue);
             @try { AxsHomeBackdropGlassTestApertureDispatch(object, slot->event); }
             @catch (__unused NSException *exception) { }
         });

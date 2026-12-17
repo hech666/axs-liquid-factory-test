@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.33+rh33-keyboard-radius-hot-refresh'
+VERSION = '0.1.34+rh34-aperture-original-parity'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled'}
@@ -214,6 +214,22 @@ def verify_sources():
     for token in ('SBSystemApertureViewController','SBSystemApertureContainerView',
                   '_SBSystemApertureMagiciansCurtainView','dynamicIslandEnabled'):
         check(token in aperture, 'Missing confirmed Aperture route: ' + token)
+    aperture_apply = aperture.split('static void AxsHomeBackdropGlassTestApertureApplyInner(',1)[1].split(
+        'static void AxsHomeBackdropGlassTestApertureEnqueue(',1)[0]
+    backgrounds_at = aperture_apply.find('AxsHomeBackdropGlassTestAperturePureBackgrounds(state, host)')
+    hide_at = aperture_apply.find('(void)AxsHomeBackdropGlassTestApertureSetHidden(state, backgroundView)')
+    update_at = aperture_apply.find('axs_homeBackdropUpdateApertureForHost:host style:1')
+    check(0 <= backgrounds_at < hide_at < update_at,
+          'Aperture stock backgrounds must be hidden before glass update/readback')
+    check('AxsHomeBackdropGlassTestApertureRestoreChangesPreservingBackgroundHides' in aperture_apply and
+          'AxsHomeBackdropGlassTestApertureRestoreGlassPreservingBackgroundHides(state)' in aperture_apply and
+          'change.preserveOnGlassFailure' in aperture,
+          'Aperture stock background hides must survive renderer failure while active')
+    check('slot->selector == @selector(layoutSubviews)) @try' in aperture and
+          'if (!curtain.hidden) [curtain setHidden:YES];' in aperture and
+          'slot->selector == @selector(setHidden:)) ? YES : value;' in aperture and
+          'slot->selector == @selector(setAlpha:)) ? 0.0 : value;' in aperture,
+          'Magicians Curtain must force hidden after layout and setter values')
     for token in ('CHUISAvocadoHostViewController','CHUISWidgetHostViewController',
                   'SBHWidgetViewController','SBHWidgetStackViewController',
                   'WGWidgetListItemViewController','widgetEnabled'):
@@ -224,7 +240,7 @@ def verify_sources():
     for key in ('widgetEnabled','folderEnabled','dynamicIslandEnabled'):
         check(key in preferences, 'Missing preference snapshot key: ' + key)
     for token in ('originalViewHidden','originalLayerHidden','appliedViewHidden',
-                  'appliedLayerHidden','AxsHomeBackdropGlassTestApertureSetHidden(state, material)'):
+                  'appliedLayerHidden','AxsHomeBackdropGlassTestApertureSetHidden(state, backgroundView)'):
         check(token in aperture, 'Aperture view/layer restoration contract missing: ' + token)
     check('AxsHomeBackdropGlassTestApertureApplySafe' in aperture and
           'AxsHomeBackdropGlassTestApertureReconciling = YES;' in aperture and

@@ -1,6 +1,6 @@
-# Home Backdrop Glass Test — RH32 RH29 Aperture + RH30 Volume + settings cleanup
+# Home Backdrop Glass Test — RH34 Aperture parity over RH33
 
-Current candidate version: `0.1.33+rh33-keyboard-radius-hot-refresh`. This release keeps the RH29 Dynamic Island GainMap/Glow and RH30 Volume integration, streamlines feature toggles and sliders, removes the separate keyboard glass/force-dark controls, fixes the keyboard glass radius at 30 points without a radius preference, fixes Dock/Search preference refresh to reconcile existing glass in place, fixes Glow alpha at 1.0, and removes Dynamic Island diagnostic collection, storage, and export. Cloud build success is not device appearance proof; this remains a test candidate.
+Current candidate version: `0.1.34+rh34-aperture-original-parity`. This release is based on RH33 and restores two original Liquidify System Aperture behaviors: selected controller backgrounds and the first matching MTMaterial are hidden before glass update/readback and remain hidden while the feature is active even if glass setup fails; the Magicians Curtain is forced hidden after layout and receives `hidden=YES` / `alpha=0` regardless of system setter arguments. Existing RH33 keyboard radius, Dock/Search hot refresh, settings cleanup, Volume, and UIKit TabBar changes are retained. Cloud build success is not device appearance proof; this remains a test candidate.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative: two tweak targets, RH23 adds Volume to the SpringBoard target and a TabBar items/view composition to the UIKit target; the preference bundle has two units.
 
