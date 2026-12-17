@@ -1,51 +1,29 @@
-DEBUG ?= 0
-FINALPACKAGE ?= 1
-ARCHS = arm64e
-TARGET = iphone:clang:16.5:15.0
-THEOS_PACKAGE_SCHEME ?= roothide
-INSTALL_TARGET_PROCESSES = SpringBoard
+export TARGET 			:= iphone:clang:16.5:14.0
+export ARCHS 			:= arm64 arm64e
+export USE_DEPS 		:= 1
+THEOS_PACKAGE_SCHEME	?= rootless
 
+CCACHE := $(shell command -v ccache 2>/dev/null)
+export TARGET_CC 		:= $(CCACHE) $(shell xcrun -f clang)
+export TARGET_CXX 		:= $(CCACHE) $(shell xcrun -f clang++)
+
+INSTALL_TARGET_PROCESSES = backboardd SpringBoard chronod WidgetRenderer-Default WidgetRenderer-CarPlay assistivetouchd
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = AxsHomeBackdropGlassTest AxsHomeBackdropGlassTestUIKit
-AxsHomeBackdropGlassTest_FILES = \
-    Hooks/AxsHomeBackdropGlassTestHooks.m \
-    Sources/AxsHomeBackdropGlassTestPreferences.m \
-    Sources/AxsHomeBackdropGlassTestNativeOverlay.m \
-    Sources/AxsHomeBackdropGlassTestAperture.m \
-    Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
-    Sources/AxsHomeBackdropGlassTestWidget.m \
-    Sources/AxsHomeBackdropGlassTestFolder.m \
-    Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m
-AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native -I./Sources/Volume
-# Per-file flags are appended after target flags by Theos. The source has an ARC guard.
-Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc
-Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m_CFLAGS += -fobjc-arc
-Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m_CFLAGS += -fno-objc-arc
-AxsHomeBackdropGlassTest_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
-AxsHomeBackdropGlassTest_LIBRARIES = substrate
+TWEAK_NAME = liquidass
 
-AxsHomeBackdropGlassTestUIKit_FILES = \
-    Sources/AxsHomeBackdropGlassTestUIKitEntry.m \
-    Sources/AxsHomeBackdropGlassTestUIKitPreferences.m \
-    Sources/Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestRh15TabBar.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarItems.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarView.m \
-    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
-    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
-    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m
-AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/UIKitNative -I./Sources/Keyboard -I./Sources/TabBar
-Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m_CFLAGS += -fobjc-arc
-Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m_CFLAGS += -fobjc-arc
-Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m_CFLAGS += -fno-objc-arc
-AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
-AxsHomeBackdropGlassTestUIKit_LIBRARIES = substrate
+liquidass_FILES     = Tweak.x \
+                      $(wildcard Hooks/*.x) \
+                      $(wildcard LiquidAssPrefs/LGPrefsLiquid*.m) \
+                      $(wildcard Shared/*.[xm])
+liquidass_CFLAGS    = -fobjc-arc
+liquidass_USE_MODULES = 0
+liquidass_FRAMEWORKS = UIKit QuartzCore CoreText CoreGraphics CoreMotion
+ifeq ($(THEOS_PACKAGE_SCHEME),roothide)
+liquidass_LIBRARIES += roothide
+endif
 
-include $(THEOS_MAKE_PATH)/tweak.mk
 
-SUBPROJECTS += Prefs
+include $(THEOS)/makefiles/tweak.mk
+SUBPROJECTS += LiquidAssBackboardd LiquidAssRWB LiquidAssPrefs
 include $(THEOS_MAKE_PATH)/aggregate.mk

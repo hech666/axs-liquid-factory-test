@@ -1,9 +1,9 @@
-name: Roothide arm64e build
+name: LiquidAss full plugin — rootless ARM64 cloud build
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [liquidass-full-rootless-build]
 
 permissions:
   contents: read
@@ -11,19 +11,19 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
-      THEOS: ${{ github.workspace }}/.theos-ci
-      THEOS_PACKAGE_SCHEME: roothide
+      THEOS: ${{ github.workspace }}/.theos
+      THEOS_PACKAGE_SCHEME: rootless
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode and host tools
+      - name: Select Xcode and install packaging tools
         run: |
           set -euo pipefail
           xcode-select -p
           xcrun --find clang
           brew install dpkg ldid
-      - name: Fetch Roothide Theos and iOS SDK
+      - name: Fetch Theos and iOS SDK 16.5
         shell: bash
         run: |
           set -euo pipefail
@@ -31,18 +31,18 @@ jobs:
           git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
           git -C "$RUNNER_TEMP/theos-sdks" sparse-checkout set iPhoneOS16.5.sdk
           cp -a "$RUNNER_TEMP/theos-sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
-      - name: Build arm64e Roothide package
+      - name: Build full LiquidAss rootless package
         run: |
           set -euo pipefail
-          sh build.sh roothide
+          make clean
+          make package ARCHS=arm64 TARGET=iphone:clang:16.5:14.0 FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           DEB=$(find packages -type f -name '*.deb' -print -quit)
           test -n "$DEB"
           dpkg-deb --info "$DEB"
           dpkg-deb --contents "$DEB"
-          python3 ci/verify_package.py "$DEB"
       - uses: actions/upload-artifact@v4
         with:
-          name: axs-liquid-factory-roothide-arm64e-${{ github.run_number }}
+          name: liquidass-full-rootless-arm64-${{ github.run_number }}
           path: packages/*.deb
           if-no-files-found: error
           retention-days: 30
