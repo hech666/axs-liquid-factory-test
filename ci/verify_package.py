@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.34+rh34-switch-slider-liquid'
+VERSION = '0.1.35+rh35-liquidass-controls'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -91,8 +91,21 @@ def verify_sources():
     native = '\n'.join(source(name) for name in files + uikit_files)
     folder_path = 'Sources/' + NAME + 'Folder.m'
     without_folder = '\n'.join(source(name) for name in files + uikit_files if name != folder_path)
-    check('CADisplayLink' not in without_folder,
-          'Only the original bounded Folder animator driver may use a display link')
+    controls_path = 'Sources/Controls/' + NAME + 'UIKitControls.m'
+    without_bounded_animators = '\\n'.join(source(name) for name in files + uikit_files
+                                  if name not in (folder_path, controls_path))
+    check('CADisplayLink' not in without_bounded_animators,
+          'Display-link drivers are limited to Folder and the explicit controls animator')
+    controls = source(controls_path)
+    for token in ('AxsHomeBackdropGlassTestUIKitControlMotionProxy',
+                  '@property(nonatomic,weak) id<AxsHomeBackdropGlassTestUIKitControlMotion> owner',
+                  'displayLinkWithTarget:proxy', 'axs_stopMotion', '[self.displayLink invalidate]',
+                  '- (void)dealloc { [self.displayLink invalidate]; }',
+                  'AxsHomeBackdropGlassTestUIKitControlInside(self,touch)',
+                  '36.0+18.0*self.targetExpansion', '54,34', '36,24'):
+        check(token in controls, 'LiquidAss-style bounded control motion missing: ' + token)
+    check(controls.count('[self axs_stopMotion]') >= 2,
+          'Both controls must invalidate their display links during restoration')
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',

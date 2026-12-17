@@ -9,6 +9,35 @@
 
 extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *original);
 
+@interface AxsHomeBackdropGlassTestControlGlassView : UIView
+@property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *renderer;
+@property(nonatomic,readonly) BOOL axs_homeBackdropControlSupported;
+- (BOOL)axs_homeBackdropControlRefresh;
+@end
+@implementation AxsHomeBackdropGlassTestControlGlassView
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self=[super initWithFrame:frame])) {
+        self.backgroundColor=UIColor.clearColor; self.opaque=NO; self.clipsToBounds=NO; self.userInteractionEnabled=NO;
+        _renderer=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:self.bounds];
+        if (_renderer) { _renderer.userInteractionEnabled=NO; _renderer.backgroundColor=UIColor.clearColor; [self addSubview:_renderer]; }
+    }
+    return self;
+}
+- (BOOL)axs_homeBackdropControlSupported { return self.renderer!=nil; }
+- (BOOL)axs_homeBackdropControlRefresh {
+    if (!NSThread.isMainThread || !self.renderer || CGRectGetWidth(self.bounds)<2.0 || CGRectGetHeight(self.bounds)<2.0) return NO;
+    self.renderer.frame=self.bounds; self.renderer.layer.cornerRadius=self.layer.cornerRadius;
+    self.renderer.layer.cornerCurve=kCACornerCurveContinuous;
+    self.renderer.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration();
+    self.renderer.glassFillColorOverride=UIColor.clearColor;
+    [self.renderer axs_homeBackdropUpdateForHost:self.renderer style:1];
+    BOOL ready=[self.renderer axs_homeBackdropNativeReady];
+    if (!ready) ready=[self.renderer axs_homeBackdropRebuildForHost:self.renderer style:1];
+    return ready;
+}
+- (void)layoutSubviews { [super layoutSubviews]; if (self.renderer) (void)[self axs_homeBackdropControlRefresh]; }
+@end
+
 static const void *AxsHomeBackdropGlassTestUIKitSwitchOverlayKey=&AxsHomeBackdropGlassTestUIKitSwitchOverlayKey;
 static const void *AxsHomeBackdropGlassTestUIKitSliderOverlayKey=&AxsHomeBackdropGlassTestUIKitSliderOverlayKey;
 static NSHashTable<UISwitch *> *AxsHomeBackdropGlassTestUIKitSwitchHosts;
@@ -18,8 +47,10 @@ static BOOL AxsHomeBackdropGlassTestUIKitControlsInstalled;
 
 @interface AxsHomeBackdropGlassTestUIKitVisibilityRecord : NSObject
 @property(nonatomic,weak) UIView *view;
-@property(nonatomic) BOOL originalHidden;
-@property(nonatomic) BOOL appliedHidden;
+@property(nonatomic) CGFloat originalAlpha;
+@property(nonatomic) CGFloat appliedAlpha;
+@property(nonatomic) BOOL originalUserInteractionEnabled;
+@property(nonatomic) BOOL appliedUserInteractionEnabled;
 @end
 @implementation AxsHomeBackdropGlassTestUIKitVisibilityRecord @end
 
@@ -32,16 +63,22 @@ static void AxsHomeBackdropGlassTestUIKitHideView(NSMutableArray *records,UIView
     AxsHomeBackdropGlassTestUIKitVisibilityRecord *record=AxsHomeBackdropGlassTestUIKitFindVisibility(records,view);
     if (!record) {
         record=[AxsHomeBackdropGlassTestUIKitVisibilityRecord new]; record.view=view;
-        record.originalHidden=view.hidden; record.appliedHidden=YES; [records addObject:record];
-    } else if (view.hidden!=record.appliedHidden) {
-        record.originalHidden=view.hidden; record.appliedHidden=YES;
+        record.originalAlpha=view.alpha; record.appliedAlpha=0.0;
+        record.originalUserInteractionEnabled=view.userInteractionEnabled; record.appliedUserInteractionEnabled=NO;
+        [records addObject:record];
+    } else if (fabs(view.alpha-record.appliedAlpha)>0.001 || view.userInteractionEnabled!=record.appliedUserInteractionEnabled) {
+        record.originalAlpha=view.alpha; record.appliedAlpha=0.0;
+        record.originalUserInteractionEnabled=view.userInteractionEnabled; record.appliedUserInteractionEnabled=NO;
     }
-    if (!view.hidden) view.hidden=YES;
+    if (view.alpha>0.001) view.alpha=0.0;
+    if (view.userInteractionEnabled) view.userInteractionEnabled=NO;
 }
 static void AxsHomeBackdropGlassTestUIKitRestoreVisibility(NSMutableArray *records) {
     for (AxsHomeBackdropGlassTestUIKitVisibilityRecord *record in records.copy) {
         UIView *view=record.view;
-        if (view && view.hidden==record.appliedHidden) view.hidden=record.originalHidden;
+        if (!view) continue;
+        if (fabs(view.alpha-record.appliedAlpha)<=0.001) view.alpha=record.originalAlpha;
+        if (view.userInteractionEnabled==record.appliedUserInteractionEnabled) view.userInteractionEnabled=record.originalUserInteractionEnabled;
     }
     [records removeAllObjects];
 }
@@ -71,37 +108,122 @@ static BOOL AxsHomeBackdropGlassTestUIKitInstallHook(Class cls,SEL selector,IMP 
     return *installed;
 }
 
-@interface AxsHomeBackdropGlassTestUIKitControlSlider : UIControl
+// Motion/dual-thumb adaptation of LiquidAss by winaviation-tweaks (CC BY-NC 4.0).
+// RH35 changes: RH15 CA renderer, weak finite animation driver, native host event bridge.
+@protocol AxsHomeBackdropGlassTestUIKitControlMotion <NSObject>
+- (void)axs_homeBackdropControlTick:(CADisplayLink *)link;
+@end
+@interface AxsHomeBackdropGlassTestUIKitControlMotionProxy : NSObject
+@property(nonatomic,weak) id<AxsHomeBackdropGlassTestUIKitControlMotion> owner;
+- (void)axs_homeBackdropControlTick:(CADisplayLink *)link;
+@end
+@implementation AxsHomeBackdropGlassTestUIKitControlMotionProxy
+- (void)axs_homeBackdropControlTick:(CADisplayLink *)link {
+    id<AxsHomeBackdropGlassTestUIKitControlMotion> owner=self.owner;
+    if (owner) [owner axs_homeBackdropControlTick:link]; else [link invalidate];
+}
+@end
+static CGFloat AxsHomeBackdropGlassTestUIKitControlLerp(CGFloat value,CGFloat target,CGFloat amount) {
+    return value+(target-value)*MIN(MAX(amount,0.0),1.0);
+}
+static CGFloat AxsHomeBackdropGlassTestUIKitControlClamp(CGFloat value,CGFloat low,CGFloat high) {
+    return MIN(MAX(value,low),high);
+}
+static BOOL AxsHomeBackdropGlassTestUIKitControlInside(UIControl *control,UITouch *touch) {
+    return touch && CGRectContainsPoint(control.bounds,[touch locationInView:control]);
+}
+static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdropGlassTestUIKitControlMotion> owner) {
+    AxsHomeBackdropGlassTestUIKitControlMotionProxy *proxy=[AxsHomeBackdropGlassTestUIKitControlMotionProxy new];
+    proxy.owner=owner;
+    CADisplayLink *link=[CADisplayLink displayLinkWithTarget:proxy selector:@selector(axs_homeBackdropControlTick:)];
+    [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    return link;
+}
+
+@interface AxsHomeBackdropGlassTestUIKitControlSlider : UIControl <AxsHomeBackdropGlassTestUIKitControlMotion>
 @property(nonatomic,weak) UISlider *host;
 @property(nonatomic,strong) UIView *track;
 @property(nonatomic,strong) UIView *fill;
 @property(nonatomic,strong) UIView *contractedThumb;
-@property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *glassThumb;
+@property(nonatomic,strong) AxsHomeBackdropGlassTestControlGlassView *glassThumb;
 @property(nonatomic,strong) UIImageView *minimumImageView;
 @property(nonatomic,strong) UIImageView *maximumImageView;
 @property(nonatomic) BOOL dragging;
-@property(nonatomic) float lastValue;
-@property(nonatomic) double thumbMinimumX;
-@property(nonatomic) double thumbMaximumX;
+@property(nonatomic) BOOL glassReady;
+@property(nonatomic) CGFloat renderedThumbX;
+@property(nonatomic) CGFloat targetThumbX;
+@property(nonatomic) CGFloat renderedProgress;
+@property(nonatomic) CGFloat targetProgress;
+@property(nonatomic) CGSize renderedThumbSize;
+@property(nonatomic) CGSize targetThumbSize;
+@property(nonatomic) CGFloat renderedExpansion;
+@property(nonatomic) BOOL renderedStateValid;
+@property(nonatomic) CGFloat targetExpansion;
+@property(nonatomic) CGFloat lastTouchX;
+@property(nonatomic) CGFloat lastVelocityX;
+@property(nonatomic) CGFloat touchOffsetX;
+@property(nonatomic) CGFloat thumbMinimumX;
+@property(nonatomic) CGFloat thumbMaximumX;
+@property(nonatomic) CFTimeInterval lastTouchTime;
+@property(nonatomic) CFTimeInterval lastTickTime;
+@property(nonatomic) CFTimeInterval expandedUntil;
+@property(nonatomic,strong) CADisplayLink *displayLink;
+@property(nonatomic) float lastSentValue;
+@property(nonatomic) float startingValue;
 @property(nonatomic,strong) NSMutableArray<AxsHomeBackdropGlassTestUIKitVisibilityRecord *> *hiddenViews;
+@property(nonatomic) BOOL originalClipsToBounds;
+@property(nonatomic) BOOL originalMasksToBounds;
+@property(nonatomic) BOOL hostClippingSnapshotValid;
 - (BOOL)axs_syncFromHost;
+- (void)axs_render;
+- (void)axs_startMotion;
+- (void)axs_stopMotion;
 - (void)axs_restore;
 @end
 
-@interface AxsHomeBackdropGlassTestUIKitControlSwitch : UIControl
+@interface AxsHomeBackdropGlassTestUIKitControlSwitch : UIControl <AxsHomeBackdropGlassTestUIKitControlMotion>
 @property(nonatomic,weak) UISwitch *host;
 @property(nonatomic,strong) UIView *track;
+@property(nonatomic,strong) UIView *fill;
 @property(nonatomic,strong) UIView *contractedThumb;
-@property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *glassThumb;
-@property(nonatomic) BOOL on;
+@property(nonatomic,strong) AxsHomeBackdropGlassTestControlGlassView *glassThumb;
+@property(nonatomic) BOOL glassReady;
+@property(nonatomic) BOOL renderedOn;
+@property(nonatomic) BOOL renderedStateInitialized;
 @property(nonatomic) BOOL dragging;
+@property(nonatomic) BOOL pressed;
 @property(nonatomic) BOOL moved;
-@property(nonatomic) double startX;
+@property(nonatomic) CGFloat startX;
+@property(nonatomic) CGFloat startThumbCenterX;
 @property(nonatomic) BOOL startOn;
 @property(nonatomic) CGFloat minimumX;
 @property(nonatomic) CGFloat maximumX;
+@property(nonatomic) CGFloat renderedProgress;
+@property(nonatomic) CGFloat targetProgress;
+@property(nonatomic) CGFloat renderedThumbX;
+@property(nonatomic) CGFloat targetThumbX;
+@property(nonatomic) CGSize renderedThumbSize;
+@property(nonatomic) CGSize targetThumbSize;
+@property(nonatomic) CGFloat lastTouchX;
+@property(nonatomic) CGFloat lastVelocityX;
+@property(nonatomic) CGFloat renderedExpansion;
+@property(nonatomic) CGFloat renderedFillAlpha;
+@property(nonatomic) CGFloat targetFillAlpha;
+@property(nonatomic) CFTimeInterval touchBeganTime;
+@property(nonatomic) CFTimeInterval expandedUntil;
+@property(nonatomic) CFTimeInterval lastTouchTime;
+@property(nonatomic) CFTimeInterval lastTickTime;
+@property(nonatomic) CFTimeInterval animationStartedAt;
+@property(nonatomic,strong) CADisplayLink *displayLink;
+@property(nonatomic) CGFloat targetExpansion;
 @property(nonatomic,strong) NSMutableArray<AxsHomeBackdropGlassTestUIKitVisibilityRecord *> *hiddenViews;
+@property(nonatomic) BOOL originalClipsToBounds;
+@property(nonatomic) BOOL originalMasksToBounds;
+@property(nonatomic) BOOL hostClippingSnapshotValid;
 - (BOOL)axs_syncFromHost;
+- (void)axs_render;
+- (void)axs_startMotion;
+- (void)axs_stopMotion;
 - (void)axs_restore;
 @end
 
@@ -109,98 +231,185 @@ static BOOL AxsHomeBackdropGlassTestUIKitInstallHook(Class cls,SEL selector,IMP 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
         self.backgroundColor=UIColor.clearColor; self.clipsToBounds=NO; self.hiddenViews=[NSMutableArray array];
-        _track=[UIView new]; _track.userInteractionEnabled=NO; _track.layer.cornerRadius=3.0; [self addSubview:_track];
-        _fill=[UIView new]; _fill.userInteractionEnabled=NO; _fill.layer.cornerRadius=3.0; [self addSubview:_fill];
+        self.isAccessibilityElement=NO; self.accessibilityElementsHidden=YES;
+        _track=[UIView new]; _track.userInteractionEnabled=NO; _track.layer.cornerRadius=3.0; _track.clipsToBounds=YES; [self addSubview:_track];
+        _fill=[UIView new]; _fill.userInteractionEnabled=NO; _fill.layer.cornerRadius=3.0; [_track addSubview:_fill];
         _minimumImageView=[UIImageView new]; _minimumImageView.contentMode=UIViewContentModeScaleAspectFit; _minimumImageView.userInteractionEnabled=NO; [self addSubview:_minimumImageView];
         _maximumImageView=[UIImageView new]; _maximumImageView.contentMode=UIViewContentModeScaleAspectFit; _maximumImageView.userInteractionEnabled=NO; [self addSubview:_maximumImageView];
-        _contractedThumb=[[UIView alloc] initWithFrame:CGRectMake(0,0,37,24)]; _contractedThumb.userInteractionEnabled=NO;
-        _contractedThumb.layer.cornerRadius=12; _contractedThumb.layer.shadowOpacity=0.15f; _contractedThumb.layer.shadowRadius=5; [self addSubview:_contractedThumb];
-        _glassThumb=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:CGRectMake(0,0,58,38.333)];
-        if (_glassThumb) { _glassThumb.userInteractionEnabled=NO; _glassThumb.layer.cornerRadius=19.1665; _glassThumb.hidden=YES; [self addSubview:_glassThumb]; }
+        _contractedThumb=[[UIView alloc] initWithFrame:CGRectMake(0,0,36,24)]; _contractedThumb.userInteractionEnabled=NO;
+        _contractedThumb.backgroundColor=UIColor.whiteColor; _contractedThumb.layer.cornerRadius=12.0;
+        _contractedThumb.layer.shadowColor=UIColor.blackColor.CGColor; _contractedThumb.layer.shadowOpacity=0.12f; _contractedThumb.layer.shadowRadius=5.0; _contractedThumb.layer.shadowOffset=CGSizeZero; [self addSubview:_contractedThumb];
+        _glassThumb=[[AxsHomeBackdropGlassTestControlGlassView alloc] initWithFrame:CGRectMake(0,0,54,34)];
+        if (_glassThumb) { _glassThumb.userInteractionEnabled=NO; _glassThumb.layer.cornerRadius=17.0; _glassThumb.layer.shadowColor=UIColor.blackColor.CGColor; _glassThumb.layer.shadowOpacity=0.08f; _glassThumb.layer.shadowRadius=4.0; _glassThumb.hidden=YES; [self addSubview:_glassThumb]; }
     }
     return self;
 }
+- (void)axs_startMotion {
+    if (self.displayLink || !self.window) return;
+    self.lastTickTime=CACurrentMediaTime(); self.displayLink=AxsHomeBackdropGlassTestUIKitControlStart(self);
+}
+- (void)axs_stopMotion {
+    [self.displayLink invalidate]; self.displayLink=nil; self.lastTickTime=0;
+}
+- (void)dealloc { [self.displayLink invalidate]; }
+- (void)axs_restore {
+    [self axs_stopMotion]; self.dragging=NO; AxsHomeBackdropGlassTestUIKitRestoreVisibility(self.hiddenViews);
+    UISlider *host=self.host;
+    if (host && self.hostClippingSnapshotValid) {
+        if (!host.clipsToBounds) host.clipsToBounds=self.originalClipsToBounds;
+        if (!host.layer.masksToBounds) host.layer.masksToBounds=self.originalMasksToBounds;
+    }
+    self.hostClippingSnapshotValid=NO; self.hidden=YES; [self removeFromSuperview]; self.host=nil;
+}
 - (BOOL)axs_syncFromHost {
     UISlider *host=self.host;
-    if (!host || !host.window || !self.glassThumb) return NO;
+    if (!NSThread.isMainThread || !host || !host.window || !self.glassThumb) return NO;
     CGRect b=host.bounds; self.frame=b; self.enabled=host.enabled && host.userInteractionEnabled;
-    double min=host.minimumValue,max=host.maximumValue,value=host.value;
-    if (!isfinite(min)) min=0; if (!isfinite(max) || max<=min) max=min+1;
-    if (!isfinite(value)) value=min; value=fmax(min,fmin(max,value));
-    CGFloat width=CGRectGetWidth(b),height=CGRectGetHeight(b);
-    CGFloat leading=host.minimumValueImage ? 28.0 : 0.0;
-    CGFloat trailing=host.maximumValueImage ? 28.0 : 0.0;
-    self.thumbMinimumX=leading+18.5; self.thumbMaximumX=fmax(self.thumbMinimumX,width-trailing-18.5);
-    double t=(max>min)?(value-min)/(max-min):0; t=fmax(0.0,fmin(1.0,t));
-    CGFloat x=self.thumbMinimumX+(self.thumbMaximumX-self.thumbMinimumX)*t;
-    CGFloat trackX=leading,trackWidth=fmax(0.0,width-leading-trailing),trackY=(height-6.0)*0.5;
-    self.track.frame=CGRectMake(trackX,trackY,trackWidth,6.0); self.track.layer.cornerRadius=3.0;
-    CGFloat fillWidth=fmax(0.0,x-trackX);
-    self.fill.frame=CGRectMake(trackX,trackY,MIN(trackWidth,fillWidth),6.0); self.fill.layer.cornerRadius=3.0;
-    self.track.backgroundColor=host.maximumTrackTintColor ?: UIColor.quaternaryLabelColor;
-    self.fill.backgroundColor=host.minimumTrackTintColor ?: host.tintColor;
-    self.contractedThumb.backgroundColor=host.thumbTintColor ?: UIColor.whiteColor;
-    self.minimumImageView.image=host.minimumValueImage; self.minimumImageView.hidden=!host.minimumValueImage;
-    self.maximumImageView.image=host.maximumValueImage; self.maximumImageView.hidden=!host.maximumValueImage;
-    self.minimumImageView.frame=CGRectMake(0,(height-20.0)*0.5,20,20);
-    self.maximumImageView.frame=CGRectMake(width-20.0,(height-20.0)*0.5,20,20);
-    CGFloat cy=height*0.5;
-    self.contractedThumb.center=CGPointMake(x,cy);
-    self.glassThumb.frame=CGRectMake(0,0,58,38.333); self.glassThumb.layer.cornerRadius=19.1665;
-    self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
-    self.glassThumb.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration();
-    [self.glassThumb axs_homeBackdropUpdateForHost:self.glassThumb style:1];
-    BOOL ready=[self.glassThumb axs_homeBackdropNativeReady];
-    if (!ready) ready=[self.glassThumb axs_homeBackdropRebuildForHost:self.glassThumb style:1];
-    self.glassThumb.center=CGPointMake(x,cy);
-    self.glassThumb.hidden=!ready;
-    self.contractedThumb.hidden=ready;
-    self.accessibilityLabel=host.accessibilityLabel; self.accessibilityValue=host.accessibilityValue;
-    return ready;
+    self.thumbMinimumX=0; self.thumbMaximumX=0;
+    double minimum=host.minimumValue,maximum=host.maximumValue,value=host.value;
+    if (!isfinite(minimum)) minimum=0.0;
+    if (!isfinite(maximum) || maximum<=minimum) maximum=minimum+1.0;
+    if (!isfinite(value)) value=minimum;
+    value=fmax(minimum,fmin(maximum,value));
+    CGRect nativeTrack=[host trackRectForBounds:b];
+    CGRect minThumb=[host thumbRectForBounds:b trackRect:nativeTrack value:(float)minimum];
+    CGRect maxThumb=[host thumbRectForBounds:b trackRect:nativeTrack value:(float)maximum];
+    CGFloat minX=CGRectGetMidX(minThumb),maxX=CGRectGetMidX(maxThumb);
+    CGFloat trackX=CGRectGetMinX(nativeTrack),trackW=CGRectGetWidth(nativeTrack),trackY=CGRectGetMidY(nativeTrack)-3.0;
+    if (!isfinite(minX) || !isfinite(maxX) || fabs(maxX-minX)<1.0 || !isfinite(trackX) || !isfinite(trackW) || trackW<1.0 || !isfinite(trackY)) return NO;
+    self.thumbMinimumX=minX; self.thumbMaximumX=maxX;
+    CGFloat progress=(CGFloat)((value-minimum)/(maximum-minimum)); progress=AxsHomeBackdropGlassTestUIKitControlClamp(progress,0.0,1.0);
+    CGFloat canonicalX=minX+(maxX-minX)*progress;
+    CGFloat previousX=self.targetThumbX,previousProgress=self.targetProgress;
+    self.targetProgress=progress;
+    if (!self.dragging) self.targetThumbX=canonicalX;
+    self.track.frame=CGRectMake(trackX,trackY,trackW,6.0);
+    self.track.backgroundColor=host.maximumTrackTintColor ?: ([host.traitCollection userInterfaceStyle]==UIUserInterfaceStyleDark ? [UIColor colorWithWhite:1 alpha:0.24] : [UIColor colorWithWhite:0 alpha:0.20]);
+    UIColor *accent=host.minimumTrackTintColor ?: host.tintColor ?: UIColor.systemBlueColor;
+    self.fill.backgroundColor=accent;
+    self.minimumImageView.image=host.minimumValueImage; self.minimumImageView.hidden=(host.minimumValueImage==nil);
+    self.maximumImageView.image=host.maximumValueImage; self.maximumImageView.hidden=(host.maximumValueImage==nil);
+    CGFloat imageY=(CGRectGetHeight(b)-20.0)*0.5;
+    self.minimumImageView.frame=CGRectMake(0,imageY,20,20); self.maximumImageView.frame=CGRectMake(MAX(0,CGRectGetWidth(b)-20),imageY,20,20);
+    CGFloat active=(self.dragging || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;
+    self.targetExpansion=active;
+    CGFloat speed=active?MIN(fabs(self.lastVelocityX)/900.0,1.0):0.0,stretch=pow(speed,0.71);
+    CGFloat rawX=self.targetThumbX;
+    CGFloat overshoot=MAX(0.0,MAX(minX-rawX,rawX-maxX));
+    CGFloat edge=MIN(overshoot/16.0,1.0);
+    self.targetThumbSize=CGSizeMake(36.0+18.0*active+19.5*stretch+5.8*edge*active,
+                                    MAX(18.8,24.0+10.0*active-5.4*stretch-1.8*edge*active));
+    if (!self.renderedStateValid) {
+        self.renderedStateValid=YES; self.renderedThumbX=canonicalX; self.renderedProgress=progress;
+        self.renderedExpansion=0; self.renderedThumbSize=CGSizeMake(36,24);
+        self.targetThumbX=canonicalX; self.targetThumbSize=CGSizeMake(36,24); self.targetExpansion=0;
+        [self axs_render];
+    } else if (fabs(previousX-self.targetThumbX)>0.25 || fabs(previousProgress-self.targetProgress)>0.001 || self.dragging) {
+        [self axs_startMotion];
+    }
+    return YES;
 }
-- (void)axs_restore {
-    self.dragging=NO; AxsHomeBackdropGlassTestUIKitRestoreVisibility(self.hiddenViews);
-    self.hidden=YES; [self removeFromSuperview]; self.host=nil;
+- (void)axs_render {
+    CGFloat shownX=self.renderedThumbX,cy=CGRectGetMidY(self.bounds);
+    CGFloat shownProgress=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedProgress,0.0,1.0);
+    CGFloat trackX=CGRectGetMinX(self.track.frame),trackW=CGRectGetWidth(self.track.frame);
+    CGFloat fillStart=self.thumbMinimumX<=self.thumbMaximumX ? trackX : trackX+trackW;
+    CGFloat fillEnd=self.thumbMinimumX<=self.thumbMaximumX ? (self.thumbMinimumX+(self.thumbMaximumX-self.thumbMinimumX)*shownProgress) : (self.thumbMinimumX+(self.thumbMaximumX-self.thumbMinimumX)*shownProgress);
+    CGFloat fillX=MIN(fillStart,fillEnd),fillWidth=MIN(trackW,fabs(fillEnd-fillStart));
+    self.fill.frame=CGRectMake(fillX-trackX,0,MAX(0.0,fillWidth),CGRectGetHeight(self.track.bounds));
+    CGSize size=self.renderedThumbSize; size.width=MAX(2.0,size.width); size.height=MAX(2.0,size.height);
+    BOOL geometryChanged=fabs(self.glassThumb.bounds.size.width-size.width)>0.25 || fabs(self.glassThumb.bounds.size.height-size.height)>0.25;
+    self.contractedThumb.bounds=CGRectMake(0,0,36,24); self.contractedThumb.center=CGPointMake(shownX,cy); self.contractedThumb.layer.cornerRadius=12.0;
+    self.glassThumb.bounds=CGRectMake(0,0,size.width,size.height); self.glassThumb.center=CGPointMake(shownX,cy);
+    self.glassThumb.layer.cornerRadius=size.height*0.5; self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
+    if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
+    CGFloat expansion=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedExpansion,0.0,1.0);
+    self.glassThumb.alpha=expansion; self.glassThumb.hidden=!self.glassReady || expansion<0.01;
+    self.contractedThumb.alpha=1.0-expansion; self.contractedThumb.hidden=expansion>0.995;
 }
-- (void)layoutSubviews { [super layoutSubviews]; (void)[self axs_syncFromHost]; }
-- (CGFloat)axs_valueForX:(CGFloat)x {
-    UISlider *host=self.host; if (!host) return 0;
-    CGFloat lo=self.thumbMinimumX,hi=self.thumbMaximumX;
-    double t=hi>lo ? (x-lo)/(hi-lo) : 0; t=fmax(0.0,fmin(1.0,t));
-    return (CGFloat)(host.minimumValue+(host.maximumValue-host.minimumValue)*t);
+- (void)axs_homeBackdropControlTick:(CADisplayLink *)link {
+    if (!self.window || !self.host) { [self axs_stopMotion]; return; }
+    CFTimeInterval now=CACurrentMediaTime(),dt=self.lastTickTime>0 ? now-self.lastTickTime : 1.0/60.0;
+    if (!self.dragging && self.expandedUntil>0 && now>=self.expandedUntil) {
+        self.expandedUntil=0; self.targetExpansion=0; self.lastVelocityX=0; self.targetThumbSize=CGSizeMake(36,24);
+    }
+    self.lastTickTime=now; CGFloat factor=(CGFloat)MIN(MAX(dt*60.0,0.35),1.4);
+    CGFloat posAmount=(self.dragging?0.21:0.14)*factor,sizeAmount=(self.dragging?0.25:0.15)*factor;
+    self.renderedThumbX=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedThumbX,self.targetThumbX,posAmount);
+    self.renderedProgress=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedProgress,self.targetProgress,posAmount);
+    self.renderedExpansion=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedExpansion,self.targetExpansion,sizeAmount);
+    self.renderedThumbSize=CGSizeMake(AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedThumbSize.width,self.targetThumbSize.width,sizeAmount),
+                                      AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedThumbSize.height,self.targetThumbSize.height,sizeAmount));
+    [self axs_render];
+    if (!self.dragging && fabs(self.renderedExpansion-self.targetExpansion)<0.01 && fabs(self.renderedThumbX-self.targetThumbX)<0.25 && fabs(self.renderedThumbSize.width-self.targetThumbSize.width)<0.25) {
+        self.renderedExpansion=self.targetExpansion; self.renderedThumbSize=self.targetThumbSize; self.renderedThumbX=self.targetThumbX; self.renderedProgress=self.targetProgress;
+        [self axs_render]; [self axs_stopMotion];
+    }
 }
-- (void)axs_applyTouch:(UITouch *)touch sendValue:(BOOL)sendValue {
-    UISlider *host=self.host; if (!host || !host.enabled) return;
-    CGFloat x=[touch locationInView:self].x; float value=(float)[self axs_valueForX:x];
-    if (fabsf(host.value-value)>0.000001f) {
-        [host setValue:value animated:NO];
-        if (sendValue && host.continuous) [host sendActionsForControlEvents:UIControlEventValueChanged];
+- (void)layoutSubviews {
+    [super layoutSubviews]; if (!self.track) return;
+    for (UIView *child in self.subviews.copy) {
+        if (child==self.track || child==self.contractedThumb || child==self.glassThumb || child==self.minimumImageView || child==self.maximumImageView) continue;
+        AxsHomeBackdropGlassTestUIKitHideView(self.hiddenViews,child);
     }
     (void)[self axs_syncFromHost];
 }
+- (CGFloat)axs_visualCenterForTouch:(CGFloat)x {
+    CGFloat raw=x-self.touchOffsetX,edge=0.0;
+    if (raw<self.thumbMinimumX) edge=self.thumbMinimumX-raw;
+    else if (raw>self.thumbMaximumX) edge=raw-self.thumbMaximumX;
+    if (edge<=0.0) return raw;
+    CGFloat bound=raw<self.thumbMinimumX?self.thumbMinimumX:self.thumbMaximumX;
+    CGFloat direction=raw<self.thumbMinimumX?-1.0:1.0;
+    return bound+direction*sqrt(edge)*1.24;
+}
+- (void)axs_applyTouch:(UITouch *)touch sendContinuous:(BOOL)sendContinuous {
+    UISlider *host=self.host; if (!host || !host.enabled || !touch) return;
+    CGFloat x=[touch locationInView:self].x,visual=[self axs_visualCenterForTouch:x];
+    CGFloat raw=x-self.touchOffsetX,progress=(raw-self.thumbMinimumX)/(self.thumbMaximumX-self.thumbMinimumX);
+    progress=AxsHomeBackdropGlassTestUIKitControlClamp(progress,0.0,1.0);
+    float value=(float)(host.minimumValue+(host.maximumValue-host.minimumValue)*progress);
+    if (fabsf(host.value-value)>0.000001f) {
+        [host setValue:value animated:NO];
+        if (sendContinuous && host.continuous && fabsf(value-self.lastSentValue)>0.000001f) {
+            [host sendActionsForControlEvents:UIControlEventValueChanged]; self.lastSentValue=value;
+        }
+    }
+    self.targetProgress=progress; self.targetThumbX=visual; self.targetExpansion=1.0;
+    (void)[self axs_syncFromHost]; self.targetThumbX=visual; [self axs_startMotion];
+}
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (!self.enabled || !self.host) return NO;
-    self.dragging=YES; [self.host sendActionsForControlEvents:UIControlEventTouchDown];
-    (void)[self axs_syncFromHost]; return YES;
+    (void)event; UISlider *host=self.host;
+    if (!self.enabled || !host || !host.enabled || !touch) return NO;
+    CGFloat x=[touch locationInView:self].x;
+    self.dragging=YES; self.startingValue=host.value; self.lastSentValue=host.value;
+    self.lastTouchX=x; self.lastTouchTime=CACurrentMediaTime(); self.lastVelocityX=0.0;
+    self.touchOffsetX=fabs(x-self.renderedThumbX)<=20.0 ? x-self.renderedThumbX : 0.0;
+    self.expandedUntil=CACurrentMediaTime()+0.12; self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(54,34);
+    [host sendActionsForControlEvents:UIControlEventTouchDown]; [self axs_startMotion]; return YES;
 }
 - (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (!self.dragging || !self.host) return NO;
-    CGFloat x=[touch locationInView:self].x;
-    [self.host sendActionsForControlEvents:(x>=0 && x<=CGRectGetWidth(self.bounds)) ? UIControlEventTouchDragInside : UIControlEventTouchDragOutside];
-    [self axs_applyTouch:touch sendValue:YES]; return YES;
+    (void)event; if (!self.dragging || !self.host || !touch) return NO;
+    CGFloat x=[touch locationInView:self].x; CFTimeInterval now=CACurrentMediaTime(),dt=now-self.lastTouchTime;
+    if (dt>0.001) self.lastVelocityX=self.lastVelocityX*0.35+((x-self.lastTouchX)/dt)*0.65;
+    self.lastTouchX=x; self.lastTouchTime=now;
+    [self.host sendActionsForControlEvents:AxsHomeBackdropGlassTestUIKitControlInside(self,touch)?UIControlEventTouchDragInside:UIControlEventTouchDragOutside];
+    [self axs_applyTouch:touch sendContinuous:YES]; return YES;
 }
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (!self.dragging || !self.host) return;
-    UISlider *host=self.host; [self axs_applyTouch:touch sendValue:NO];
-    if (!host.continuous) [host sendActionsForControlEvents:UIControlEventValueChanged];
-    CGFloat x=[touch locationInView:self].x;
-    [host sendActionsForControlEvents:(x>=0 && x<=CGRectGetWidth(self.bounds)) ? UIControlEventTouchUpInside : UIControlEventTouchUpOutside];
-    self.dragging=NO; [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ self.glassThumb.hidden=YES; self.contractedThumb.hidden=NO; } completion:nil];
-    (void)[self axs_syncFromHost];
+    (void)event; if (!self.dragging || !self.host) return;
+    UISlider *host=self.host; if (touch) [self axs_applyTouch:touch sendContinuous:YES];
+    if (!host.continuous && fabsf(host.value-self.startingValue)>0.000001f) [host sendActionsForControlEvents:UIControlEventValueChanged];
+    else if (host.continuous && fabsf(host.value-self.lastSentValue)>0.000001f) [host sendActionsForControlEvents:UIControlEventValueChanged];
+    [host sendActionsForControlEvents:AxsHomeBackdropGlassTestUIKitControlInside(self,touch)?UIControlEventTouchUpInside:UIControlEventTouchUpOutside];
+    self.dragging=NO; self.expandedUntil=CACurrentMediaTime()+0.08; self.targetExpansion=1.0;
+    [self axs_syncFromHost]; self.targetExpansion=1.0; [self axs_startMotion];
 }
 - (void)cancelTrackingWithEvent:(UIEvent *)event {
-    if (self.host) [self.host sendActionsForControlEvents:UIControlEventTouchCancel];
-    self.dragging=NO; self.glassThumb.hidden=YES; self.contractedThumb.hidden=NO; (void)[self axs_syncFromHost];
+    (void)event; UISlider *host=self.host;
+    if (host) { [host sendActionsForControlEvents:UIControlEventTouchCancel]; [host setValue:self.startingValue animated:NO]; }
+    self.dragging=NO; self.targetThumbX=self.thumbMinimumX+(self.thumbMaximumX-self.thumbMinimumX)*self.targetProgress;
+    self.targetExpansion=0.0; self.expandedUntil=0; [self axs_startMotion];
 }
 @end
 
@@ -208,74 +417,159 @@ static BOOL AxsHomeBackdropGlassTestUIKitInstallHook(Class cls,SEL selector,IMP 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
         self.backgroundColor=UIColor.clearColor; self.clipsToBounds=NO; self.hiddenViews=[NSMutableArray array];
-        _track=[UIView new]; _track.userInteractionEnabled=NO; [self addSubview:_track];
-        _contractedThumb=[UIView new]; _contractedThumb.userInteractionEnabled=NO; [self addSubview:_contractedThumb];
-        _glassThumb=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:CGRectMake(0,0,58,38.333)];
-        if (_glassThumb) { _glassThumb.userInteractionEnabled=NO; _glassThumb.layer.cornerRadius=19.1665; _glassThumb.hidden=YES; [self addSubview:_glassThumb]; }
+        self.isAccessibilityElement=NO; self.accessibilityElementsHidden=YES;
+        _track=[UIView new]; _track.userInteractionEnabled=NO; _track.layer.cornerRadius=14.0; _track.clipsToBounds=YES; [self addSubview:_track];
+        _fill=[UIView new]; _fill.userInteractionEnabled=NO; _fill.layer.cornerRadius=14.0; [_track addSubview:_fill];
+        _contractedThumb=[[UIView alloc] initWithFrame:CGRectMake(0,0,36,24)]; _contractedThumb.userInteractionEnabled=NO;
+        _contractedThumb.backgroundColor=UIColor.whiteColor; _contractedThumb.layer.cornerRadius=12.0;
+        _contractedThumb.layer.shadowColor=UIColor.blackColor.CGColor; _contractedThumb.layer.shadowOpacity=0.12; _contractedThumb.layer.shadowRadius=5.0; _contractedThumb.layer.shadowOffset=CGSizeZero; [self addSubview:_contractedThumb];
+        _glassThumb=[[AxsHomeBackdropGlassTestControlGlassView alloc] initWithFrame:CGRectMake(0,0,54,34)];
+        if (_glassThumb) { _glassThumb.userInteractionEnabled=NO; _glassThumb.layer.cornerRadius=17.0; _glassThumb.layer.shadowColor=UIColor.blackColor.CGColor; _glassThumb.layer.shadowOpacity=0.08; _glassThumb.layer.shadowRadius=4.0; _glassThumb.layer.shadowOffset=CGSizeZero; _glassThumb.hidden=YES; [self addSubview:_glassThumb]; }
     }
     return self;
 }
+- (void)axs_startMotion {
+    if (self.displayLink || !self.window) return;
+    self.lastTickTime=CACurrentMediaTime(); self.displayLink=AxsHomeBackdropGlassTestUIKitControlStart(self);
+}
+- (void)axs_stopMotion {
+    [self.displayLink invalidate]; self.displayLink=nil; self.lastTickTime=0;
+}
+- (void)dealloc { [self.displayLink invalidate]; }
+- (void)axs_restore {
+    [self axs_stopMotion]; self.dragging=NO; AxsHomeBackdropGlassTestUIKitRestoreVisibility(self.hiddenViews);
+    UISwitch *host=self.host;
+    if (host && self.hostClippingSnapshotValid) {
+        if (!host.clipsToBounds) host.clipsToBounds=self.originalClipsToBounds;
+        if (!host.layer.masksToBounds) host.layer.masksToBounds=self.originalMasksToBounds;
+    }
+    self.hostClippingSnapshotValid=NO; self.hidden=YES; [self removeFromSuperview]; self.host=nil;
+}
 - (BOOL)axs_syncFromHost {
     UISwitch *host=self.host;
-    if (!host || !host.window || !self.glassThumb) return NO;
-    CGRect b=host.bounds; CGFloat width=MAX(CGRectGetWidth(b),63.0); CGFloat height=MAX(CGRectGetHeight(b),28.0);
+    if (!NSThread.isMainThread || !host || !host.window || !self.glassThumb) return NO;
+    BOOL firstState=!self.renderedStateInitialized;
+    CGRect b=host.bounds; CGFloat width=MAX(CGRectGetWidth(b),63.0),height=MAX(CGRectGetHeight(b),28.0);
     self.bounds=CGRectMake(0,0,width,height); self.center=CGPointMake(CGRectGetMidX(b),CGRectGetMidY(b));
-    self.enabled=host.enabled && host.userInteractionEnabled; self.on=host.isOn;
-    CGFloat trackX=(width-63.0)*0.5,trackY=(height-28.0)*0.5;
-    self.minimumX=trackX+20.5; self.maximumX=trackX+63.0-20.5;
-    self.track.frame=CGRectMake(trackX,trackY,63.0,28.0); self.track.layer.cornerRadius=14.0;
-    self.track.backgroundColor=host.isOn ? (host.onTintColor ?: UIColor.systemGreenColor) : UIColor.tertiaryLabelColor;
-    CGFloat thumbWidth=37.0,thumbHeight=24.0;
-    CGFloat x=host.isOn ? self.maximumX : self.minimumX;
-    self.contractedThumb.frame=CGRectMake(0,0,thumbWidth,thumbHeight); self.contractedThumb.layer.cornerRadius=12.0;
-    self.contractedThumb.center=CGPointMake(x,height*0.5); self.contractedThumb.backgroundColor=host.thumbTintColor ?: UIColor.whiteColor;
-    self.glassThumb.frame=CGRectMake(0,0,58.0,38.333); self.glassThumb.layer.cornerRadius=19.1665; self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
-    self.glassThumb.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration();
-    [self.glassThumb axs_homeBackdropUpdateForHost:self.glassThumb style:1];
-    BOOL ready=[self.glassThumb axs_homeBackdropNativeReady];
-    if (!ready) ready=[self.glassThumb axs_homeBackdropRebuildForHost:self.glassThumb style:1];
-    self.glassThumb.center=CGPointMake(x,height*0.5);
-    self.glassThumb.hidden=!ready; self.contractedThumb.hidden=ready;
-    self.accessibilityLabel=host.accessibilityLabel; self.accessibilityValue=host.accessibilityValue;
-    return ready;
-}
-- (void)axs_restore {
-    self.dragging=NO; AxsHomeBackdropGlassTestUIKitRestoreVisibility(self.hiddenViews);
-    self.hidden=YES; [self removeFromSuperview]; self.host=nil;
-}
-- (void)layoutSubviews { [super layoutSubviews]; (void)[self axs_syncFromHost]; }
-- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (!self.enabled || !self.host) return NO;
-    self.dragging=YES; self.moved=NO; self.startX=[touch locationInView:self].x; self.startOn=self.host.isOn;
-    [self.host sendActionsForControlEvents:UIControlEventTouchDown]; (void)[self axs_syncFromHost]; return YES;
-}
-- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (!self.dragging || !self.host) return NO;
-    CGFloat x=[touch locationInView:self].x;
-    if (fabs(x-self.startX)>4.0) self.moved=YES;
-    if (self.moved) {
-        BOOL on=x >= (self.minimumX+self.maximumX)*0.5;
-        if (on!=self.host.isOn) {
-            [self.host setOn:on animated:NO];
-            [self.host sendActionsForControlEvents:UIControlEventValueChanged];
-        }
-        (void)[self axs_syncFromHost];
+    self.enabled=host.enabled && host.userInteractionEnabled;
+    CGFloat trackX=(width-63.0)*0.5; self.minimumX=trackX+20.5; self.maximumX=trackX+42.5;
+    BOOL stateChanged=!firstState && self.renderedOn!=host.isOn;
+    self.renderedOn=host.isOn; self.renderedStateInitialized=YES;
+    CGFloat fillAlpha=host.isOn?1.0:0.0;
+    UIColor *trackColor=([self.traitCollection userInterfaceStyle]==UIUserInterfaceStyleDark)?[UIColor colorWithWhite:1 alpha:0.18]:[UIColor colorWithWhite:0.20 alpha:0.10];
+    UIColor *accent=host.onTintColor ?: UIColor.systemGreenColor;
+    self.track.frame=CGRectMake(trackX,(height-28.0)*0.5,63.0,28.0); self.track.layer.cornerRadius=14.0; self.track.backgroundColor=trackColor;
+    self.fill.frame=self.track.bounds; self.fill.layer.cornerRadius=14.0; self.fill.backgroundColor=[accent colorWithAlphaComponent:([self.traitCollection userInterfaceStyle]==UIUserInterfaceStyleDark?0.78:0.92)];
+    CGFloat wanted=host.isOn?self.maximumX:self.minimumX;
+    if (!self.dragging) { self.targetProgress=host.isOn?1.0:0.0; self.targetThumbX=wanted; }
+    self.targetExpansion=(self.dragging || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;
+    self.targetFillAlpha=fillAlpha;
+    if (firstState) {
+        self.renderedProgress=self.targetProgress; self.renderedFillAlpha=fillAlpha; self.renderedThumbX=wanted;
+        self.renderedExpansion=0.0; self.renderedThumbSize=CGSizeMake(36,24);
     }
-    [self.host sendActionsForControlEvents:(x>=0 && x<=CGRectGetWidth(self.bounds)) ? UIControlEventTouchDragInside : UIControlEventTouchDragOutside];
+    CGFloat speed=self.dragging?MIN(fabs(self.lastVelocityX)/900.0,1.0):0.0;
+    CGFloat stretch=pow(speed,0.71);
+    self.targetThumbSize=CGSizeMake(36.0+18.0*self.targetExpansion+19.5*stretch,
+                                    MAX(18.8,24.0+10.0*self.targetExpansion-5.4*stretch));
+    if (!self.glassReady || self.glassThumb.bounds.size.width<2) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
+    [self axs_render];
+    if (stateChanged || self.dragging || self.targetExpansion>0.0 || fabs(self.renderedThumbX-wanted)>0.25) [self axs_startMotion];
     return YES;
 }
+- (void)axs_render {
+    CGFloat center=self.renderedThumbX;
+    if (!self.renderedStateInitialized) center=self.host.isOn?self.maximumX:self.minimumX;
+    CGFloat expansion=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedExpansion,0,1);
+    CGFloat fillAlpha=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedFillAlpha,0,1);
+    CGSize size=self.renderedThumbSize; size.width=MAX(2.0,size.width); size.height=MAX(2.0,size.height);
+    BOOL geometryChanged=fabs(self.glassThumb.bounds.size.width-size.width)>0.25 || fabs(self.glassThumb.bounds.size.height-size.height)>0.25;
+    self.fill.alpha=fillAlpha;
+    self.contractedThumb.bounds=CGRectMake(0,0,36,24); self.contractedThumb.center=CGPointMake(center,CGRectGetMidY(self.bounds));
+    self.glassThumb.bounds=CGRectMake(0,0,size.width,size.height); self.glassThumb.center=CGPointMake(center,CGRectGetMidY(self.bounds));
+    self.glassThumb.layer.cornerRadius=size.height*0.5; self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
+    if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
+    self.glassThumb.alpha=expansion; self.glassThumb.hidden=!self.glassReady || expansion<0.01;
+    self.contractedThumb.alpha=1.0-expansion; self.contractedThumb.hidden=expansion>0.995;
+}
+- (void)axs_homeBackdropControlTick:(CADisplayLink *)link {
+    (void)link;
+    if (!self.window || !self.host) { [self axs_stopMotion]; return; }
+    CFTimeInterval now=CACurrentMediaTime(),dt=self.lastTickTime>0?now-self.lastTickTime:1.0/60.0; self.lastTickTime=now;
+    CGFloat factor=(CGFloat)MIN(MAX(dt*60.0,0.35),1.4),position=(self.dragging?0.21:0.14)*factor,size=(self.dragging?0.25:0.15)*factor;
+    if (!self.dragging && self.expandedUntil>0 && now>=self.expandedUntil) {
+        self.expandedUntil=0; self.targetExpansion=0; self.lastVelocityX=0; self.targetThumbSize=CGSizeMake(36,24);
+    }
+    CGFloat targetCenter=self.dragging?self.targetThumbX:(self.minimumX+(self.maximumX-self.minimumX)*self.targetProgress);
+    self.renderedThumbX=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedThumbX,targetCenter,position);
+    self.renderedProgress=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedProgress,self.targetProgress,position);
+    self.renderedExpansion=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedExpansion,self.targetExpansion,size);
+    self.renderedFillAlpha=AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedFillAlpha,self.targetFillAlpha,MIN(1.0,dt/0.10));
+    self.renderedThumbSize=CGSizeMake(AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedThumbSize.width,self.targetThumbSize.width,size),AxsHomeBackdropGlassTestUIKitControlLerp(self.renderedThumbSize.height,self.targetThumbSize.height,size));
+    [self axs_render];
+    if (!self.dragging && fabs(self.renderedExpansion-self.targetExpansion)<0.01 && fabs(self.renderedThumbX-targetCenter)<0.25 && fabs(self.renderedThumbSize.width-self.targetThumbSize.width)<0.25) {
+        self.renderedExpansion=self.targetExpansion; self.renderedProgress=self.targetProgress; self.renderedThumbX=targetCenter; self.renderedThumbSize=self.targetThumbSize; self.renderedFillAlpha=self.targetFillAlpha; [self axs_render]; [self axs_stopMotion];
+    }
+}
+- (void)layoutSubviews {
+    [super layoutSubviews]; if (!self.track) return;
+    for (UIView *child in self.subviews.copy) if (child!=self.track && child!=self.contractedThumb && child!=self.glassThumb) AxsHomeBackdropGlassTestUIKitHideView(self.hiddenViews,child);
+    (void)[self axs_syncFromHost];
+}
+- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    (void)event; if (!self.host || !self.enabled || !touch) return NO;
+    CGFloat x=[touch locationInView:self].x; CFTimeInterval now=CACurrentMediaTime();
+    self.pressed=YES; self.dragging=NO; self.moved=NO; self.startX=x; self.startOn=self.host.isOn;
+    self.startThumbCenterX=self.startOn?self.maximumX:self.minimumX; self.touchBeganTime=now;
+    self.lastTouchX=x; self.lastVelocityX=0; self.lastTouchTime=now; self.expandedUntil=0;
+    [self.host sendActionsForControlEvents:UIControlEventTouchDown]; return YES;
+}
+- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
+    (void)event; if (!self.pressed || !self.host || !touch) return NO;
+    CGFloat x=[touch locationInView:self].x; CFTimeInterval now=CACurrentMediaTime(),dt=now-self.touchBeganTime,sample=now-self.lastTouchTime;
+    if (sample>0.001) self.lastVelocityX=self.lastVelocityX*0.35+((x-self.lastTouchX)/sample)*0.65;
+    self.lastTouchX=x; self.lastTouchTime=now;
+    CGFloat delta=x-self.startX,proposed=self.startThumbCenterX+delta;
+    if (fabs(delta)>4.0) { self.moved=YES; self.dragging=YES; }
+    else if (dt>=0.15) self.dragging=YES;
+    CGFloat rawProgress=(proposed-self.minimumX)/MAX(self.maximumX-self.minimumX,1.0);
+    self.targetProgress=AxsHomeBackdropGlassTestUIKitControlClamp(rawProgress,0.0,1.0);
+    CGFloat visual=proposed,edge=0.0;
+    if (proposed<self.minimumX) edge=self.minimumX-proposed; else if (proposed>self.maximumX) edge=proposed-self.maximumX;
+    if (edge>0) { CGFloat bound=proposed<self.minimumX?self.minimumX:self.maximumX; CGFloat sign=proposed<self.minimumX?-1.0:1.0; visual=bound+sign*sqrt(edge)*1.24; }
+    self.targetThumbX=visual;
+    CGFloat speed=MIN(fabs(self.lastVelocityX)/900.0,1.0),stretch=pow(speed,0.71),overshoot=MIN(edge/16.0,1.0);
+    self.targetExpansion=self.dragging?1.0:0.0;
+    self.targetThumbSize=CGSizeMake(36+18*self.targetExpansion+19.5*stretch+5.8*overshoot,
+                                    MAX(18.8,24+10*self.targetExpansion-5.4*stretch-1.8*overshoot));
+    CGFloat thresholdProgress=AxsHomeBackdropGlassTestUIKitControlClamp(rawProgress,0.0,1.0);
+    BOOL next=thresholdProgress>=0.5;
+    if (next!=self.host.isOn) { [self.host setOn:next animated:NO]; [self.host sendActionsForControlEvents:UIControlEventValueChanged]; }
+    [self.host sendActionsForControlEvents:AxsHomeBackdropGlassTestUIKitControlInside(self,touch)?UIControlEventTouchDragInside:UIControlEventTouchDragOutside];
+    [self axs_startMotion]; return YES;
+}
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if (!self.dragging || !self.host) return;
-    UISwitch *host=self.host; CGFloat x=[touch locationInView:self].x; BOOL old=host.isOn;
-    if (!self.moved) [host setOn:!old animated:YES];
-    else [host setOn:(x >= (self.minimumX+self.maximumX)*0.5) animated:YES];
-    if (host.isOn!=old) [host sendActionsForControlEvents:UIControlEventValueChanged];
-    [host sendActionsForControlEvents:(x>=0 && x<=CGRectGetWidth(self.bounds)) ? UIControlEventTouchUpInside : UIControlEventTouchUpOutside];
-    self.dragging=NO; self.moved=NO; (void)[self axs_syncFromHost];
+    (void)event; if (!self.pressed || !self.host) return;
+    UISwitch *host=self.host; BOOL old=host.isOn; BOOL tap=!self.moved;
+    CGFloat x=touch?[touch locationInView:self].x:self.startX;
+    CGFloat progress=AxsHomeBackdropGlassTestUIKitControlClamp((self.startThumbCenterX+(x-self.startX)-self.minimumX)/MAX(self.maximumX-self.minimumX,1.0),0.0,1.0);
+    BOOL next=tap?!old:(progress>=0.5);
+    if (next!=old) { [host setOn:next animated:NO]; [host sendActionsForControlEvents:UIControlEventValueChanged]; }
+    self.pressed=NO; self.moved=NO; self.dragging=NO; self.expandedUntil=CACurrentMediaTime()+0.22;
+    self.targetProgress=host.isOn?1.0:0.0; self.targetThumbX=host.isOn?self.maximumX:self.minimumX; self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(54,34);
+    [host sendActionsForControlEvents:AxsHomeBackdropGlassTestUIKitControlInside(self,touch)?UIControlEventTouchUpInside:UIControlEventTouchUpOutside];
+    [self axs_startMotion]; [self axs_syncFromHost];
+    __weak typeof(self) weakSelf=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.23*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        __strong typeof(weakSelf) strongSelf=weakSelf;
+        if (!strongSelf || strongSelf.pressed || CACurrentMediaTime()<strongSelf.expandedUntil) return;
+        strongSelf.targetExpansion=0; strongSelf.targetThumbSize=CGSizeMake(36,24); strongSelf.expandedUntil=0; [strongSelf axs_startMotion];
+    });
 }
 - (void)cancelTrackingWithEvent:(UIEvent *)event {
-    if (self.host) [self.host sendActionsForControlEvents:UIControlEventTouchCancel];
-    self.dragging=NO; self.moved=NO; (void)[self axs_syncFromHost];
+    (void)event; UISwitch *host=self.host; if (host) [host sendActionsForControlEvents:UIControlEventTouchCancel];
+    self.pressed=NO; self.dragging=NO; self.moved=NO; self.targetProgress=host.isOn?1.0:0.0;
+    self.targetThumbX=host.isOn?self.maximumX:self.minimumX; self.expandedUntil=0; self.targetExpansion=0; self.targetThumbSize=CGSizeMake(36,24); [self axs_startMotion];
 }
 @end
 
@@ -283,27 +577,17 @@ static BOOL AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(NSString *key) {
     return AxsHomeBackdropGlassTestUIKitFeatureEnabled(key);
 }
 static void AxsHomeBackdropGlassTestUIKitHideSliderNative(UISlider *host,AxsHomeBackdropGlassTestUIKitControlSlider *overlay) {
+    if (!host || !overlay) return;
     for (UIView *child in host.subviews.copy) {
         if (child==overlay || AxsHomeBackdropGlassTestUIKitOwnControlView(child)) continue;
-        NSString *name=NSStringFromClass(object_getClass(child));
-        BOOL known=[name containsString:@"Slider"] || [name containsString:@"Track"] ||
-            [name containsString:@"Thumb"] || [name containsString:@"Fluid"] ||
-            [name hasPrefix:@"_"] || [child isKindOfClass:UIVisualEffectView.class];
-        if (known) AxsHomeBackdropGlassTestUIKitHideView(overlay.hiddenViews,child);
+        AxsHomeBackdropGlassTestUIKitHideView(overlay.hiddenViews,child);
     }
 }
 static void AxsHomeBackdropGlassTestUIKitHideSwitchNative(UISwitch *host,AxsHomeBackdropGlassTestUIKitControlSwitch *overlay) {
-    Ivar ivar=class_getInstanceVariable([host class],"_visualElement");
-    id value=ivar && ivar_getTypeEncoding(ivar)[0]=='@' ? object_getIvar(host,ivar) : nil;
-    if ([value isKindOfClass:UIView.class] && value!=overlay)
-        AxsHomeBackdropGlassTestUIKitHideView(overlay.hiddenViews,(UIView *)value);
-    else {
-        for (UIView *child in host.subviews.copy) {
-            if (child==overlay || AxsHomeBackdropGlassTestUIKitOwnControlView(child)) continue;
-            NSString *name=NSStringFromClass(object_getClass(child));
-            if ([name containsString:@"Switch"] || [name containsString:@"Visual"] || [name hasPrefix:@"_"])
-                AxsHomeBackdropGlassTestUIKitHideView(overlay.hiddenViews,child);
-        }
+    if (!host || !overlay) return;
+    for (UIView *child in host.subviews.copy) {
+        if (child==overlay || AxsHomeBackdropGlassTestUIKitOwnControlView(child)) continue;
+        AxsHomeBackdropGlassTestUIKitHideView(overlay.hiddenViews,child);
     }
 }
 static void AxsHomeBackdropGlassTestUIKitRestoreSlider(UISlider *host) {
@@ -315,22 +599,30 @@ static void AxsHomeBackdropGlassTestUIKitRestoreSwitch(UISwitch *host) {
     if (overlay) { [overlay axs_restore]; objc_setAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSwitchOverlayKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
 }
 static void AxsHomeBackdropGlassTestUIKitReconcileSlider(UISlider *host) {
-    if (!host) return;
+    if (!host || [host isKindOfClass:AxsHomeBackdropGlassTestUIKitControlSlider.class]) return;
     if (!AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(@"sliderEnabled") || !host.window || host.hidden || host.alpha<0.01) { AxsHomeBackdropGlassTestUIKitRestoreSlider(host); return; }
     AxsHomeBackdropGlassTestUIKitControlSlider *overlay=objc_getAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSliderOverlayKey);
-    if (!overlay) { overlay=[[AxsHomeBackdropGlassTestUIKitControlSlider alloc] initWithFrame:host.bounds]; overlay.host=host; objc_setAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSliderOverlayKey,overlay,OBJC_ASSOCIATION_RETAIN_NONATOMIC); [AxsHomeBackdropGlassTestUIKitSliderHosts addObject:host]; }
-    overlay.host=host;
+    if (!overlay) {
+        overlay=[[AxsHomeBackdropGlassTestUIKitControlSlider alloc] initWithFrame:host.bounds]; overlay.host=host;
+        overlay.originalClipsToBounds=host.clipsToBounds; overlay.originalMasksToBounds=host.layer.masksToBounds; overlay.hostClippingSnapshotValid=YES;
+        objc_setAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSliderOverlayKey,overlay,OBJC_ASSOCIATION_RETAIN_NONATOMIC); [AxsHomeBackdropGlassTestUIKitSliderHosts addObject:host];
+    }
+    overlay.host=host; host.clipsToBounds=NO; host.layer.masksToBounds=NO;
     if (overlay.superview!=host) [host addSubview:overlay];
     BOOL ready=[overlay axs_syncFromHost];
     if (!ready) { AxsHomeBackdropGlassTestUIKitRestoreSlider(host); return; }
     AxsHomeBackdropGlassTestUIKitHideSliderNative(host,overlay); overlay.hidden=NO; [host bringSubviewToFront:overlay];
 }
 static void AxsHomeBackdropGlassTestUIKitReconcileSwitch(UISwitch *host) {
-    if (!host) return;
+    if (!host || [host isKindOfClass:AxsHomeBackdropGlassTestUIKitControlSwitch.class]) return;
     if (!AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(@"switchEnabled") || !host.window || host.hidden || host.alpha<0.01) { AxsHomeBackdropGlassTestUIKitRestoreSwitch(host); return; }
     AxsHomeBackdropGlassTestUIKitControlSwitch *overlay=objc_getAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSwitchOverlayKey);
-    if (!overlay) { overlay=[[AxsHomeBackdropGlassTestUIKitControlSwitch alloc] initWithFrame:host.bounds]; overlay.host=host; objc_setAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSwitchOverlayKey,overlay,OBJC_ASSOCIATION_RETAIN_NONATOMIC); [AxsHomeBackdropGlassTestUIKitSwitchHosts addObject:host]; }
-    overlay.host=host;
+    if (!overlay) {
+        overlay=[[AxsHomeBackdropGlassTestUIKitControlSwitch alloc] initWithFrame:host.bounds]; overlay.host=host;
+        overlay.originalClipsToBounds=host.clipsToBounds; overlay.originalMasksToBounds=host.layer.masksToBounds; overlay.hostClippingSnapshotValid=YES;
+        objc_setAssociatedObject(host,AxsHomeBackdropGlassTestUIKitSwitchOverlayKey,overlay,OBJC_ASSOCIATION_RETAIN_NONATOMIC); [AxsHomeBackdropGlassTestUIKitSwitchHosts addObject:host];
+    }
+    overlay.host=host; host.clipsToBounds=NO; host.layer.masksToBounds=NO;
     if (overlay.superview!=host) [host addSubview:overlay];
     BOOL ready=[overlay axs_syncFromHost];
     if (!ready) { AxsHomeBackdropGlassTestUIKitRestoreSwitch(host); return; }
@@ -355,6 +647,7 @@ static IMP AxsHomeBackdropGlassTestUIKitSliderOrigSetEnabled;
 static IMP AxsHomeBackdropGlassTestUIKitSwitchOrigDidMove;
 static IMP AxsHomeBackdropGlassTestUIKitSwitchOrigLayout;
 static IMP AxsHomeBackdropGlassTestUIKitSwitchOrigSetOnAnimated;
+static IMP AxsHomeBackdropGlassTestUIKitSwitchOrigSetEnabled;
 static BOOL AxsHomeBackdropGlassTestUIKitSliderDidMoveInstalled;
 static BOOL AxsHomeBackdropGlassTestUIKitSliderLayoutInstalled;
 static BOOL AxsHomeBackdropGlassTestUIKitSliderSetValueInstalled;
@@ -373,6 +666,7 @@ static BOOL AxsHomeBackdropGlassTestUIKitSliderSetEnabledInstalled;
 static BOOL AxsHomeBackdropGlassTestUIKitSwitchDidMoveInstalled;
 static BOOL AxsHomeBackdropGlassTestUIKitSwitchLayoutInstalled;
 static BOOL AxsHomeBackdropGlassTestUIKitSwitchSetOnAnimatedInstalled;
+static BOOL AxsHomeBackdropGlassTestUIKitSwitchSetEnabledInstalled;
 
 static void AxsHomeBackdropGlassTestUIKitSliderDidMove(id object,SEL selector) {
     ((void(*)(id,SEL))AxsHomeBackdropGlassTestUIKitSliderOrigDidMove)(object,selector);
@@ -446,6 +740,10 @@ static void AxsHomeBackdropGlassTestUIKitSwitchSetOnAnimated(id object,SEL selec
     ((void(*)(id,SEL,BOOL,BOOL))AxsHomeBackdropGlassTestUIKitSwitchOrigSetOnAnimated)(object,selector,on,animated);
     AxsHomeBackdropGlassTestUIKitReconcileSwitch((UISwitch *)object);
 }
+static void AxsHomeBackdropGlassTestUIKitSwitchSetEnabled(id object,SEL selector,BOOL enabled) {
+    ((void(*)(id,SEL,BOOL))AxsHomeBackdropGlassTestUIKitSwitchOrigSetEnabled)(object,selector,enabled);
+    AxsHomeBackdropGlassTestUIKitReconcileSwitch((UISwitch *)object);
+}
 
 static void AxsHomeBackdropGlassTestUIKitScanControls(UIView *root,NSUInteger *budget) {
     if (!root || !*budget) return;
@@ -492,6 +790,7 @@ static void AxsHomeBackdropGlassTestUIKitInstallControlHooks(void) {
     AxsHomeBackdropGlassTestUIKitInstallHook(sw,@selector(didMoveToWindow),(IMP)AxsHomeBackdropGlassTestUIKitSwitchDidMove,&AxsHomeBackdropGlassTestUIKitSwitchOrigDidMove,&AxsHomeBackdropGlassTestUIKitSwitchDidMoveInstalled,2,NULL,NULL);
     AxsHomeBackdropGlassTestUIKitInstallHook(sw,@selector(layoutSubviews),(IMP)AxsHomeBackdropGlassTestUIKitSwitchLayout,&AxsHomeBackdropGlassTestUIKitSwitchOrigLayout,&AxsHomeBackdropGlassTestUIKitSwitchLayoutInstalled,2,NULL,NULL);
     AxsHomeBackdropGlassTestUIKitInstallHook(sw,@selector(setOn:animated:),(IMP)AxsHomeBackdropGlassTestUIKitSwitchSetOnAnimated,&AxsHomeBackdropGlassTestUIKitSwitchOrigSetOnAnimated,&AxsHomeBackdropGlassTestUIKitSwitchSetOnAnimatedInstalled,4,b,b);
+    AxsHomeBackdropGlassTestUIKitInstallHook(sw,@selector(setEnabled:),(IMP)AxsHomeBackdropGlassTestUIKitSwitchSetEnabled,&AxsHomeBackdropGlassTestUIKitSwitchOrigSetEnabled,&AxsHomeBackdropGlassTestUIKitSwitchSetEnabledInstalled,3,b,NULL);
     AxsHomeBackdropGlassTestUIKitControlsInstalled=YES;
 }
 void AxsHomeBackdropGlassTestUIKitControlsInstall(void) {
