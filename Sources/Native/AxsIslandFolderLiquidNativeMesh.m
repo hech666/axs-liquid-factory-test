@@ -1,0 +1,374 @@
+// Source-only recovered geometry. Compile MRC (-fno-objc-arc).
+#import "AxsIslandFolderLiquidNativeBackend.h"
+#include <math.h>
+#include <stdlib.h>
+#if __has_feature(objc_arc)
+#error This mesh translation unit requires -fno-objc-arc
+#endif
+// 0x13de4 local helper: exact NSException-only KVC catch boundary.
+static BOOL AxsIslandFolderLiquidNative_GlassBackendSet(id receiver,NSString *key,id value) {
+    if (!receiver || !key.length) return NO;
+    @try { [receiver setValue:value forKey:key]; return YES; }
+    @catch (NSException *exception) { (void)exception; return NO; }
+}
+// 0x1b83c: return is retained before invocation/signature releases (+0 API).
+static id AxsIslandFolderLiquidNative_GlassBackendMesh(NSUInteger vc,const void *vertices,NSUInteger fc,const void *faces) {
+    Class cls=NSClassFromString(@"CAMutableMeshTransform");
+    SEL sel=NSSelectorFromString(@"meshTransformWithVertexCount:vertices:faceCount:faces:depthNormalization:");
+    if (!cls || !sel || ![cls respondsToSelector:sel]) return nil;
+    NSMethodSignature *signature=[[cls methodSignatureForSelector:sel] retain];
+    if (!signature) return nil;
+    if (signature.numberOfArguments!=7 || signature.methodReturnLength!=sizeof(id)) { [signature release]; return nil; }
+    NSInvocation *inv=[[NSInvocation invocationWithMethodSignature:signature] retain];
+    inv.target=cls; inv.selector=sel;
+    NSString *depth=[@"none" retain];
+    [inv setArgument:&vc atIndex:2]; [inv setArgument:&vertices atIndex:3];
+    [inv setArgument:&fc atIndex:4]; [inv setArgument:&faces atIndex:5];
+    [inv setArgument:&depth atIndex:6];
+    @try { [inv invoke]; }
+    @catch (NSException *exception) { (void)exception; [depth release]; [inv release]; [signature release]; return nil; }
+    id value=nil; [inv getReturnValue:&value];
+    if (value) (void)AxsIslandFolderLiquidNative_GlassBackendSet(value,@"subdivisionSteps",@0);
+    [value retain]; [depth release]; [inv release]; [signature release];
+    return [value autorelease];
+}
+
+// 0x1af48/0x1afc8: ordered FCSEL, fminnm, and two-double normal HFA.
+static double AxsIslandFolderLiquidNative_GlassBackendDistance(double x,double y,double w,double h,double r) {
+#pragma clang fp contract(off)
+    double dx=r+(fabs(fma(-w,.5,x))-w*.5),dy=r+(fabs(fma(-h,.5,y))-h*.5);
+    double ox=dx<0 ? 0 : dx,oy=dy<0 ? 0 : dy;
+    return fmin(dx<dy ? dy : dx,0)+hypot(ox,oy)-r;
+}
+static CGPoint AxsIslandFolderLiquidNative_GlassBackendNormal(double x,double y,double w,double h,double r) {
+#pragma clang fp contract(off)
+    double qx=fma(-w,.5,x),qy=fma(-h,.5,y);
+    double dx=r+(fabs(qx)-w*.5),dy=r+(fabs(qy)-h*.5),nx,ny;
+    if (!(dx>0) || !(dy>0)) { nx=dx>dy ? 1 : 0; ny=dx>dy ? 0 : 1; }
+    else { double length=hypot(dx,dy); nx=ny=0; if (length>0) { nx=dx/length; ny=dy/length; } }
+    return CGPointMake(qx<0 ? -nx : nx,qy<0 ? -ny : ny);
+}
+
+typedef struct { double sampleX,sampleY,gridX,gridY,z; } AxsIslandFolderLiquidNative_GlassBackendVertex;
+typedef struct { uint32_t indices[4]; uint64_t zero[2]; } AxsIslandFolderLiquidNative_GlassBackendFace;
+typedef struct { AxsIslandFolderLiquidNative_GlassBackendVertex *vertices; CGPoint *points; NSInteger count,capacity; } AxsIslandFolderLiquidNative_GlassBackendVertices;
+typedef struct { AxsIslandFolderLiquidNative_GlassBackendFace *faces; NSInteger count,capacity; } AxsIslandFolderLiquidNative_GlassBackendFaces;
+_Static_assert(sizeof(AxsIslandFolderLiquidNative_GlassBackendVertex)==40,"original vertex stride");
+_Static_assert(sizeof(AxsIslandFolderLiquidNative_GlassBackendFace)==32,"original face stride");
+typedef NSInteger (^AxsIslandFolderLiquidNative_GlassBackendAddVertex)(double,double,double);
+typedef void (^AxsIslandFolderLiquidNative_GlassBackendAddFace)(NSInteger,NSInteger,NSInteger,NSInteger);
+static double AxsIslandFolderLiquidNative_GlassBackendClamp(double x) { if (x>1) x=1; return fmax(x,0); }
+// 0x1ab98: vertex block body. Failed second realloc keeps first buffer updated.
+static NSInteger AxsIslandFolderLiquidNative_GlassBackendVertexAppend(AxsIslandFolderLiquidNative_GlassBackendVertices *v,double x,double y,double z,
+    double w,double h,double r,double edge,double outer,double sx,double sy,uint8_t native) {
+#pragma clang fp contract(off)
+    if (v->count>=v->capacity) {
+        NSInteger cap=v->capacity>0 ? v->capacity : 512;
+        while (cap<=v->count) cap=(NSInteger)((NSUInteger)cap<<1);
+        void *p=realloc(v->vertices,(NSUInteger)cap*40);
+        if (!p) return -1;
+        v->vertices=p;
+        p=realloc(v->points,(NSUInteger)cap*16);
+        if (!p) return -1;
+        v->points=p; v->capacity=cap;
+    }
+    double ux=x/w,uy=y/h;
+    double baseX=fma(ux,(w+2)/w,-1/w),baseY=fma(uy,(h+2)/h,-1/h);
+    double px=fma(ux,w+2,-1),py=fma(uy,h+2,-1);
+    double nx=0,ny=0,boost=1;
+    if (native==1) {
+        CGPoint normal=AxsIslandFolderLiquidNative_GlassBackendNormal(px,py,w,h,r);
+        double amount=0;
+        if (!(edge<=0)) {
+            double d=AxsIslandFolderLiquidNative_GlassBackendDistance(px,py,w,h,r);
+            double t=fmax(fmin(-d/edge,1),0);
+            amount=1-sqrt(t*(2-t));
+        }
+        nx=-(normal.x*amount); ny=-(normal.y*amount);
+    } else {
+        double distance=AxsIslandFolderLiquidNative_GlassBackendDistance(px,py,w,h,r);
+        if (!(edge<=0)) {
+            CGPoint normal=AxsIslandFolderLiquidNative_GlassBackendNormal(px,py,w,h,r);
+            double t=AxsIslandFolderLiquidNative_GlassBackendClamp(distance/edge+1);
+            nx=-(normal.x*t); ny=-(normal.y*t);
+            double length=hypot(nx,ny);
+            if (length>0) {
+                const double x1=0.816137566137566,x2=0.5806878306878306;
+                const double y1=0.20502645502645533,y2=0.873015873015873;
+                double a=fma(x1,3,fma(x2,-3,1));
+                double b=fma(x2,3,x1*(-6));
+                double a3=a*3,b2=b+b,c=x1*3;
+                double u=length;
+                for (int step=0;step<4;step++) {
+                    double derivative=c+fma(a3*u,u,b2*u);
+                    if (derivative==0) break;
+                    double polynomial=fma(fma(a,u,b),u,c);
+                    u=u-(u*polynomial-length)/derivative;
+                }
+                double ay=fma(y1,3,fma(y2,-3,1));
+                double by=fma(y2,3,y1*(-6));
+                double curved=u*fma(fma(ay,u,by),u,y1*3);
+                // FCSEL ge is ordered; NaN does not select 1.
+                if (curved>=0.997) curved=1;
+                nx*=curved/length; ny*=curved/length;
+            }
+        }
+        double t=AxsIslandFolderLiquidNative_GlassBackendClamp((outer-fmax(-distance,0))/outer);
+        double smooth=(t*t)*fma(t,-2,3);
+        double candidate=fma(smooth,.5,1);
+        // FCSEL le selects 1 for unordered as well as <= 0.
+        boost=!(outer>0) ? 1 : candidate;
+    }
+    double displacedX=fma(nx*sx,boost,baseX),displacedY=fma(ny*sy,boost,baseY);
+    double clampedX=AxsIslandFolderLiquidNative_GlassBackendClamp(displacedX),clampedY=AxsIslandFolderLiquidNative_GlassBackendClamp(displacedY);
+    NSInteger index=v->count;
+    v->vertices[index]=(AxsIslandFolderLiquidNative_GlassBackendVertex){(native&1) ? displacedX : clampedX,
+        (native&1) ? displacedY : clampedY,baseX,baseY,z};
+    v->points[index]=CGPointMake(baseX*w,baseY*h); v->count=index+1;
+    return index;
+}
+// 0x1b07c: reject invalid indices; retain a quad if ANY corner is not > 0.
+static void AxsIslandFolderLiquidNative_GlassBackendFaceAppend(AxsIslandFolderLiquidNative_GlassBackendVertices *v,AxsIslandFolderLiquidNative_GlassBackendFaces *f,
+    NSInteger a,NSInteger b,NSInteger c,NSInteger d,double w,double h,double r) {
+    if ((a|b|c|d)<0 || a>=v->count || b>=v->count || c>=v->count || d>=v->count) return;
+    CGPoint p=v->points[a],q=v->points[b],s=v->points[c],t=v->points[d];
+    double da=AxsIslandFolderLiquidNative_GlassBackendDistance(p.x,p.y,w,h,r),db=AxsIslandFolderLiquidNative_GlassBackendDistance(q.x,q.y,w,h,r);
+    double dc=AxsIslandFolderLiquidNative_GlassBackendDistance(s.x,s.y,w,h,r),dd=AxsIslandFolderLiquidNative_GlassBackendDistance(t.x,t.y,w,h,r);
+    if (da>0 && db>0 && dc>0 && dd>0) return;
+    if (f->count>=f->capacity) {
+        NSInteger cap=f->capacity>0 ? f->capacity : 512;
+        while (cap<=f->count) cap=(NSInteger)((NSUInteger)cap<<1);
+        void *p2=realloc(f->faces,(NSUInteger)cap*32);
+        if (!p2) return;
+        f->faces=p2; f->capacity=cap;
+    }
+    f->faces[f->count]=(AxsIslandFolderLiquidNative_GlassBackendFace){{(uint32_t)a,(uint32_t)b,(uint32_t)c,(uint32_t)d},{0,0}};
+    f->count++;
+}
+// 0x1b23c: allocates n+1 doubles, both endpoints inclusive.
+static double *AxsIslandFolderLiquidNative_GlassBackendSamples(NSInteger n) {
+    if (n<1) return NULL;
+    double *a=malloc((NSUInteger)n*8+8);
+    if (a) for (NSUInteger i=0;i!=(NSUInteger)n+1;i++) a[i]=(double)i/(double)(NSUInteger)n;
+    return a;
+}
+// 0x1b2a4: straight edge/central patches. No vertex deduplication.
+static void AxsIslandFolderLiquidNative_GlassBackendPatch(AxsIslandFolderLiquidNative_GlassBackendAddVertex vertex,AxsIslandFolderLiquidNative_GlassBackendAddFace face,
+    const double *xs,NSInteger xn,const double *ys,NSInteger yn,NSInteger kind,
+    double r,double w,double h) {
+#pragma clang fp contract(off)
+    if (xn<1 || yn<1) return;
+    NSInteger *indices=malloc((NSUInteger)xn*(NSUInteger)yn*8);
+    if (!indices) return;
+    for (NSInteger y=0;y<yn;y++) for (NSInteger x=0;x<xn;x++) {
+        double px=xs[x],py=ys[y];
+        if (kind==0) { px=fma(fma(r,-2,w),px,r); py=py*r; }
+        else if (kind==1) { px=fma(fma(r,-2,w),px,r); py=fma(-r,py,h); }
+        else if (kind==2) { px=px*r; py=fma(fma(r,-2,h),py,r); }
+        else if (kind==3) { px=fma(-r,px,w); py=fma(fma(r,-2,h),py,r); }
+        else { px=fma(fma(r,-2,w),px,r); py=fma(fma(r,-2,h),py,r); }
+        indices[y*xn+x]=vertex(px,py,0);
+    }
+    for (NSInteger y=0;y<yn-1;y++) for (NSInteger x=0;x<xn-1;x++)
+        face(indices[y*xn+x],indices[y*xn+x+1],indices[(y+1)*xn+x+1],indices[(y+1)*xn+x]);
+    free(indices);
+}
+// Original ___sincos_stret returns sin in d0 and cos in d1 (a double HFA).
+typedef struct { double sine,cosine; } AxsIslandFolderLiquidNative_GlassBackendSinCos;
+extern AxsIslandFolderLiquidNative_GlassBackendSinCos AxsIslandFolderLiquidNative_GlassBackendSinCosCall(double) __asm__("___sincos_stret");
+// 0x1b558: positive radii only; quad fan includes the original degenerate tail.
+static void AxsIslandFolderLiquidNative_GlassBackendCorner(AxsIslandFolderLiquidNative_GlassBackendAddVertex vertex,AxsIslandFolderLiquidNative_GlassBackendAddFace face,
+    const double *radial,NSInteger rn,const double *angles,NSInteger an,double radius,
+    double cx,double cy,double start,double end) {
+#pragma clang fp contract(off)
+    double *positive=malloc((NSUInteger)rn*8);
+    if (!positive) return;
+    NSInteger n=0;
+    for (NSInteger i=0;i<rn;i++) if (radial[i]>0) positive[n++]=radial[i];
+    if (n) {
+        NSInteger *indices=malloc((NSUInteger)n*(NSUInteger)an*8);
+        if (indices) {
+            for (NSInteger y=0;y<n;y++) for (NSInteger x=0;x<an;x++) {
+                double length=radius*positive[y];
+                AxsIslandFolderLiquidNative_GlassBackendSinCos trig=AxsIslandFolderLiquidNative_GlassBackendSinCosCall(fma(end-start,angles[x],start));
+                indices[y*an+x]=vertex(fma(length,trig.cosine,cx),fma(length,trig.sine,cy),0);
+            }
+            for (NSInteger y=0;y<n-1;y++) for (NSInteger x=0;x<an-1;x++)
+                face(indices[y*an+x],indices[y*an+x+1],indices[(y+1)*an+x+1],indices[(y+1)*an+x]);
+            if (an>2) {
+                NSInteger *last=indices+(n-1)*an;
+                NSInteger center=vertex(cx,cy,-0.02);
+                for (NSInteger i=2;i<an;i+=2) face(center,last[i-2],last[i-1],last[i]);
+                if ((an-1)&1) face(center,last[an-2],last[an-1],last[an-1]);
+            }
+            free(indices);
+        }
+    }
+    free(positive);
+}
+
+// 0x1a55c: d0..d5 geometry/strength; x0=NSInteger resolution; w1=BOOL.
+// The four heap blocks capture pointers to live stack buffer descriptors.
+id AxsIslandFolderLiquidNativeCreateMesh(double width,double height,double radius,double strength,
+    double edge,double outer,NSInteger resolution,BOOL native) {
+#pragma clang fp contract(off)
+    if (width<=1 || height<=1) return nil; // HI accepts unordered
+    double w=fmax(width,1),h=fmax(height,1);
+    double half=(w<h ? w : h)*.5;
+    double r0=half<radius ? half : radius;
+    uint8_t rawNative=(uint8_t)native;
+    int useEdge=edge<r0 ? 1 : rawNative;
+    double adjustedEdge=useEdge ? edge : r0;
+    double r=r0<half ? r0 : half;
+    NSInteger cornerSegments=resolution>3 ? resolution : 3;
+    NSInteger radialCount=resolution>2 ? resolution : 2;
+    NSInteger halfSegments=resolution/2;
+    if (halfSegments<=1) halfSegments=1;
+    AxsIslandFolderLiquidNative_GlassBackendVertices vertices={0}; AxsIslandFolderLiquidNative_GlassBackendFaces faces={0};
+    AxsIslandFolderLiquidNative_GlassBackendVertices *vp=&vertices; AxsIslandFolderLiquidNative_GlassBackendFaces *fp=&faces;
+    AxsIslandFolderLiquidNative_GlassBackendAddVertex vertex=[^NSInteger(double x,double y,double z) {
+        return AxsIslandFolderLiquidNative_GlassBackendVertexAppend(vp,x,y,z,w,h,r,adjustedEdge,outer,
+            strength/w,strength/h,rawNative);
+    } copy];
+    AxsIslandFolderLiquidNative_GlassBackendAddFace face=[^(NSInteger a,NSInteger b,NSInteger c,NSInteger d) {
+        AxsIslandFolderLiquidNative_GlassBackendFaceAppend(vp,fp,a,b,c,d,w,h,r);
+    } copy];
+    double fraction=0;
+    if (r>0) { double t=outer/r; if (t>1) t=1; fraction=fmax(t,0); }
+    double *radial=malloc((NSUInteger)radialCount*8+8);
+    double *reverse=NULL,*angles=NULL,*xs=NULL,*ys=NULL;
+    id result=nil;
+    if (radial) {
+        NSInteger even=cornerSegments+(cornerSegments&1);
+        double scale=fmax(1-fraction,0),last=0;
+        for (NSUInteger i=0;i!=(NSUInteger)radialCount;i++)
+            radial[i]=last=(scale*(double)i)/(double)(NSUInteger)(radialCount-1);
+        NSUInteger reverseBytes=(NSUInteger)radialCount*8;
+        if (!(fabs(last-1)<=0.0001)) {
+            radial[radialCount++]=1; reverseBytes=(NSUInteger)radialCount*8;
+        }
+        reverse=malloc(reverseBytes);
+        angles=AxsIslandFolderLiquidNative_GlassBackendSamples(even);
+        xs=AxsIslandFolderLiquidNative_GlassBackendSamples(halfSegments+1); ys=AxsIslandFolderLiquidNative_GlassBackendSamples(halfSegments+1);
+        if (reverse && angles && xs && ys) {
+            for (NSInteger i=0;i<radialCount;i++) reverse[i]=radial[radialCount-1-i];
+            void (^patch)(const double *,NSInteger,const double *,NSInteger,NSInteger)=
+                [^(const double *a,NSInteger an,const double *b,NSInteger bn,NSInteger kind) {
+                    AxsIslandFolderLiquidNative_GlassBackendPatch(vertex,face,a,an,b,bn,kind,r,w,h);
+                } copy];
+            patch(xs,halfSegments+2,reverse,radialCount,0);
+            patch(xs,halfSegments+2,radial,radialCount,1);
+            patch(reverse,radialCount,ys,halfSegments+2,2);
+            patch(radial,radialCount,ys,halfSegments+2,3);
+            patch(xs,halfSegments+2,ys,halfSegments+2,4);
+            void (^corner)(double,double,double,double)=
+                [^(double cx,double cy,double start,double end) {
+                    AxsIslandFolderLiquidNative_GlassBackendCorner(vertex,face,reverse,radialCount,angles,even+1,r,cx,cy,start,end);
+                } copy];
+            corner(r,r,3.141592653589793,4.71238898038469);
+            corner(w-r,r,4.71238898038469,6.283185307179586);
+            corner(w-r,h-r,1.5707963267948966,0);
+            corner(r,h-r,3.141592653589793,1.5707963267948966);
+            if (vertices.count>0 && faces.count>0)
+                result=[AxsIslandFolderLiquidNative_GlassBackendMesh((NSUInteger)vertices.count,vertices.vertices,
+                    (NSUInteger)faces.count,faces.faces) retain];
+            [corner release]; [patch release];
+        }
+    }
+    free(vertices.vertices); free(vertices.points); free(faces.faces);
+    free(radial); free(reverse); free(angles); free(xs); free(ys);
+    [face release]; [vertex release];
+    return [result autorelease];
+}
+
+// 0x1af48: rounded-rectangle signed distance used by the outer mask.
+// FCSEL ordered comparisons and fmin preserve the original NaN handling.
+double AxsIslandFolderLiquidNative_GlassNativeRoundedRectDistance(
+    double x, double y, double width, double height, double radius) {
+#pragma clang fp contract(off)
+    double qx=fma(-width,0.5,x), qy=fma(-height,0.5,y);
+    double dx=radius+(fabs(qx)-width*0.5);
+    double dy=radius+(fabs(qy)-height*0.5);
+    double ox=dx<0.0 ? 0.0 : dx;
+    double oy=dy<0.0 ? 0.0 : dy;
+    // FCSEL ... mi is ordered <, not fmaxnm (NaN selects dx).
+    return fmin(dx<dy ? dy : dx,0.0)+hypot(ox,oy)-radius;
+}
+
+// 0x1afc8 returns a two-double HFA in d0/d1, NOT a scalar X normal.
+// 0x16c1c/0x16c34 consume BOTH components. The decompiler lost d1.
+static __attribute__((used)) CGPoint AxsIslandFolderLiquidNative_GlassNativeRoundedRectNormal(
+    double x, double y, double width, double height, double radius) {
+#pragma clang fp contract(off)
+    double qx=fma(-width,0.5,x), qy=fma(-height,0.5,y);
+    double dx=radius+(fabs(qx)-width*0.5);
+    double dy=radius+(fabs(qy)-height*0.5);
+    double nx,ny;
+    if (!(dx>0.0) || !(dy>0.0)) { // b.le includes unordered
+        nx=dx>dy ? 1.0 : 0.0;
+        ny=dx>dy ? 0.0 : 1.0;
+    } else {
+        double length=hypot(dx,dy);
+        nx=ny=0.0;
+        if (length>0.0) { nx=dx/length; ny=dy/length; }
+    }
+    // fcsel ... mi: unordered is NOT negative.
+    return CGPointMake(qx<0.0 ? -nx : nx,qy<0.0 ? -ny : ny);
+}
+
+// FCVTPU Xn,Dn (0x16644/54 and 0x16ac4/d0): round up, saturate.
+NSUInteger AxsIslandFolderLiquidNative_GlassNativeCeilUnsigned(double value) {
+    if (!(value>0.0)) return 0;
+    if (value>=0x1p64) return NSUIntegerMax;
+    return (NSUInteger)ceil(value);
+}
+
+// 0x16ab0..0x16cfc: exact 40-byte vertices and zero-filled 32-byte faces.
+// First two doubles are the displaced sampling coordinates; the next two
+// are the unmodified grid coordinates; Z and face weights stay calloc-zero.
+typedef struct { double sampleX,sampleY,gridX,gridY,z; } AxsIslandFolderLiquidNative_GlassNativeVertex;
+typedef struct { uint32_t indices[4]; float weights[4]; } AxsIslandFolderLiquidNative_GlassNativeFace;
+_Static_assert(sizeof(AxsIslandFolderLiquidNative_GlassNativeVertex)==40,"native vertex stride");
+_Static_assert(sizeof(AxsIslandFolderLiquidNative_GlassNativeFace)==32,"native face stride");
+id AxsIslandFolderLiquidNative_GlassNativeOuterMesh(CGSize size,double radius) {
+    double width=size.width+40.0,height=size.height+40.0;
+    NSUInteger columns=AxsIslandFolderLiquidNative_GlassNativeCeilUnsigned(width);
+    NSUInteger rows=AxsIslandFolderLiquidNative_GlassNativeCeilUnsigned(height);
+    NSUInteger nx=columns+1,ny=rows+1;
+    NSUInteger vertexCount=nx*ny,faceCount=columns*rows;
+    AxsIslandFolderLiquidNative_GlassNativeVertex *vertices=calloc(vertexCount,40);
+    AxsIslandFolderLiquidNative_GlassNativeFace *faces=calloc(faceCount,32);
+    id mesh=nil;
+    if (vertices && faces) {
+        uint32_t first=0,next=(uint32_t)columns+1;
+        for (NSUInteger y=0;y<ny;y++) {
+            double gy=(height*(double)y)/(double)rows;
+            for (NSUInteger x=0;x<nx;x++,first++,next++) {
+                double gx=(width*(double)x)/(double)columns;
+                double distance=AxsIslandFolderLiquidNative_GlassNativeRoundedRectDistance(
+                    gx-20.0,gy-20.0,size.width,size.height,radius);
+                CGPoint normal=AxsIslandFolderLiquidNative_GlassNativeRoundedRectNormal(
+                    gx-20.0,gy-20.0,size.width,size.height,radius);
+                double t=fmax(fmin(distance*(-0.0625),1.0),0.0);
+                double amount=(1.0-sqrt(t*(2.0-t)))*16.0;
+                double sx=fma(normal.x,amount,gx)/width;
+                double sy=fma(normal.y,amount,gy)/height;
+                if (sx>1.0) sx=1.0;
+                if (sy>1.0) sy=1.0;
+                AxsIslandFolderLiquidNative_GlassNativeVertex *v=&vertices[y*nx+x];
+                v->sampleX=fmax(sx,0.0); v->sampleY=fmax(sy,0.0);
+                v->gridX=gx/width; v->gridY=gy/height; v->z=0.0;
+                if (y+1<ny && x+1<nx) {
+                    AxsIslandFolderLiquidNative_GlassNativeFace *f=&faces[y*columns+x];
+                    f->indices[0]=first; f->indices[1]=first+1;
+                    f->indices[2]=next+1; f->indices[3]=next;
+                }
+            }
+        }
+        mesh=AxsIslandFolderLiquidNative_GlassBackendMesh(vertexCount,vertices,faceCount,faces);
+    }
+    // No @finally: the original frees only on normal returns from factory.
+    free(vertices); free(faces);
+    return mesh;
+}
+

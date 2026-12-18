@@ -7,50 +7,25 @@ INSTALL_TARGET_PROCESSES = SpringBoard
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = AxsHomeBackdropGlassTest AxsHomeBackdropGlassTestUIKit
-AxsHomeBackdropGlassTest_FILES = \
-    Hooks/AxsHomeBackdropGlassTestHooks.m \
-    Sources/AxsHomeBackdropGlassTestPreferences.m \
-    Sources/AxsHomeBackdropGlassTestNativeOverlay.m \
-    Sources/AxsHomeBackdropGlassTestAperture.m \
-    Sources/AxsHomeBackdropGlassTestApertureGainMap.m \
-    Sources/AxsHomeBackdropGlassTestApertureGlow.m \
-    Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
-    Sources/AxsHomeBackdropGlassTestWidget.m \
-    Sources/AxsHomeBackdropGlassTestFolder.m \
-    Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.m \
-    Sources/Volume/AxsHomeBackdropGlassTestVolumeView.m \
-    Sources/Volume/AxsHomeBackdropGlassTestVolumeAnimations.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m
-AxsHomeBackdropGlassTest_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native -I./Sources/Volume
-# Per-file flags are appended after target flags by Theos. The source has an ARC guard.
-Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc
-Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m_CFLAGS += -fobjc-arc
-Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m_CFLAGS += -fno-objc-arc
-AxsHomeBackdropGlassTest_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
-AxsHomeBackdropGlassTest_LIBRARIES = substrate
-
-AxsHomeBackdropGlassTestUIKit_FILES = \
-    Sources/AxsHomeBackdropGlassTestUIKitEntry.m \
-    Sources/AxsHomeBackdropGlassTestUIKitPreferences.m \
-    Sources/Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestRh15TabBar.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarItems.m \
-    Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarView.m \
-    Sources/Controls/AxsHomeBackdropGlassTestUIKitControls.m \
-    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
-    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
-    Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m
-AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/UIKitNative -I./Sources/Keyboard -I./Sources/TabBar
-Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m_CFLAGS += -fobjc-arc
-Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m_CFLAGS += -fobjc-arc
-Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m_CFLAGS += -fno-objc-arc
-AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
-AxsHomeBackdropGlassTestUIKit_LIBRARIES = substrate
+TWEAK_NAME = AxsIslandFolderLiquid
+AxsIslandFolderLiquid_FILES = \
+    Hooks/AxsIslandFolderLiquidHooks.m \
+    Sources/AxsIslandFolderLiquidPreferences.m \
+    Sources/AxsIslandFolderLiquidAperture.m \
+    Sources/AxsIslandFolderLiquidApertureGainMap.m \
+    Sources/AxsIslandFolderLiquidApertureGlow.m \
+    Sources/AxsIslandFolderLiquidAperturePackageLayers.m \
+    Sources/AxsIslandFolderLiquidFolder.m \
+    Sources/Native/AxsIslandFolderLiquidNativeView.m \
+    Sources/Native/AxsIslandFolderLiquidNativeConfiguration.m \
+    Sources/Native/AxsIslandFolderLiquidNativeMesh.m
+AxsIslandFolderLiquid_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native
+Sources/Native/AxsIslandFolderLiquidNativeView.m_CFLAGS += -fobjc-arc
+Sources/Native/AxsIslandFolderLiquidNativeConfiguration.m_CFLAGS += -fobjc-arc
+Sources/Native/AxsIslandFolderLiquidNativeMesh.m_CFLAGS += -fno-objc-arc
+AxsIslandFolderLiquid_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
+AxsIslandFolderLiquid_LIBRARIES = substrate
 
 include $(THEOS_MAKE_PATH)/tweak.mk
-
 SUBPROJECTS += Prefs
 include $(THEOS_MAKE_PATH)/aggregate.mk

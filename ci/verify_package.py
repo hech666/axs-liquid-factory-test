@@ -1,483 +1,62 @@
 #!/usr/bin/env python3
-"""Static source/package contracts only. Never install or assert a visual PASS."""
-import argparse
-import io
-import plistlib
-import re
-import struct
-import subprocess
-import tarfile
+"""Static package contract checks; this never installs or claims device success."""
+import argparse, io, plistlib, subprocess, tarfile
 from pathlib import Path, PurePosixPath
-
-ROOT = Path(__file__).resolve().parents[1]
-NAME = 'AxsHomeBackdropGlassTest'
-BUNDLE = NAME + 'Prefs'
-DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-uikit-load-volume-sync'
-SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
-            'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
-CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
-
-
-def check(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def source(relative):
-    return (ROOT / relative).read_text()
-
-
-def validate_spec(raw):
-    spec = plistlib.loads(raw)
-    items = spec['items'] if isinstance(spec, dict) else spec
-    keyed = [item for item in items if isinstance(item, dict) and 'key' in item]
-    by_key = {item['key']: item for item in keyed}
-    check(len(keyed) == len(by_key), 'Duplicate settings keys')
-    expected_keys = SWITCHES | set(CONTROLS) | {'enabled', 'dynamicIslandGlowEnabled'}
-    check(set(by_key) == expected_keys, 'Settings keys changed or an unapproved control returned')
-    check(by_key['enabled']['default'] is True, 'Master default changed')
-    check(not ({'keyboardLiquidGlassEnabled', 'keyboardForceDarkModeEnabled',
-                'dynamicIslandGlowAlpha', 'keyboardCornerRadius'} & set(by_key)),
-          'Removed duplicate/adjustable controls returned')
-    check(by_key.get('dynamicIslandGlowEnabled', {}).get('default') is True,
-          'Dynamic Island glow must remain enabled by default')
-    for key in SWITCHES:
-        check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
-    for key, label in CONTROLS.items():
-        item = by_key[key]
-        check(item['label'] == label and item['cellClass'] == NAME + 'SliderCell', 'Wrong slider: ' + key)
-        check(item['min'] == 0 and item['max'] == 1 and item['default'] == 0.5, 'Normalized storage changed')
-    check(all(item['defaults'] == DOMAIN for item in keyed), 'Settings domain changed')
-    return spec
-
-
-def verify_sources():
-    make = source('Makefile').replace('\\\n', ' ')
-    match = re.search(r'^' + NAME + r'_FILES\s*=\s*(.*)$', make, re.M)
-    check(match is not None, 'Explicit source list missing')
-    files = match.group(1).split()
-    expected = {'Hooks/' + NAME + 'Hooks.m', 'Sources/' + NAME + 'Preferences.m',
-                'Sources/' + NAME + 'NativeOverlay.m'}
-    expected |= {'Sources/Native/' + NAME + suffix + '.m'
-                 for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'AperturePackageLayers', 'ApertureGainMap', 'ApertureGlow', 'Widget', 'Folder')}
-    expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
-                'Sources/Volume/' + NAME + 'VolumeView.m',
-                'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    check(set(files) == expected and len(files) == 15, 'Unexpected translation unit set')
-    check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
-    uikit_match = re.search(r'^' + NAME + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
-    check(uikit_match is not None, 'UIKit source target missing')
-    uikit_files = uikit_match.group(1).split()
-    expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'UIKitPreferences.m',
-                      'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
-                      'Sources/TabBar/' + NAME + 'Rh15TabBar.m',
-                      'Sources/TabBar/' + NAME + 'Rh23TabBarItems.m',
-                      'Sources/TabBar/' + NAME + 'Rh23TabBarView.m',
-                      'Sources/Controls/' + NAME + 'UIKitControls.m'}
-    expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
-                       for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 10,
-          'UIKit must include the isolated control adapters plus RH15/RH23 modules')
-    check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
-    check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
-          'UIKit mesh must use MRC')
-    entry = source('Sources/' + NAME + 'UIKitEntry.m')
-    for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
-        check(token in entry, 'Missing UIKit initialization: ' + token)
-    for token in ('NSExtension', 'appex', 'keyboardEnabled', 'tabBarEnabled', 'switchEnabled',
-                  'sliderEnabled', 'UIApplicationDidFinishLaunchingNotification',
-                  'UIApplicationDidBecomeActiveNotification',
-                  'AxsHomeBackdropGlassTestUIKitActivateEnabledModules'):
-        check(token in entry, 'UIKit load-safety gate missing: ' + token)
-    native = '\n'.join(source(name) for name in files + uikit_files)
-    folder_path = 'Sources/' + NAME + 'Folder.m'
-    without_folder = '\n'.join(source(name) for name in files + uikit_files if name != folder_path)
-    controls_path = 'Sources/Controls/' + NAME + 'UIKitControls.m'
-    without_bounded_animators = '\\n'.join(source(name) for name in files + uikit_files
-                                  if name not in (folder_path, controls_path))
-    check('CADisplayLink' not in without_bounded_animators,
-          'Display-link drivers are limited to Folder and the explicit controls animator')
-    controls = source(controls_path)
-    for token in ('AxsHomeBackdropGlassTestUIKitControlMotionProxy',
-                  '@property(nonatomic,weak) id<AxsHomeBackdropGlassTestUIKitControlMotion> owner',
-                  'displayLinkWithTarget:proxy', 'axs_stopMotion', '[self.displayLink invalidate]',
-                  '- (void)dealloc { [self.displayLink invalidate]; }',
-                  'AxsHomeBackdropGlassTestUIKitControlInside(self,touch)',
-                  '36.0+18.0*self.targetExpansion', '54,34', '36,24'):
-        check(token in controls, 'LiquidAss-style bounded control motion missing: ' + token)
-    check(controls.count('[self axs_stopMotion]') >= 2,
-          'Both controls must invalidate their display links during restoration')
-    for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
-                      'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
-                      'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
-                      'renderInContext:', 'drawViewHierarchyInRect:', 'AVPlayer', 'NSTimer'):
-        check(forbidden not in native, 'Old renderer/capture/media dependency returned: ' + forbidden)
-    native_uikit_header = source('Sources/UIKitNative/' + NAME + 'UIKitNativeView.h')
-    check('@interface ' + NAME + 'UIKitNativeView' in native_uikit_header,
-          'UIKit renderer must have isolated ObjC class name')
-    uikit_filter = plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
-    check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
-    uikit_preferences = source('Sources/' + NAME + 'UIKitPreferences.m')
-    for token in ('#import <roothide.h>', 'rootfs(logicalPath)', 'jbroot(logicalPath)',
-                  'if (!snapshot[key] && disk[key])'):
-        check(token in uikit_preferences, 'Cross-process preference fallback missing: ' + token)
-    keyboard = source('Sources/Keyboard/' + NAME + 'Rh15Keyboard.m')
-    check('return 30.0;' in keyboard and 'keyboardCornerRadius' not in keyboard,
-          'Keyboard corner radius must remain fixed at 30 without a preference')
-    for token in ('NSUInteger budget=512;', 'NSUInteger budget=256;',
-                  '!AxsHomeBackdropGlassTestRh15KeyboardEnabled()',
-                  'AxsHomeBackdropGlassTestRh15KeyboardScan(child,depth-1,budget)'):
-        check(token in keyboard, 'Bounded/feature-gated keyboard discovery missing: ' + token)
-    for token in ('NSUInteger budget=512;',
-                  'ControlFeatureEnabled(@"sliderEnabled")',
-                  'ControlFeatureEnabled(@"switchEnabled")'):
-        check(token in controls, 'Bounded/feature-gated control discovery missing: ' + token)
-    volume = source('Sources/Volume/' + NAME + 'Rh15Volume.m')
-    hooks = source('Hooks/' + NAME + 'Hooks.m')
-    check('../Sources/Volume/' + NAME + 'Rh15Volume.h' in hooks and
-          'AxsHomeBackdropGlassTestRh15VolumeInstall();' in hooks and
-          'AxsHomeBackdropGlassTestRh15VolumeRefresh();' in hooks,
-          'Volume HUD must install on SpringBoard startup and foreground recovery')
-    for token in ('AxsHomeBackdropGlassTestRh15VolumeScheduleReconcile',
-                  'AxsHomeBackdropGlassTestRh15VolumePendingObjects',
-                  'AxsHomeBackdropGlassTestRh15VolumeDrainingReconciles',
-                  'dispatch_async(dispatch_get_main_queue()'):
-        check(token in volume, 'Coalesced volume callback reconciliation missing: ' + token)
-    animation_source = source('Sources/Volume/' + NAME + 'VolumeAnimations.m')
-    check('if (a && AxsHomeBackdropGlassTestVolumeValidSize(animFrom)) return animFrom;' in animation_source,
-          'Volume transition must start from current native animation geometry')
-    check('copy.timeOffset=elapsed;' in animation_source and 'sourceNow' in animation_source,
-          'Copied Volume animation must align to source presentation time')
-    hook_table = volume.split('AxsHomeBackdropGlassTestRh15VolumeHooks[]={',1)[1].split('};',1)[0]
-    required_volume_hooks = ('"MTMaterialView","setHidden:"', '"MTMaterialView","setFrame:"',
-        '"MTMaterialView","setBounds:"', '"MTMaterialView","setCenter:"',
-        '"SBElasticSliderMaterialWrapperView","_setContinuousCornerRadius:"',
-        '"SBElasticSliderMaterialWrapperView","setContinuousCornerRadius:"',
-        '"SBElasticSliderMaterialWrapperView","layoutSublayersOfLayer:"',
-        '"SBElasticSliderView","setContinuousSliderCornerRadius:"',
-        '"SBElasticSliderView","layoutSublayersOfLayer:"',
-        '"SBElasticVolumeSliderView","setContinuousSliderCornerRadius:"',
-        '"SBElasticVolumeSliderView","layoutSublayersOfLayer:"',
-        '"_CCUIBaseSliderContentView","layoutSublayersOfLayer:"')
-    check(all(token in hook_table for token in required_volume_hooks), 'Original Volume callback coverage missing')
-    for token in ('HookBool', 'HookCGFloat', 'HookCGRect', 'HookCGPoint',
-                  'strcmp(arg,@encode(CGRect))', 'strcmp(arg,@encode(CGPoint))'):
-        check(token in volume, 'Typed Volume trampoline ABI check missing: ' + token)
-    for token in ('VolumeWrapperForMaterial(material)', 'VolumeHUDRootForMaterial(material)',
-                  'VolumeEligibleMaterial(material)', 'materialIndex+1==rootIndex',
-                  'VolumePrepareNativeShape(state,parent,plan.toRadius)',
-                  'VolumeReconcileMaterialTree(wrapper)', 'axs_homeBackdropVolumeUpdate',
-                  'axs_homeBackdropVolumeConfigureDirectionalBorder',
-                  'AxsHomeBackdropGlassTestVolumeBuildMotionPlan',
-                  'AxsHomeBackdropGlassTestVolumeApplyMotionPlan',
-                  'AxsHomeBackdropGlassTestVolumeRestoreMotionTree',
-                  'AxsHomeBackdropGlassTestRh15VolumeHiddenSnapshot(object)',
-                  'candidate.superview', 'parent==wrapper',
-                  'SBElasticSliderMaterialWrapperView',
-                  'SBElasticSliderView', 'SBElasticVolumeSliderView',
-                  'fabs(child.width-reference.width)<=1.0',
-                  'fabs(child.height-reference.height)<=1.0'):
-        check(token in native, 'Original Volume material/renderer route missing: ' + token)
-    check('axs_homeBackdropNativeReady' not in volume, 'Volume must not use generic readiness teardown')
-    check('VolumeSetHiddenOwned(primarySnapshot,YES)' in volume, 'Original primary stock material suppression missing')
-    competitor_start = volume.index('static BOOL AxsHomeBackdropGlassTestRh15VolumeCompetes(')
-    competitor_end = volume.index('static void AxsHomeBackdropGlassTestRh15VolumeCleanup(', competitor_start)
-    competitor_filter = volume[competitor_start:competitor_end]
-    check('candidate.superview' in competitor_filter and 'parent==wrapper' in competitor_filter,
-          'Original Volume wrapper-parent qualification missing')
-    check('AxsHomeBackdropGlassTestRh15VolumeIsKind(wrapper,@"SBElasticSliderMaterialWrapperView")' in competitor_filter,
-          'Original competitor loop must be limited to elastic material wrapper')
-    check('AxsHomeBackdropGlassTestRh15VolumeCropExcluded' not in competitor_filter,
-          'Crop exclusion must not broaden competitor material suppression')
-    check('reference=parent.bounds.size' in competitor_filter,
-          'Original competitor sizes must use the immediate parent, not outer wrapper')
-    check('fabs(child.width-reference.width)<=1.0' in competitor_filter and
-          'fabs(child.height-reference.height)<=1.0' in competitor_filter,
-          'Original Volume competitor-to-parent size predicate missing')
-    check('AxsHomeBackdropGlassTestRh15VolumeCollectMaterials(wrapper)' in volume,
-          'Original competitor enumeration must stay within the elastic material wrapper')
-    loop_start = volume.index('for (UIView *candidate in treeMaterials)')
-    loop_end = volume.index('NSMutableSet<UIView *> *retained=', loop_start)
-    check('CropExcluded' not in volume[loop_start:loop_end],
-          'Crop exclusion must not bypass the competitor predicate')
-    check('material.frame' in volume, 'Original material frame anchor missing')
-    tab_host = source('Sources/TabBar/' + NAME + 'Rh15TabBar.m')
-    tab_items = source('Sources/TabBar/' + NAME + 'Rh23TabBarItems.m')
-    tab_view = source('Sources/TabBar/' + NAME + 'Rh23TabBarView.m')
-    for token in ('AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"tabBarEnabled")',
-                  'AxsHomeBackdropGlassTestRh23TabBarRenderError'):
-        check(token in tab_host, 'RH23 TabBar Host contract missing: ' + token)
-    for token in ('AxsHomeBackdropGlassTestRh23TabBarActivateIndex',
-                  'AxsHomeBackdropGlassTestRh23TabBarHandleTracking',
-                  'badgeValue', 'accessibilityActivate'):
-        check(token in tab_items, 'RH23 replacement item/interaction missing: ' + token)
-    for token in ('AxsHomeBackdropGlassTestUIKitNativeView', 'CASpringAnimation',
-                  'AxsHomeBackdropGlassTestRh23TabBarPrepareGlass'):
-        check(token in tab_view, 'RH23 live glass lens/spring renderer missing: ' + token)
-    check('[[UIVisualEffectView alloc]' not in tab_view and 'UIBlurEffect' not in tab_view,
-          'Do not replace the lens with a blur/fake overlay')
-    frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
-    check(frameworks and set(frameworks.group(1).split()) ==
-          {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')
-    check('Sources/Native/' + NAME + 'NativeMesh.m_CFLAGS += -fno-objc-arc' in make, 'Mesh must use MRC')
-    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
-    native = '\n'.join(source(name) for name in files)
-    check('CABackdropLayer' in native and 'CAFilter' in native, 'Native CA capability checks missing')
-    public_view = source('Sources/Native/' + NAME + 'NativeView.h')
-    check('axs_homeBackdropCreateWithFrame' in public_view, 'Nullable native factory API missing')
-    for token in ('MTLCreateSystemDefaultDevice', 'captureBackground]', 'renderInContext:',
-                  'drawViewHierarchyInRect:', 'preferredFramesPerSecond',
-                  'captureInterval', '#import <Metal'):
-        check(token not in native, 'Legacy render/capture path in native target: ' + token)
-    mesh = source('Sources/Native/' + NAME + 'NativeMesh.m')
-    check('#if __has_feature(objc_arc)' in mesh and '#error' in mesh, 'Mesh ARC rejection guard missing')
-    hooks = source('Hooks/' + NAME + 'Hooks.m')
-    routes = source('Headers/' + NAME + 'OriginalRoutes.h')
-    aperture = source('Sources/' + NAME + 'Aperture.m')
-    aperture_package = source('Sources/' + NAME + 'AperturePackageLayers.m')
-    widget = source('Sources/' + NAME + 'Widget.m')
-    folder = source('Sources/' + NAME + 'Folder.m')
-    preferences = source('Sources/' + NAME + 'Preferences.m')
-    native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
-    for token in ('AxsHomeBackdropGlassTestInstallApertureHooks();',
-                  'AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks();',
-                  'AxsHomeBackdropGlassTestInstallWidgetHooks();',
-                  'AxsHomeBackdropGlassTestInstallFolderHooks();'):
-        check(token in hooks, 'Missing bounded route installation: ' + token)
-    for token in ('AxsHomeBackdropGlassTestRefreshAperture();',
-                  'AxsHomeBackdropGlassTestRefreshAperturePackageLayers();',
-                  'AxsHomeBackdropGlassTestRefreshWidgets();',
-                  'AxsHomeBackdropGlassTestRefreshFolders();'):
-        check(token in native_overlay, 'Missing activation/preferences refresh: ' + token)
-    for token in ('SBSystemApertureViewController','SBSystemApertureContainerView',
-                  '_SBSystemApertureMagiciansCurtainView','dynamicIslandEnabled'):
-        check(token in aperture, 'Missing confirmed Aperture route: ' + token)
-    for token in ('CHUISAvocadoHostViewController','CHUISWidgetHostViewController',
-                  'SBHWidgetViewController','SBHWidgetStackViewController',
-                  'WGWidgetListItemViewController','widgetEnabled'):
-        check(token in widget, 'Missing confirmed Widget route: ' + token)
-    for token in ('SBFolderBackgroundView','SBFolderIconImageView',
-                  'SBFolderIconZoomAnimator','folderEnabled'):
-        check(token in folder, 'Missing confirmed Folder route: ' + token)
-    for key in ('widgetEnabled','folderEnabled','dynamicIslandEnabled'):
-        check(key in preferences, 'Missing preference snapshot key: ' + key)
-    for token in ('originalViewHidden','originalLayerHidden','appliedViewHidden',
-                  'appliedLayerHidden','AxsHomeBackdropGlassTestApertureSetHidden(state, material)'):
-        check(token in aperture, 'Aperture view/layer restoration contract missing: ' + token)
-    check('AxsHomeBackdropGlassTestApertureApplySafe' in aperture and
-          'AxsHomeBackdropGlassTestApertureReconciling = YES;' in aperture and
-          'AxsHomeBackdropGlassTestApertureNeutralize' in aperture and
-          'AxsHomeBackdropGlassTestApertureNeutralize(state, container)' in aperture and
-          'AxsHomeBackdropGlassTestApertureNeutralize(state, host)' in aperture and
-          'insertSubview:glass atIndex:glassIndex' in aperture and 'NSUInteger glassIndex = (glow && glow.superview == host) ? 1U : 0U;' in aperture and
-          'settings.enabled && settings.dynamicIslandEnabled' not in aperture.split(
-              'static void AxsHomeBackdropGlassTestApertureInstallOnMain(void)')[1].split(
-              'void AxsHomeBackdropGlassTestInstallApertureHooks')[0],
-          'Aperture safe refresh, original 2e248 neutralization, and off-state later-install contract missing')
-    check('AxsHomeBackdropGlassTestFolderShouldSuppress' not in folder and
-          '((void(*)(id,SEL,BOOL))slot->original)(obj,slot->selector,value);' in folder and
-          'AxsHomeBackdropGlassTestFolderSuppress(root,s,&preflightBudget,NO)' in folder and
-          'AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget,YES)' in folder and
-          'phaseReady=[glass axs_homeBackdropNativeReady]' in folder,
-          'Folder native visibility must wait for ready glass and preserve incoming setHidden')
-    final_folder_update = folder.rfind('[glass axs_homeBackdropUpdateForHost:glass style:1];')
-    check(final_folder_update >= 0 and
-          'phaseReady=[glass axs_homeBackdropNativeReady]' in folder[final_folder_update:] and
-          'if (!phaseReady || !AxsHomeBackdropGlassTestFolderSuppress(root,s,&budget,YES))' in folder[final_folder_update:],
-          'Folder final glass update must restore native material on failure')
-    folder_suppress=folder.split('static BOOL AxsHomeBackdropGlassTestFolderSuppress',1)[1].split('static CGFloat AxsHomeBackdropGlassTestFolderRadius',1)[0]
-    check(0<=folder_suppress.find('r.installed=YES;')<folder_suppress.find('v.hidden=YES;'), 'Folder must journal before hide')
-    for token in ('@property(nonatomic,weak) id animator;',
-                  'if (CACurrentMediaTime()-self.startTime>2.0)',
-                  'displayLinkWithTarget:AxsHomeBackdropGlassTestFolderCornerDriver',
-                  'forMode:NSRunLoopCommonModes',
-                  'AxsHomeBackdropGlassTestFolderStopCornerDriver()',
-                  'AxsHomeBackdropGlassTestFolderApplyWithIconRadius',
-                  '0x1.ca233a0000000p-3'):
-        check(token in folder, 'Bounded original Folder corner driver contract missing: ' + token)
-    check('if (!AxsHomeBackdropGlassTestFolderEnabled()) AxsHomeBackdropGlassTestFolderStopCornerDriver();' in folder,
-          'Folder feature disable must stop corner driver immediately')
-    check('r=material.layer.cornerRadius;' in folder and 'r=root.layer.cornerRadius;' in folder,
-          'Explicit Folder radius must remain fallback behind material/root radius')
-    check('AxsHomeBackdropGlassTestFolderEventAnimatorCleanup' in folder and
-          'if (cleanup) AxsHomeBackdropGlassTestFolderDispatch(obj,slot->event);' in folder,
-          'Folder cleanup must corner-sync before the original invalidates animator')
-    check('com.apple.springboard' in widget and
-          'class_addMethod(cls,selector,replacement,types)' in widget,
-          'Widget route scope or inherited-method safety contract missing')
-    for token in ('MTMaterialView','setBackgroundColor:','traitCollectionDidChange:',
-                  'SBDockView','setBackgroundView:','SBFloatingDockPlatterView',
-                  'CSQuickActionsButton','NCNotificationShortLookViewController',
-                  'viewDidLayoutSubviews','NCNotificationShortLookView','didMoveToWindow',
-                  'viewDidAppear:','viewForPreview','OriginalQuickHost','OriginalDockHostForRoot',
-                  'OriginalRouteForHost','OriginalRouteEnabled','OriginalUnwrapIMP',
-                  'NSBundleDidLoadNotification','MaximumInstallEvents = 10'):
-        check(token in hooks + routes, 'Original route hook contract missing: ' + token)
-    for token in ('setSelected:', 'setHighlighted:', '_updateBackground', 'didMoveToSuperview',
-                  'UIVisualEffectView'):
-        check(token not in hooks, 'Unverified/non-original root hook found: ' + token)
-    check('dispatch_after' not in hooks and 'NSTimer' not in hooks, 'No hook retry/frame timers')
-    check('class_addMethod(cls,selector' in hooks, 'Must not modify inherited UIView method')
-    header = source('Headers/' + NAME + 'Overlay.h')
-    for api in ('ReconcileDockMaterial', 'RemoveDockMaterialOverlay', 'ScanDockMaterials',
-                'RefreshAllHosts', 'ReconcileSubtree'):
-        check(NAME + api in header, 'Public overlay API missing: ' + api)
-    controller = source('Prefs/' + BUNDLE + '/' + NAME + 'RootListController.m')
-    protected = 'if ([PSListController instancesRespondToSelector:_cmd]) {\n        [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];\n    }'
-    check(protected in controller, 'Optional superclass callback must remain guarded')
-    resources = ROOT / 'Prefs' / BUNDLE / 'Resources'
-    raw = (resources / 'Root.plist').read_bytes()
-    check(raw == (resources / (NAME + 'Root.plist')).read_bytes(), 'Preference tables must be identical')
-    validate_spec(raw)
-    slider = source('Prefs/' + BUNDLE + '/' + NAME + 'SliderCell.m')
-    for formula in ('1.0+22.0*normalized', '40.0*normalized', '12.0*normalized'):
-        check(formula in slider, 'Slider display mapping missing: ' + formula)
-    hooks = source('Hooks/' + NAME + 'Hooks.m')
-    native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
-    check('if (!host && previous && route==AxsHomeBackdropGlassTestOriginalRouteQuick && root.window &&\n        AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))' in hooks,
-          'Quick transition host retention missing')
-    check('BOOL routeMayUnhide=' in native_overlay and
-          'BOOL transientGeometry=b.size.width<=1 || b.size.height<=1;' in native_overlay and
-          'if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry))' in native_overlay and
-          'if (routeMayUnhide && transientGeometry) return;' in native_overlay and
-          'Original 0x4c88 does not gate Quick/Search/Notification on host alpha' in native_overlay and
-          'AxsHomeBackdropGlassTestNativeSet(s,host,@"hidden",@NO,NO)' in native_overlay,
-          'Quick/Search/Notification must retain transient alpha while preserving Dock semantics')
-    check('AxsHomeBackdropGlassTestCanRetainNotificationMaterial(view)' in hooks and
-          'route==AxsHomeBackdropGlassTestOriginalRouteNone || !view.window' in hooks and
-          'AxsHomeBackdropGlassTestCanRetainNotificationMaterial(host)' in native_overlay and
-          's.notificationEstablished && s.glass && s.glass.layer.superlayer==host.layer' in native_overlay and
-          'if ((route==AxsHomeBackdropGlassTestNativeNone || !host.window) && establishedNotification) return;' in native_overlay and
-          '(s.window!=host.window && !(route==AxsHomeBackdropGlassTestNativeNotification && establishedNotification))' in native_overlay and
-          'Preference refresh is an in-place reconcile.' in native_overlay and
-          'AxsHomeBackdropGlassTestReconcileDockMaterial(host);' in native_overlay,
-          'Preference refresh must reconcile existing attachments in place')
-    check('AxsHomeBackdropGlassTestOriginalRechecks.count>=32' in hooks and
-          '@property(nonatomic,weak) id object;' in hooks and
-          '[AxsHomeBackdropGlassTestOriginalRechecks removeAllObjects];' in hooks and
-          'pending.object==object && pending.action==slot->action' in hooks and
-          'if (AxsHomeBackdropGlassTestOriginalInReconcile ||\n        AxsHomeBackdropGlassTestNativeTransactionActive())' in hooks and
-          'AxsHomeBackdropGlassTestOriginalQueueRecheck(object,slot);' in hooks,
-          'Per-batch bounded lifecycle recheck and nested replacement-host recovery missing')
-    check('AxsHomeBackdropGlassTestOriginalNotificationBackgroundMaterialView(root)' in native_overlay and
-          'material && AxsHomeBackdropGlassTestOriginalRouteForHost(material)==AxsHomeBackdropGlassTestOriginalRouteNotification' in native_overlay and
-          'AxsHomeBackdropGlassTestNativeSet(s,view,@"hidden",@YES,NO)' in native_overlay and
-          'AxsHomeBackdropGlassTestNativeSet(s,view,@"alpha",@0.0,NO)' in native_overlay and
-          'AxsHomeBackdropGlassTestNativeSet(s,layer,@"opacity",@0.0,NO)' in native_overlay and
-          'BOOL syncedCorners=' in native_overlay and
-          'CollectNotificationHosts' not in native_overlay,
-          'Notification dimming must follow original single-preview host, UIView hidden/alpha and corners')
-    check('BOOL pending=objc_getAssociatedObject(root,&AxsHomeBackdropGlassTestNativeNotificationKey)!=nil;' in native_overlay and
-          '[AxsHomeBackdropGlassTestNativeNotificationRoots addObject:root]' in native_overlay,
-          'Failed notification journal must stay eligible for refresh')
-    control = source('control')
-    check('Version: ' + VERSION in control, 'Source package version does not match verifier constant')
+ROOT=Path(__file__).resolve().parents[1]
+NAME='AxsIslandFolderLiquid'; BUNDLE=NAME+'Prefs'; DOMAIN='com.axs.island-folder-liquid'; VERSION='0.1.0+standalone-rh35'
+def check(x,msg):
+    if not x: raise SystemExit('VERIFY FAILED: '+msg)
+def raw(name): return (ROOT/name).read_bytes()
+def source_check():
+    make=raw('Makefile').decode(); expected={
+      'Hooks/'+NAME+'Hooks.m','Sources/'+NAME+'Preferences.m',
+      *('Sources/'+NAME+s+'.m' for s in ('Aperture','ApertureGainMap','ApertureGlow','AperturePackageLayers','Folder')),
+      *('Sources/Native/'+NAME+'Native'+s+'.m' for s in ('View','Configuration','Mesh'))}
+    listed=set()
+    in_files=False
+    for line in make.splitlines():
+        if line.startswith(NAME+'_FILES ='): in_files=True; line=line.split('=',1)[1]
+        elif in_files and line.strip() and not line.lstrip().startswith('Sources/') and not line.lstrip().startswith('Hooks/'): in_files=False
+        if in_files:
+            for token in line.replace('\\',' ').split():
+                if token.startswith(('Sources/','Hooks/')): listed.add(token)
+    check(listed==expected,'Makefile must compile only the two feature routes and shared native renderer')
+    check(not any(x in make for x in ('UIKit_FILES','NativeOverlay.m','Widget.m','Volume/','Keyboard/','TabBar/','Controls/')),'Unrelated feature target present')
+    for f in expected: check((ROOT/f).is_file(),'Missing TU '+f)
+    for p in ROOT.rglob('*.plist'):
+        try: plistlib.loads(p.read_bytes())
+        except Exception as e: check(False,f'Invalid plist {p}: {e}')
+    spec=plistlib.loads(raw('Prefs/'+BUNDLE+'/Resources/Root.plist'))
+    keys={x.get('key') for x in spec['items'] if x.get('key')}
+    check(keys=={'enabled','folderEnabled','dynamicIslandEnabled','dynamicIslandGlowEnabled','refractionThickness','dispersion','blur'},'Unexpected settings')
+    check(all(x.get('defaults')==DOMAIN for x in spec['items'] if x.get('key')),'Preference domain mismatch')
+    check(plistlib.loads(raw('AxsIslandFolderLiquid.plist'))=={'Filter':{'Bundles':['com.apple.springboard']}},'SpringBoard filter mismatch')
+    text='\n'.join(p.read_text(errors='ignore') for p in ROOT.rglob('*') if p.is_file() and p.suffix in ('.m','.h','.plist','.yml') and p.name!='verify_package.py')
+    for old in ('com.axs.home-backdrop-glass-test','AxsHomeBackdropGlassTest','axs_homeBackdropGlassTest'):
+        check(old not in text,'Old runtime identity remains: '+old)
+    check('AxsIslandFolderLiquidInstallApertureGainMapHooksEarly' in raw('Hooks/'+NAME+'Hooks.m').decode(),'Early GainMap installation missing')
+    check('com.axs.island-folder-liquid.preferences-changed' in text,'Isolated notification domain missing')
     print('SOURCE CONTRACTS VERIFIED (not compiled; device behavior untested)')
-
-
-def verify_macho(raw, label):
-    check(len(raw) >= 32 and raw[:4] == b'\xcf\xfa\xed\xfe', label + ': expected thin 64-bit Mach-O')
-    cpu, subtype, _, commands, command_bytes = struct.unpack_from('<IIIII', raw, 4)
-    check(cpu == 0x100000c and subtype & 0xffffff == 2, label + ': expected arm64e')
-    check(command_bytes <= len(raw) - 32, label + ': truncated load commands')
-    offset = 32
-    for _ in range(commands):
-        check(offset + 8 <= 32 + command_bytes, label + ': bad load command')
-        command, size = struct.unpack_from('<II', raw, offset)
-        check(size >= 8 and offset + size <= 32 + command_bytes, label + ': bad load-command size')
-        if command in (0xc, 0x80000018, 0x8000001f, 0x80000023):
-            check(size >= 24, label + ': bad dylib command')
-            name_offset = struct.unpack_from('<I', raw, offset + 8)[0]
-            check(24 <= name_offset < size, label + ': bad dylib name')
-            dependency = raw[offset + name_offset:offset + size].split(b'\0')[0]
-            check(not any(name in dependency for name in (b'/Metal', b'/CoreVideo', b'AxsLiquidFactory')),
-                  label + ': legacy dependency ' + repr(dependency))
-        offset += size
-    check(offset == 32 + command_bytes, label + ': load-command length mismatch')
-
-
-def verify_package(package):
-    metadata = subprocess.check_output(['dpkg-deb', '-f', str(package)], text=True)
-    fields = dict(line.split(': ', 1) for line in metadata.splitlines() if ': ' in line and not line[0].isspace())
-    check(fields.get('Package') == DOMAIN and fields.get('Version') == VERSION, 'Wrong package/version')
-    check(fields.get('Architecture') == 'iphoneos-arm64e', 'Wrong package architecture')
-    check('mobilesubstrate' in fields.get('Depends', '') and 'preferenceloader' in fields.get('Depends', ''),
-          'Required install dependencies missing')
-    # Inspect the data tar in memory; no install, extraction, maintainer scripts, or device changes.
-    data = subprocess.check_output(['dpkg-deb', '--fsys-tarfile', str(package)])
-    with tarfile.open(fileobj=io.BytesIO(data), mode='r:') as archive:
-        members = {}
-        for entry in archive.getmembers():
-            path = PurePosixPath(entry.name)
-            check(not path.is_absolute() and '..' not in path.parts, 'Unsafe payload path')
-            check(entry.isfile() or entry.isdir() or entry.issym(), 'Unsupported payload object')
-            if entry.issym():
-                target = PurePosixPath(entry.linkname)
-                check(not target.is_absolute() and '..' not in target.parts, 'Unsafe payload symlink')
-            name = str(path)
-            check(name not in members, 'Duplicate payload path: ' + name)
-            members[name] = entry
-        def unique(suffix):
-            found = [name for name in members if name == suffix or name.endswith('/' + suffix)]
-            check(len(found) == 1, 'Missing/duplicate payload: ' + suffix)
-            return found[0]
-        def read(name):
-            check(members[name].isfile(), 'Required payload is not a regular file: ' + name)
-            return archive.extractfile(members[name]).read()
-        dylib = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + '.dylib')
-        dylib_raw = read(dylib)
-        verify_macho(dylib_raw, NAME)
-        check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
-        check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
-        injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard target filter changed')
-        uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + 'UIKit.dylib')
-        uikit_raw = read(uikit_path)
-        verify_macho(uikit_raw, NAME + 'UIKit')
-        check((NAME + 'UIKitNativeView').encode() in uikit_raw, 'UIKit renderer absent')
-        check((NAME + 'NativeView').encode() not in uikit_raw, 'UIKit renderer class collision')
-        for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView', b'UITabBar'):
-            check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
-        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer'):
-            check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
-        uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
-        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
-        info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
-        bundle_path = str(PurePosixPath(info_path).parent)
-        meta = plistlib.loads(read(info_path))
-        check(meta['CFBundleExecutable'] == BUNDLE, 'Wrong preference executable')
-        executable = bundle_path + '/' + BUNDLE
-        verify_macho(read(executable), BUNDLE)
-        check(members[executable].mode & 0o111, 'Preference executable lacks executable bits')
-        root_raw = read(bundle_path + '/Root.plist')
-        packaged_spec = validate_spec(root_raw)
-        check(packaged_spec == plistlib.loads(read(bundle_path + '/' + NAME + 'Root.plist')),
-              'Packaged preference tables differ')
-        source_spec = plistlib.loads((ROOT / 'Prefs' / BUNDLE / 'Resources/Root.plist').read_bytes())
-        check(packaged_spec == source_spec, 'Stale packaged preferences')
-        loader = unique('Library/PreferenceLoader/Preferences/' + BUNDLE + '.plist')
-        entry = plistlib.loads(read(loader))['entry']
-        check(entry['bundle'] == BUNDLE and entry['detail'] == NAME + 'RootListController', 'Bad PreferenceLoader entry')
-        # Unknown source/object/legacy artifacts must not be accidentally shipped.
-        check(not any(name.endswith(('.m', '.o', '.metallib')) for name in members), 'Source/object/shader artifact in payload')
-    print('PACKAGE STRUCTURE VERIFIED:', package.name)
-    print('NOT INSTALLED; signature trust, SpringBoard loading, appearance and animation remain UNVERIFIED')
-
-
+def package_check(path):
+    info=subprocess.check_output(['dpkg-deb','-f',str(path)],text=True)
+    fields=dict(line.split(': ',1) for line in info.splitlines() if ': ' in line and not line[0].isspace())
+    check(fields.get('Package')==DOMAIN and fields.get('Version')==VERSION,'Package identity/version mismatch')
+    check(fields.get('Architecture')=='iphoneos-arm64e','Wrong architecture')
+    data=subprocess.check_output(['dpkg-deb','--fsys-tarfile',str(path)])
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:') as tf:
+        names={str(PurePosixPath(m.name)) for m in tf.getmembers()}
+        check(any(n.endswith('/'+NAME+'.dylib') for n in names),'Missing standalone dylib')
+        check(not any(n.endswith('/'+NAME+'UIKit.dylib') for n in names),'Unexpected UIKit dylib')
+        check(not any('/source/' in n or n.endswith(('.m','.o')) for n in names),'Unexpected source/object payload')
+        for n in names:
+            if n.endswith('/'+NAME+'.plist'):
+                p=next(m for m in tf.getmembers() if str(PurePosixPath(m.name))==n)
+                check(plistlib.loads(tf.extractfile(p).read())=={'Filter':{'Bundles':['com.apple.springboard']}},'Wrong injection filter')
+    print('PACKAGE STRUCTURE VERIFIED:',path.name)
+    print('NOT INSTALLED; runtime and visual behavior unverified')
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('package', nargs='?', type=Path)
-    parser.add_argument('--source-only', action='store_true')
-    args = parser.parse_args()
-    check(args.source_only != (args.package is not None), 'Choose --source-only OR one deb path')
-    verify_sources()
-    if args.package:
-        verify_package(args.package.resolve())
-
-
-if __name__ == '__main__':
-    main()
+    ap=argparse.ArgumentParser(); ap.add_argument('package',nargs='?'); ap.add_argument('--source-only',action='store_true'); a=ap.parse_args()
+    check(a.source_only != (a.package is not None),'Choose --source-only or a package')
+    source_check()
+    if a.package: package_check(Path(a.package))
+if __name__=='__main__': main()

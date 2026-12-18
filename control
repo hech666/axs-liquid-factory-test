@@ -1,8 +1,8 @@
-Package: com.axs.home-backdrop-glass-test
-Name: Home Backdrop Glass Test
-Version: 0.1.35+rh35-uikit-load-volume-sync
+Package: com.axs.island-folder-liquid
+Name: Island & Folder Liquid
+Version: 0.1.0+standalone-rh35
 Architecture: iphoneos-arm64e
-Description: rh15-based live CA glass adapters for Volume HUD, keyboard, and app TabBar.
+Description: Standalone Liquid Glass for Dynamic Island and folder icon/background.
 Maintainer: Axs
 Author: Axs
 Section: Tweaks
