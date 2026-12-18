@@ -475,8 +475,8 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     }
     CGFloat speed=self.dragging?MIN(fabs(self.lastVelocityX)/900.0,1.0):0.0;
     CGFloat stretch=pow(speed,0.71);
-    self.targetThumbSize=CGSizeMake(36.0+18.0*self.targetExpansion+19.5*stretch,
-                                    MAX(18.8,24.0+10.0*self.targetExpansion-5.4*stretch));
+    self.targetThumbSize=CGSizeMake(36.0+26.0*self.targetExpansion+19.5*stretch,
+                                    MAX(18.8,24.0+16.0*self.targetExpansion-5.4*stretch));
     if (!self.glassReady || self.glassThumb.bounds.size.width<2) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
     [self axs_render];
     if (stateChanged || self.dragging || self.targetExpansion>0.0 || fabs(self.renderedThumbX-wanted)>0.25) [self axs_startMotion];
@@ -501,7 +501,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     (void)link;
     if (!self.window || !self.host) { [self axs_stopMotion]; return; }
     CFTimeInterval now=CACurrentMediaTime(),dt=self.lastTickTime>0?now-self.lastTickTime:1.0/60.0; self.lastTickTime=now;
-    CGFloat factor=(CGFloat)MIN(MAX(dt*60.0,0.35),1.4),position=(self.dragging?0.21:0.14)*factor,size=(self.dragging?0.25:0.15)*factor;
+    CGFloat factor=(CGFloat)MIN(MAX(dt*60.0,0.35),1.4),position=(self.dragging?0.21:0.14)*factor,size=((self.pressed || self.dragging)?0.22:0.055)*factor;
     if (!self.dragging && self.expandedUntil>0 && now>=self.expandedUntil) {
         self.expandedUntil=0; self.targetExpansion=0; self.lastVelocityX=0; self.targetThumbSize=CGSizeMake(36,24);
     }
@@ -528,7 +528,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     self.startThumbCenterX=self.startOn?self.maximumX:self.minimumX; self.touchBeganTime=now;
     self.lastTouchX=x; self.lastVelocityX=0; self.lastTouchTime=now; self.expandedUntil=0;
     self.targetProgress=self.startOn?1.0:0.0; self.targetThumbX=self.startThumbCenterX;
-    self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(54,34);
+    self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(62,40);
     [self.host sendActionsForControlEvents:UIControlEventTouchDown];
     [self axs_startMotion];
     return YES;
@@ -549,8 +549,8 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     self.targetThumbX=visual;
     CGFloat speed=MIN(fabs(self.lastVelocityX)/900.0,1.0),stretch=pow(speed,0.71),overshoot=MIN(edge/16.0,1.0);
     self.targetExpansion=(self.pressed || self.dragging)?1.0:0.0;
-    self.targetThumbSize=CGSizeMake(36+18*self.targetExpansion+19.5*stretch+5.8*overshoot,
-                                    MAX(18.8,24+10*self.targetExpansion-5.4*stretch-1.8*overshoot));
+    self.targetThumbSize=CGSizeMake(36+26*self.targetExpansion+19.5*stretch+5.8*overshoot,
+                                    MAX(18.8,24+16*self.targetExpansion-5.4*stretch-1.8*overshoot));
     CGFloat thresholdProgress=AxsHomeBackdropGlassTestUIKitControlClamp(rawProgress,0.0,1.0);
     BOOL next=thresholdProgress>=0.5;
     if (next!=self.host.isOn) { [self.host setOn:next animated:NO]; [self.host sendActionsForControlEvents:UIControlEventValueChanged]; }
@@ -564,12 +564,12 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     CGFloat progress=AxsHomeBackdropGlassTestUIKitControlClamp((self.startThumbCenterX+(x-self.startX)-self.minimumX)/MAX(self.maximumX-self.minimumX,1.0),0.0,1.0);
     BOOL next=tap?!old:(progress>=0.5);
     if (next!=old) { [host setOn:next animated:NO]; [host sendActionsForControlEvents:UIControlEventValueChanged]; }
-    self.pressed=NO; self.moved=NO; self.dragging=NO; self.expandedUntil=CACurrentMediaTime()+0.22;
-    self.targetProgress=host.isOn?1.0:0.0; self.targetThumbX=host.isOn?self.maximumX:self.minimumX; self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(54,34);
+    self.pressed=NO; self.moved=NO; self.dragging=NO; self.expandedUntil=CACurrentMediaTime()+0.42;
+    self.targetProgress=host.isOn?1.0:0.0; self.targetThumbX=host.isOn?self.maximumX:self.minimumX; self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(62,40);
     [host sendActionsForControlEvents:AxsHomeBackdropGlassTestUIKitControlInside(self,touch)?UIControlEventTouchUpInside:UIControlEventTouchUpOutside];
     [self axs_startMotion]; [self axs_syncFromHost];
     __weak typeof(self) weakSelf=self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.23*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.43*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         __strong typeof(weakSelf) strongSelf=weakSelf;
         if (!strongSelf || strongSelf.pressed || CACurrentMediaTime()<strongSelf.expandedUntil) return;
         strongSelf.targetExpansion=0; strongSelf.targetThumbSize=CGSizeMake(36,24); strongSelf.expandedUntil=0; [strongSelf axs_startMotion];
