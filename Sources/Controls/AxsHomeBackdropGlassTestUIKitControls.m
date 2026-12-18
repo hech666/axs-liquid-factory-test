@@ -14,6 +14,11 @@ extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *origi
 @property(nonatomic,readonly) BOOL axs_homeBackdropControlSupported;
 - (BOOL)axs_homeBackdropControlRefresh;
 @end
+static NSDictionary<NSString *,NSNumber *> *AxsHomeBackdropGlassTestUIKitControlGlassConfiguration(void) {
+    /* Switch/slider thumb optics are fixed independently from global glass sliders. */
+    return @{@"blurRadius":@0.0,@"refractionStrength":@4.0,@"refractionEdgeDistance":@5.0,
+        @"refractionOuterEdgeDistance":@2.0,@"meshCornerResolution":@12.0};
+}
 @implementation AxsHomeBackdropGlassTestControlGlassView
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
@@ -28,7 +33,7 @@ extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *origi
     if (!NSThread.isMainThread || !self.renderer || CGRectGetWidth(self.bounds)<2.0 || CGRectGetHeight(self.bounds)<2.0) return NO;
     self.renderer.frame=self.bounds; self.renderer.layer.cornerRadius=self.layer.cornerRadius;
     self.renderer.layer.cornerCurve=kCACornerCurveContinuous;
-    self.renderer.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration();
+    self.renderer.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitControlGlassConfiguration();
     self.renderer.glassFillColorOverride=UIColor.clearColor;
     [self.renderer axs_homeBackdropUpdateForHost:self.renderer style:1];
     BOOL ready=[self.renderer axs_homeBackdropNativeReady];
@@ -462,7 +467,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     self.fill.frame=self.track.bounds; self.fill.layer.cornerRadius=14.0; self.fill.backgroundColor=[accent colorWithAlphaComponent:([self.traitCollection userInterfaceStyle]==UIUserInterfaceStyleDark?0.78:0.92)];
     CGFloat wanted=host.isOn?self.maximumX:self.minimumX;
     if (!self.dragging) { self.targetProgress=host.isOn?1.0:0.0; self.targetThumbX=wanted; }
-    self.targetExpansion=(self.dragging || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;
+    self.targetExpansion=(self.pressed || self.dragging || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;
     self.targetFillAlpha=fillAlpha;
     if (firstState) {
         self.renderedProgress=self.targetProgress; self.renderedFillAlpha=fillAlpha; self.renderedThumbX=wanted;
@@ -522,7 +527,11 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     self.pressed=YES; self.dragging=NO; self.moved=NO; self.startX=x; self.startOn=self.host.isOn;
     self.startThumbCenterX=self.startOn?self.maximumX:self.minimumX; self.touchBeganTime=now;
     self.lastTouchX=x; self.lastVelocityX=0; self.lastTouchTime=now; self.expandedUntil=0;
-    [self.host sendActionsForControlEvents:UIControlEventTouchDown]; return YES;
+    self.targetProgress=self.startOn?1.0:0.0; self.targetThumbX=self.startThumbCenterX;
+    self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(54,34);
+    [self.host sendActionsForControlEvents:UIControlEventTouchDown];
+    [self axs_startMotion];
+    return YES;
 }
 - (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     (void)event; if (!self.pressed || !self.host || !touch) return NO;
@@ -539,7 +548,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     if (edge>0) { CGFloat bound=proposed<self.minimumX?self.minimumX:self.maximumX; CGFloat sign=proposed<self.minimumX?-1.0:1.0; visual=bound+sign*sqrt(edge)*1.24; }
     self.targetThumbX=visual;
     CGFloat speed=MIN(fabs(self.lastVelocityX)/900.0,1.0),stretch=pow(speed,0.71),overshoot=MIN(edge/16.0,1.0);
-    self.targetExpansion=self.dragging?1.0:0.0;
+    self.targetExpansion=(self.pressed || self.dragging)?1.0:0.0;
     self.targetThumbSize=CGSizeMake(36+18*self.targetExpansion+19.5*stretch+5.8*overshoot,
                                     MAX(18.8,24+10*self.targetExpansion-5.4*stretch-1.8*overshoot));
     CGFloat thresholdProgress=AxsHomeBackdropGlassTestUIKitControlClamp(rawProgress,0.0,1.0);

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-uikit-load-volume-sync'
+VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -111,6 +111,18 @@ def verify_sources():
         check(token in controls, 'LiquidAss-style bounded control motion missing: ' + token)
     check(controls.count('[self axs_stopMotion]') >= 2,
           'Both controls must invalidate their display links during restoration')
+    for token in ('AxsHomeBackdropGlassTestUIKitControlGlassConfiguration(void)',
+                  '@"blurRadius":@0.0', '@"refractionStrength":@4.0',
+                  '@"refractionEdgeDistance":@5.0',
+                  'AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitControlGlassConfiguration()'):
+        check(token in controls, 'Fixed control-only optics missing: ' + token)
+    check('AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration()' not in controls,
+          'Control thumb must not inherit global liquid slider settings')
+    for token in ('self.targetExpansion=(self.pressed || self.dragging)?1.0:0.0;',
+                  'self.targetExpansion=(self.pressed || self.dragging || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;',
+                  'self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(54,34);',
+                  'strongSelf.targetExpansion=0; strongSelf.targetThumbSize=CGSizeMake(36,24); strongSelf.expandedUntil=0;'):
+        check(token in controls, 'Switch press/release expand-contract animation missing: ' + token)
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
