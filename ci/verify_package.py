@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh'
+VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh-tap-hide'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -107,10 +107,13 @@ def verify_sources():
                   'displayLinkWithTarget:proxy', 'axs_stopMotion', '[self.displayLink invalidate]',
                   '- (void)dealloc { [self.displayLink invalidate]; }',
                   'AxsHomeBackdropGlassTestUIKitControlInside(self,touch)',
-                  '36+26*self.targetExpansion', '62,40', '36,24'):
+                  '36+18*self.targetExpansion', 'CGSizeMake(54,34)', 'CGSizeMake(70,46)', '36,24'):
         check(token in controls, 'LiquidAss-style bounded control motion missing: ' + token)
     check(controls.count('[self axs_stopMotion]') >= 2,
           'Both controls must invalidate their display links during restoration')
+    check('self.glassThumb.bounds=CGRectMake(0,0,size.width,size.height);' in controls and
+          'if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];' in controls,
+          'Dynamic glass-thumb geometry animation must remain enabled')
     for token in ('AxsHomeBackdropGlassTestUIKitControlGlassConfiguration(void)',
                   '@"blurRadius":@0.0', '@"refractionStrength":@4.0',
                   '@"refractionEdgeDistance":@5.0',
@@ -118,26 +121,18 @@ def verify_sources():
         check(token in controls, 'Fixed control-only optics missing: ' + token)
     check('AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration()' not in controls,
           'Control thumb must not inherit global liquid slider settings')
-    for token in ('self.targetExpansion=(self.pressed || self.dragging)?1.0:0.0;',
-                  'self.targetExpansion=(self.pressed || self.dragging || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;',
-                  'self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(62,40);',
-                  'self.pressed=NO; self.moved=NO; self.dragging=NO; self.expandedUntil=CACurrentMediaTime()+0.42;',
-                  'size=((self.pressed || self.dragging)?0.22:0.055)*factor',
-                  'dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.43*NSEC_PER_SEC))',
-                  'strongSelf.targetExpansion=0; strongSelf.targetThumbSize=CGSizeMake(36,24); strongSelf.expandedUntil=0;'):
-        check(token in controls, 'Switch press/release scale, hold, and easing missing: ' + token)
-    check('36+26*self.targetExpansion' in controls and '24+16*self.targetExpansion' in controls,
-          'Larger 62x40 switch press thumb missing')
-    switch_impl=controls.index('@implementation AxsHomeBackdropGlassTestUIKitControlSwitch')
-    switch_render_start=controls.index('- (void)axs_render {',switch_impl)
-    switch_render_end=controls.index('\n- (void)axs_homeBackdropControlTick',switch_render_start)
-    switch_render=controls[switch_render_start:switch_render_end]
-    for token in ('self.fixedGlassThumbSize=CGSizeMake(54,34); self.fixedGlassThumbSizeValid=YES;',
-                  'self.glassThumb.transform=CGAffineTransformMakeScale(',
-                  'self.glassThumb.bounds=CGRectMake(0,0,glassBase.width,glassBase.height);'):
-        check(token in controls, 'Stable glass mesh size/outer transform missing: ' + token)
-    check('axs_homeBackdropControlRefresh' not in switch_render and 'geometryChanged' not in switch_render,
-          'Switch display-frame rendering must not rebuild/re-size CA glass geometry')
+    for token in ('self.targetExpansion=self.dragging?1.0:0.0;',
+                  'self.targetExpansion=(self.dragging || self.tapExpanded || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;',
+                  'self.tapExpanded=YES; self.expandedUntil=CACurrentMediaTime()+0.42;',
+                  'self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(70,46);',
+                  'BOOL hideWhiteThumb=self.tapExpanded || expansion>0.01;',
+                  'self.contractedThumb.hidden=hideWhiteThumb || expansion>0.995;',
+                  'strongSelf.tapExpanded=NO; strongSelf.targetExpansion=0; strongSelf.targetThumbSize=CGSizeMake(36,24); strongSelf.expandedUntil=0;',
+                  'self.pressed=NO; self.dragging=NO; self.moved=NO;',
+                  'self.pressed=NO; self.dragging=NO; self.tapExpanded=NO; self.moved=NO;'):
+        check(token in controls, 'Switch click-expansion/white-thumb visibility contract missing: ' + token)
+    check('self.targetThumbSize=CGSizeMake(70,46)' in controls and 'strongSelf.targetThumbSize=CGSizeMake(36,24)' in controls,
+          'Larger click thumb and restoration size missing')
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
