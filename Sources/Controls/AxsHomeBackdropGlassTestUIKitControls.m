@@ -193,6 +193,8 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
 @property(nonatomic,strong) UIView *contractedThumb;
 @property(nonatomic,strong) AxsHomeBackdropGlassTestControlGlassView *glassThumb;
 @property(nonatomic) BOOL glassReady;
+@property(nonatomic) CGSize fixedGlassThumbSize;
+@property(nonatomic) BOOL fixedGlassThumbSizeValid;
 @property(nonatomic) BOOL renderedOn;
 @property(nonatomic) BOOL renderedStateInitialized;
 @property(nonatomic) BOOL dragging;
@@ -429,7 +431,7 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
         _contractedThumb.backgroundColor=UIColor.whiteColor; _contractedThumb.layer.cornerRadius=12.0;
         _contractedThumb.layer.shadowColor=UIColor.blackColor.CGColor; _contractedThumb.layer.shadowOpacity=0.12; _contractedThumb.layer.shadowRadius=5.0; _contractedThumb.layer.shadowOffset=CGSizeZero; [self addSubview:_contractedThumb];
         _glassThumb=[[AxsHomeBackdropGlassTestControlGlassView alloc] initWithFrame:CGRectMake(0,0,54,34)];
-        if (_glassThumb) { _glassThumb.userInteractionEnabled=NO; _glassThumb.layer.cornerRadius=17.0; _glassThumb.layer.shadowColor=UIColor.blackColor.CGColor; _glassThumb.layer.shadowOpacity=0.08; _glassThumb.layer.shadowRadius=4.0; _glassThumb.layer.shadowOffset=CGSizeZero; _glassThumb.hidden=YES; [self addSubview:_glassThumb]; }
+        if (_glassThumb) { self.fixedGlassThumbSize=CGSizeMake(54,34); self.fixedGlassThumbSizeValid=YES; _glassThumb.userInteractionEnabled=NO; _glassThumb.layer.cornerRadius=17.0; _glassThumb.layer.shadowColor=UIColor.blackColor.CGColor; _glassThumb.layer.shadowOpacity=0.08; _glassThumb.layer.shadowRadius=4.0; _glassThumb.layer.shadowOffset=CGSizeZero; _glassThumb.hidden=YES; [self addSubview:_glassThumb]; }
     }
     return self;
 }
@@ -486,14 +488,13 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     CGFloat center=self.renderedThumbX;
     if (!self.renderedStateInitialized) center=self.host.isOn?self.maximumX:self.minimumX;
     CGFloat expansion=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedExpansion,0,1);
-    CGFloat fillAlpha=AxsHomeBackdropGlassTestUIKitControlClamp(self.renderedFillAlpha,0,1);
     CGSize size=self.renderedThumbSize; size.width=MAX(2.0,size.width); size.height=MAX(2.0,size.height);
-    BOOL geometryChanged=fabs(self.glassThumb.bounds.size.width-size.width)>0.25 || fabs(self.glassThumb.bounds.size.height-size.height)>0.25;
-    self.fill.alpha=fillAlpha;
+    CGFloat shownW=size.width,shownH=size.height;
     self.contractedThumb.bounds=CGRectMake(0,0,36,24); self.contractedThumb.center=CGPointMake(center,CGRectGetMidY(self.bounds));
-    self.glassThumb.bounds=CGRectMake(0,0,size.width,size.height); self.glassThumb.center=CGPointMake(center,CGRectGetMidY(self.bounds));
-    self.glassThumb.layer.cornerRadius=size.height*0.5; self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
-    if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
+    CGSize glassBase=self.fixedGlassThumbSizeValid?self.fixedGlassThumbSize:CGSizeMake(54,34);
+    self.glassThumb.bounds=CGRectMake(0,0,glassBase.width,glassBase.height);
+    self.glassThumb.transform=CGAffineTransformMakeScale(shownW/MAX(glassBase.width,1.0),shownH/MAX(glassBase.height,1.0));
+    self.glassThumb.center=CGPointMake(center,CGRectGetMidY(self.bounds));
     self.glassThumb.alpha=expansion; self.glassThumb.hidden=!self.glassReady || expansion<0.01;
     self.contractedThumb.alpha=1.0-expansion; self.contractedThumb.hidden=expansion>0.995;
 }

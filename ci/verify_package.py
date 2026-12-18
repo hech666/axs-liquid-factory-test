@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale'
+VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -128,6 +128,16 @@ def verify_sources():
         check(token in controls, 'Switch press/release scale, hold, and easing missing: ' + token)
     check('36+26*self.targetExpansion' in controls and '24+16*self.targetExpansion' in controls,
           'Larger 62x40 switch press thumb missing')
+    switch_impl=controls.index('@implementation AxsHomeBackdropGlassTestUIKitControlSwitch')
+    switch_render_start=controls.index('- (void)axs_render {',switch_impl)
+    switch_render_end=controls.index('\n- (void)axs_homeBackdropControlTick',switch_render_start)
+    switch_render=controls[switch_render_start:switch_render_end]
+    for token in ('self.fixedGlassThumbSize=CGSizeMake(54,34); self.fixedGlassThumbSizeValid=YES;',
+                  'self.glassThumb.transform=CGAffineTransformMakeScale(',
+                  'self.glassThumb.bounds=CGRectMake(0,0,glassBase.width,glassBase.height);'):
+        check(token in controls, 'Stable glass mesh size/outer transform missing: ' + token)
+    check('axs_homeBackdropControlRefresh' not in switch_render and 'geometryChanged' not in switch_render,
+          'Switch display-frame rendering must not rebuild/re-size CA glass geometry')
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
