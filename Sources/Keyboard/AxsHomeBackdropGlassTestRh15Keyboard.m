@@ -241,8 +241,9 @@ static void AxsHomeBackdropGlassTestRh15KeyboardScheduleDeferred(void);
 static void AxsHomeBackdropGlassTestRh15KeyboardObserveFromHook(UIView *view);
 static void AxsHomeBackdropGlassTestRh15KeyboardSyncStockStates(void);
 
-static void AxsHomeBackdropGlassTestRh15KeyboardScan(UIView *root,NSUInteger depth) {
-    if (!root || depth==0 || [root isKindOfClass:AxsHomeBackdropGlassTestUIKitNativeView.class] || [NSStringFromClass(root.class) hasPrefix:@"AxsHomeBackdropGlassTestRh15Keyboard"]) return;
+static void AxsHomeBackdropGlassTestRh15KeyboardScan(UIView *root,NSUInteger depth,NSUInteger *budget) {
+    if (!root || depth==0 || !budget || !*budget || [root isKindOfClass:AxsHomeBackdropGlassTestUIKitNativeView.class] || [NSStringFromClass(root.class) hasPrefix:@"AxsHomeBackdropGlassTestRh15Keyboard"]) return;
+    --(*budget);
     if (AxsHomeBackdropGlassTestRh15KeyboardIsClass(root,AxsHomeBackdropGlassTestRh15KeyboardClassBackdrop)) {
         [AxsHomeBackdropGlassTestRh15KeyboardMatchedBackdrops addObject:root];
         (void)AxsHomeBackdropGlassTestRh15KeyboardGetState(root,AxsHomeBackdropGlassTestRh15KeyboardRoleBackdrop);
@@ -255,13 +256,20 @@ static void AxsHomeBackdropGlassTestRh15KeyboardScan(UIView *root,NSUInteger dep
         [AxsHomeBackdropGlassTestRh15KeyboardMatchedHosts addObject:root];
         (void)AxsHomeBackdropGlassTestRh15KeyboardGetState(root,AxsHomeBackdropGlassTestRh15KeyboardRoleHost);
     }
-    for (UIView *child in root.subviews.copy) AxsHomeBackdropGlassTestRh15KeyboardScan(child,depth-1);
+    for (UIView *child in root.subviews.copy) {
+        if (!*budget) break;
+        AxsHomeBackdropGlassTestRh15KeyboardScan(child,depth-1,budget);
+    }
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardScanWindows(void) {
+    NSUInteger budget=512;
     UIApplication *app=UIApplication.sharedApplication;
     for (UIScene *scene in app.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) AxsHomeBackdropGlassTestRh15KeyboardScan(window,40);
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (!budget) return;
+            AxsHomeBackdropGlassTestRh15KeyboardScan(window,24,&budget);
+        }
     }
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardSyncStockStates(void) {
@@ -272,7 +280,6 @@ static void AxsHomeBackdropGlassTestRh15KeyboardSyncStockStates(void) {
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardRefreshMain(BOOL discover) {
     AxsHomeBackdropGlassTestRh15KeyboardEnsureState();
-    if (discover) AxsHomeBackdropGlassTestRh15KeyboardScanWindows();
     BOOL enabled=AxsHomeBackdropGlassTestRh15KeyboardEnabled();
     NSArray<UIView *> *views=AxsHomeBackdropGlassTestRh15KeyboardObserved.allObjects;
     if (!enabled) {
@@ -283,6 +290,8 @@ static void AxsHomeBackdropGlassTestRh15KeyboardRefreshMain(BOOL discover) {
         }
         return;
     }
+    if (discover) AxsHomeBackdropGlassTestRh15KeyboardScanWindows();
+    views=AxsHomeBackdropGlassTestRh15KeyboardObserved.allObjects;
     for (UIView *view in views) {
         AxsHomeBackdropGlassTestRh15KeyboardViewState *state=objc_getAssociatedObject(view,AxsHomeBackdropGlassTestRh15KeyboardStateKey);
         if (state.role&AxsHomeBackdropGlassTestRh15KeyboardRoleHost) {
@@ -315,11 +324,12 @@ static void AxsHomeBackdropGlassTestRh15KeyboardScheduleDeferred(void) {
     });
 }
 static void AxsHomeBackdropGlassTestRh15KeyboardObserveFromHook(UIView *view) {
-    if (!view || !NSThread.isMainThread) return;
+    if (!view || !NSThread.isMainThread || !AxsHomeBackdropGlassTestRh15KeyboardEnabled()) return;
     if (AxsHomeBackdropGlassTestRh15KeyboardBusy) { if (!AxsHomeBackdropGlassTestRh15KeyboardDeferredRunning) AxsHomeBackdropGlassTestRh15KeyboardDeferred=YES; return; }
     AxsHomeBackdropGlassTestRh15KeyboardBusy=YES;
     @try {
-        AxsHomeBackdropGlassTestRh15KeyboardScan(view,40);
+        NSUInteger budget=256;
+        AxsHomeBackdropGlassTestRh15KeyboardScan(view,24,&budget);
         if (AxsHomeBackdropGlassTestRh15KeyboardIsClass(view,AxsHomeBackdropGlassTestRh15KeyboardClassHost)) {
             (void)AxsHomeBackdropGlassTestRh15KeyboardGetState(view,AxsHomeBackdropGlassTestRh15KeyboardRoleHost);
             AxsHomeBackdropGlassTestRh15KeyboardRefreshMain(NO);

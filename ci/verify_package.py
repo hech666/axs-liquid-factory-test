@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-liquidass-controls'
+VERSION = '0.1.35+rh35-uikit-load-volume-sync'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -88,6 +88,11 @@ def verify_sources():
     entry = source('Sources/' + NAME + 'UIKitEntry.m')
     for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
         check(token in entry, 'Missing UIKit initialization: ' + token)
+    for token in ('NSExtension', 'appex', 'keyboardEnabled', 'tabBarEnabled', 'switchEnabled',
+                  'sliderEnabled', 'UIApplicationDidFinishLaunchingNotification',
+                  'UIApplicationDidBecomeActiveNotification',
+                  'AxsHomeBackdropGlassTestUIKitActivateEnabledModules'):
+        check(token in entry, 'UIKit load-safety gate missing: ' + token)
     native = '\n'.join(source(name) for name in files + uikit_files)
     folder_path = 'Sources/' + NAME + 'Folder.m'
     without_folder = '\n'.join(source(name) for name in files + uikit_files if name != folder_path)
@@ -123,7 +128,30 @@ def verify_sources():
     keyboard = source('Sources/Keyboard/' + NAME + 'Rh15Keyboard.m')
     check('return 30.0;' in keyboard and 'keyboardCornerRadius' not in keyboard,
           'Keyboard corner radius must remain fixed at 30 without a preference')
+    for token in ('NSUInteger budget=512;', 'NSUInteger budget=256;',
+                  '!AxsHomeBackdropGlassTestRh15KeyboardEnabled()',
+                  'AxsHomeBackdropGlassTestRh15KeyboardScan(child,depth-1,budget)'):
+        check(token in keyboard, 'Bounded/feature-gated keyboard discovery missing: ' + token)
+    for token in ('NSUInteger budget=512;',
+                  'ControlFeatureEnabled(@"sliderEnabled")',
+                  'ControlFeatureEnabled(@"switchEnabled")'):
+        check(token in controls, 'Bounded/feature-gated control discovery missing: ' + token)
     volume = source('Sources/Volume/' + NAME + 'Rh15Volume.m')
+    hooks = source('Hooks/' + NAME + 'Hooks.m')
+    check('../Sources/Volume/' + NAME + 'Rh15Volume.h' in hooks and
+          'AxsHomeBackdropGlassTestRh15VolumeInstall();' in hooks and
+          'AxsHomeBackdropGlassTestRh15VolumeRefresh();' in hooks,
+          'Volume HUD must install on SpringBoard startup and foreground recovery')
+    for token in ('AxsHomeBackdropGlassTestRh15VolumeScheduleReconcile',
+                  'AxsHomeBackdropGlassTestRh15VolumePendingObjects',
+                  'AxsHomeBackdropGlassTestRh15VolumeDrainingReconciles',
+                  'dispatch_async(dispatch_get_main_queue()'):
+        check(token in volume, 'Coalesced volume callback reconciliation missing: ' + token)
+    animation_source = source('Sources/Volume/' + NAME + 'VolumeAnimations.m')
+    check('if (a && AxsHomeBackdropGlassTestVolumeValidSize(animFrom)) return animFrom;' in animation_source,
+          'Volume transition must start from current native animation geometry')
+    check('copy.timeOffset=elapsed;' in animation_source and 'sourceNow' in animation_source,
+          'Copied Volume animation must align to source presentation time')
     hook_table = volume.split('AxsHomeBackdropGlassTestRh15VolumeHooks[]={',1)[1].split('};',1)[0]
     required_volume_hooks = ('"MTMaterialView","setHidden:"', '"MTMaterialView","setFrame:"',
         '"MTMaterialView","setBounds:"', '"MTMaterialView","setCenter:"',

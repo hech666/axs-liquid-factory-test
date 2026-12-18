@@ -753,7 +753,7 @@ static void AxsHomeBackdropGlassTestUIKitScanControls(UIView *root,NSUInteger *b
     for (UIView *child in root.subviews.copy) { if (!*budget) break; AxsHomeBackdropGlassTestUIKitScanControls(child,budget); }
 }
 static void AxsHomeBackdropGlassTestUIKitScanWindows(void) {
-    NSUInteger budget=3000;
+    NSUInteger budget=512;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
         for (UIWindow *window in ((UIWindowScene *)scene).windows.copy) {
@@ -766,6 +766,8 @@ static void AxsHomeBackdropGlassTestUIKitRefreshControls(void) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{ AxsHomeBackdropGlassTestUIKitRefreshControls(); }); return; }
     for (UISlider *host in AxsHomeBackdropGlassTestUIKitSliderHosts.allObjects) AxsHomeBackdropGlassTestUIKitReconcileSlider(host);
     for (UISwitch *host in AxsHomeBackdropGlassTestUIKitSwitchHosts.allObjects) AxsHomeBackdropGlassTestUIKitReconcileSwitch(host);
+    if (!AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(@"sliderEnabled") &&
+        !AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(@"switchEnabled")) return;
     AxsHomeBackdropGlassTestUIKitScanWindows();
 }
 static void AxsHomeBackdropGlassTestUIKitInstallControlHooks(void) {

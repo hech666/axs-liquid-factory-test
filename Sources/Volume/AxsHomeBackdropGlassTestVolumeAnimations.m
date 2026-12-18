@@ -151,6 +151,12 @@ static CGSize AxsHomeBackdropGlassTestVolumeRootFromSize(UIView *material, UIVie
     (void)a; CGSize requested=wrapper ? wrapper.bounds.size : material.frame.size;
     AxsHomeBackdropGlassTestVolumeLayerState *state=AxsHomeBackdropGlassTestVolumeState(source,YES);
     if (state.sourceIdentity && state.sourceIdentity!=source) state.hasLastSize=NO; state.sourceIdentity=source;
+    /* A repeated volume-button event can replace the native animation while
+     * its presentation layer is mid-flight. Prefer the new source animation's
+     * own start geometry over the previous model target; otherwise the glass
+     * starts from a stale size and visibly catches up one change later. */
+    if (a && AxsHomeBackdropGlassTestVolumeValidSize(animFrom)) return animFrom;
+    if (a && AxsHomeBackdropGlassTestVolumeValidSize(live)) return live;
     if (state.hasLastSize && AxsHomeBackdropGlassTestVolumeValidSize(state.lastSize)) return state.lastSize;
     if (AxsHomeBackdropGlassTestVolumeValidSize(requested)) return requested;
     if (AxsHomeBackdropGlassTestVolumeValidSize(animFrom)) return animFrom;
@@ -328,7 +334,24 @@ static void AxsHomeBackdropGlassTestVolumeSync(CALayer *source, CALayer *target,
     if (state.cachedSources[suffix]==animation && installed && [[installed valueForKey:@"AxsHomeBackdropGlassTestVolume.token"] isEqual:state.tokens[key]]) return;
     CAAnimation *copy=[animation copy];
     if (AxsHomeBackdropGlassTestVolumeWrapperDelegate(source)) copy.delegate=nil;
-    if (copy.beginTime!=0 && source) copy.beginTime=[target convertTime:copy.beginTime fromLayer:source];
+    CFTimeInterval now=CACurrentMediaTime();
+    CFTimeInterval sourceNow=source ? [source convertTime:now fromLayer:nil] : now;
+    CFTimeInterval targetNow=target ? [target convertTime:now fromLayer:nil] : now;
+    CFTimeInterval begin=copy.beginTime;
+    if (begin>0.0 && isfinite(begin) && isfinite(sourceNow)) {
+        CFTimeInterval elapsed=(sourceNow-begin)*copy.speed+copy.timeOffset;
+        if (elapsed>=0.0 && isfinite(elapsed)) {
+            copy.beginTime=targetNow;
+            copy.timeOffset=elapsed;
+        } else {
+            copy.beginTime=targetNow+(begin-sourceNow);
+        }
+    } else {
+        /* UIKit often exposes an already-running implicit animation with a
+         * zero beginTime. Start the copy on the target's current local clock,
+         * never at a fresh absolute epoch. */
+        copy.beginTime=targetNow;
+    }
     [copy setValue:[NSString stringWithFormat:@"%p",animation] forKey:@"AxsHomeBackdropGlassTestVolume.signature"];
     AxsHomeBackdropGlassTestVolumeAdd(target,copy,key); state.cachedSources[suffix]=animation;
 }

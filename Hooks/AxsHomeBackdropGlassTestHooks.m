@@ -5,6 +5,7 @@
 #import "AxsHomeBackdropGlassTestAperturePackageLayers.h"
 #import "AxsHomeBackdropGlassTestWidget.h"
 #import "AxsHomeBackdropGlassTestFolder.h"
+#import "../Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.h"
 #import <objc/runtime.h>
 #import <dispatch/dispatch.h>
 
@@ -438,6 +439,7 @@ __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitial
     }
     dispatch_async(dispatch_get_main_queue(),^{
         AxsHomeBackdropGlassTestStartPreferenceObserver();
+        AxsHomeBackdropGlassTestRh15VolumeInstall();
         AxsHomeBackdropGlassTestOriginalRootHosts=[NSMapTable weakToWeakObjectsMapTable];
         AxsHomeBackdropGlassTestOriginalObserverTokens=[NSMutableArray array];
         for (NSNotificationName name in @[UIApplicationDidFinishLaunchingNotification,
@@ -446,6 +448,7 @@ __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitial
             id token=[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
                 queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
                     AxsHomeBackdropGlassTestOriginalTryInstall();
+                    AxsHomeBackdropGlassTestRh15VolumeRefresh();
                     if ([name isEqualToString:UIApplicationDidBecomeActiveNotification])
                         AxsHomeBackdropGlassTestRefreshAllHosts();
                 }];
