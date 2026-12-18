@@ -24,6 +24,7 @@ def source_check():
     check(not any(x in make for x in ('UIKit_FILES','NativeOverlay.m','Widget.m','Volume/','Keyboard/','TabBar/','Controls/')),'Unrelated feature target present')
     for f in expected: check((ROOT/f).is_file(),'Missing TU '+f)
     for p in ROOT.rglob('*.plist'):
+        if '.theos-ci' in p.parts or 'packages' in p.parts: continue
         try: plistlib.loads(p.read_bytes())
         except Exception as e: check(False,f'Invalid plist {p}: {e}')
     spec=plistlib.loads(raw('Prefs/'+BUNDLE+'/Resources/Root.plist'))
