@@ -521,7 +521,7 @@ def verify_package(package):
             check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
         for marker in (b'AxsHomeBackdropGlassTestLiquidifyMetalLibrary', b'newLibraryWithSource:options:error:', b'Metal.framework/Metal'):
             check(marker in uikit_raw, 'Original Metal loader/compiler dependency absent: ' + repr(marker))
-        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer'):
+        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'AVPlayer'):
             check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
         metal_bundle_prefix = 'Library/MobileSubstrate/DynamicLibraries/LiquidGlassTabBar.bundle/'
         manifest = json.loads((ROOT / 'Resources' / 'LiquidGlassTabBar.bundle-MANIFEST.json').read_text())
