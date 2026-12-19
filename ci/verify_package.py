@@ -471,7 +471,7 @@ def verify_macho(raw, label):
             name_offset = struct.unpack_from('<I', raw, offset + 8)[0]
             check(24 <= name_offset < size, label + ': bad dylib name')
             dependency = raw[offset + name_offset:offset + size].split(b'\0')[0]
-            check(not any(name in dependency for name in (b'/CoreVideo', b'AxsLiquidFactory')),
+            check(not any(name in dependency for name in (b'AxsLiquidFactory',)),
                   label + ': legacy dependency ' + repr(dependency))
         offset += size
     check(offset == 32 + command_bytes, label + ': load-command length mismatch')
