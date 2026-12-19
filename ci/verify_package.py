@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Static source/package contracts only. Never install or assert a visual PASS."""
 import argparse
+import hashlib
 import io
+import json
 import plistlib
 import re
 import struct
@@ -13,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.36+rh35-liquidify-tabbar-parity-v1'
+VERSION = '0.1.37+rh35-liquidify-tabbar-native-renderer-v2'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -77,12 +79,28 @@ def verify_sources():
                       'Sources/TabBar/' + NAME + 'Rh15TabBar.m',
                       'Sources/TabBar/' + NAME + 'Rh23TabBarItems.m',
                       'Sources/TabBar/' + NAME + 'Rh23TabBarView.m',
+                      'Sources/TabBar/' + NAME + 'LiquidifyMetalLibrary.m',
+                      'Sources/TabBar/' + NAME + 'LiquidifyLegacyRecipePacker.m',
+                      'Sources/TabBar/' + NAME + 'LiquidifyBaseCanvas.m',
+                      'Sources/TabBar/' + NAME + 'LiquidifyCaptureSurface.m',
                       'Sources/Controls/' + NAME + 'UIKitControls.m'}
     expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
                        for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 10,
-          'UIKit must include the isolated control adapters plus RH15/RH23 modules')
+    check(set(uikit_files) == expected_uikit and len(uikit_files) == 14,
+          'UIKit must include the isolated control adapters, RH15/RH23 modules, and Metal source loader')
     check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
+    manifest_path = ROOT / 'Resources' / 'LiquidGlassTabBar.bundle-MANIFEST.json'
+    manifest = json.loads(manifest_path.read_text())
+    check(manifest.get('asset_count') == 22 and len(manifest.get('files', {})) == 22,
+          'LiquidGlassTabBar original resource manifest must contain 22 files')
+    resource_dir = ROOT / 'Resources' / 'LiquidGlassTabBar.bundle'
+    staged_dir = ROOT / 'layout' / 'Library' / 'MobileSubstrate' / 'DynamicLibraries' / 'LiquidGlassTabBar.bundle'
+    for name, meta in manifest['files'].items():
+        raw = (resource_dir / name).read_bytes()
+        check(len(raw) == meta['size'] and hashlib.sha256(raw).hexdigest() == meta['sha256'],
+              'Original Metal/recipe resource hash mismatch: ' + name)
+        staged = (staged_dir / name).read_bytes()
+        check(staged == raw, 'Staged LiquidGlassTabBar resource differs: ' + name)
     check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
           'UIKit mesh must use MRC')
     entry = source('Sources/' + NAME + 'UIKitEntry.m')
@@ -133,11 +151,12 @@ def verify_sources():
         check(token in controls, 'Switch click-expansion/white-thumb visibility contract missing: ' + token)
     check('self.targetThumbSize=CGSizeMake(70,46)' in controls and 'strongSelf.targetThumbSize=CGSizeMake(36,24)' in controls,
           'Larger click thumb and restoration size missing')
+    native_routes = '\n'.join(source(name) for name in files)
     for forbidden in ('AxsHomeBackdropGlassTestKeyboardGlassView', 'VolumeKeyboardRenderer',
                       'TabBarRendererError', 'LTBSourceGlassRenderer', 'Liquidify.dylib',
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
                       'renderInContext:', 'drawViewHierarchyInRect:', 'AVPlayer', 'NSTimer'):
-        check(forbidden not in native, 'Old renderer/capture/media dependency returned: ' + forbidden)
+        check(forbidden not in native_routes, 'Old renderer/capture/media dependency returned: ' + forbidden)
     native_uikit_header = source('Sources/UIKitNative/' + NAME + 'UIKitNativeView.h')
     check('@interface ' + NAME + 'UIKitNativeView' in native_uikit_header,
           'UIKit renderer must have isolated ObjC class name')
@@ -245,6 +264,37 @@ def verify_sources():
         check(token in tab_view or token in tab_items, 'Liquidify TabBar parity contract missing: ' + token)
     for token in ('imageInsets', 'ResetHighlightAnimated:state==3'):
         check(token in tab_items, 'TabBar item/gesture parity contract missing: ' + token)
+    metal_loader = source('Sources/TabBar/' + NAME + 'LiquidifyMetalLibrary.m')
+    base_canvas = source('Sources/TabBar/' + NAME + 'LiquidifyBaseCanvas.m')
+    recipe_packer = source('Sources/TabBar/' + NAME + 'LiquidifyLegacyRecipePacker.m')
+    abi_header = source('Sources/TabBar/' + NAME + 'LiquidifyLegacyABI.h')
+    capture_surface = source('Sources/TabBar/' + NAME + 'LiquidifyCaptureSurface.m')
+    for token in ('dladdr(', '@"LiquidGlassTabBar.bundle"', 'newLibraryWithSource:source options:options error:&compileError',
+                  'MTLLanguageVersion2_4', 'NativeOpticsNoBleed', 'struct LTBDisplacementUniforms',
+                  'lg27_renderbox_background_v1'):
+        check(token in metal_loader, 'Original Liquidify Metal loader/compiler contract missing: ' + token)
+    uikit_frameworks = re.search(r'^' + NAME + r'UIKit_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
+    check(uikit_frameworks and {'Metal','MetalKit','CoreVideo'}.issubset(set(uikit_frameworks.group(1).split())),
+          'UIKit Metal renderer must link Metal and MetalKit')
+    for token in ('LGNativeBGSdf', '320', 'sourceTexture', 'atIndex:3', 'atIndex:6', 'TriangleStrip'):
+        check(token.lower() in (base_canvas + recipe_packer + abi_header).lower(), 'Original base frame encode contract missing: ' + token)
+    for token in ('kCVPixelBufferIOSurfacePropertiesKey', 'CVMetalTextureCacheCreateTextureFromImage', 'renderInContext:', 'CGContextTranslateCTM', 'CGContextScaleCTM', 'retainGPURead', 'releaseGPURead'):
+        check(token in capture_surface, 'IOSurface/CoreVideo capture contract missing: ' + token)
+    for token in ('AxsLiquidifyFrameGateComplete', 'MTLCommandBufferStatusCompleted',
+                  'dispatch_get_main_queue()', 'AxsLiquidifyEpochSourceRect', 'releaseRead'):
+        check(token in base_canvas, 'Metal first-frame gate missing: ' + token)
+    geometry = source('Sources/TabBar/' + NAME + 'LiquidifyGeometry.h')
+    for token in ('AxsLiquidifyOriginalBaseLayout', 'AxsLiquidifyPackLogicalGeometry',
+                  'AxsLiquidifyCaptureMargin', 'logical POINTS'):
+        check(token in geometry or token in recipe_packer, 'Original logical geometry contract missing: ' + token)
+    for token in ('AxsLiquidifyBindTabBarController', 'selectedViewController.view',
+                  'AxsLiquidifySetCaptureSourceView:sourceView'):
+        check(token in tab_view or token in base_canvas, 'Original selected-page source chain missing: ' + token)
+    for token in ('AxsLiquidifyFrameStateChanged', 'AxsLiquidifyFrameReady',
+                  'host.baseGlass.hidden=active', 'canvas.hidden=NO;canvas.paused=NO'):
+        check(token in tab_view, 'TabBar GPU completion/fallback integration missing: ' + token)
+    check('_baseGlass.hidden=captured' not in tab_view,
+          'Capture call success must not hide CA before GPU completion')
     check('[[UIVisualEffectView alloc]' not in tab_view and 'UIBlurEffect' not in tab_view,
           'Do not replace the lens with a blur/fake overlay')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
@@ -421,7 +471,7 @@ def verify_macho(raw, label):
             name_offset = struct.unpack_from('<I', raw, offset + 8)[0]
             check(24 <= name_offset < size, label + ': bad dylib name')
             dependency = raw[offset + name_offset:offset + size].split(b'\0')[0]
-            check(not any(name in dependency for name in (b'/Metal', b'/CoreVideo', b'AxsLiquidFactory')),
+            check(not any(name in dependency for name in (b'/CoreVideo', b'AxsLiquidFactory')),
                   label + ': legacy dependency ' + repr(dependency))
         offset += size
     check(offset == 32 + command_bytes, label + ': load-command length mismatch')
@@ -469,8 +519,19 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() not in uikit_raw, 'UIKit renderer class collision')
         for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView', b'UITabBar'):
             check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
+        for marker in (b'AxsHomeBackdropGlassTestLiquidifyMetalLibrary', b'newLibraryWithSource:options:error:', b'Metal.framework/Metal'):
+            check(marker in uikit_raw, 'Original Metal loader/compiler dependency absent: ' + repr(marker))
         for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer'):
             check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
+        metal_bundle_prefix = 'Library/MobileSubstrate/DynamicLibraries/LiquidGlassTabBar.bundle/'
+        manifest = json.loads((ROOT / 'Resources' / 'LiquidGlassTabBar.bundle-MANIFEST.json').read_text())
+        payload_resources = {name[len(metal_bundle_prefix):] for name in members
+                             if name.startswith(metal_bundle_prefix) and members[name].isfile()}
+        check(payload_resources == set(manifest['files']), 'Original Metal/recipe bundle payload set mismatch')
+        for name, meta in manifest['files'].items():
+            payload = read(metal_bundle_prefix + name)
+            check(len(payload) == meta['size'] and hashlib.sha256(payload).hexdigest() == meta['sha256'],
+                  'Packaged original LiquidGlassTabBar resource hash mismatch: ' + name)
         uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
         check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
         info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')

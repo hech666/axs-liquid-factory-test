@@ -1,0 +1,94 @@
+{
+  "source": "Liquidify 1.4.0 attachment-extracted LiquidGlassTabBar.bundle",
+  "asset_count": 22,
+  "files": {
+    "NativeBlur.metal": {
+      "size": 15473,
+      "sha256": "902e682b6c379932ad85ea533a37b6976dcfb82f32fe16cfd971f9f79c845223"
+    },
+    "NativeDisplacement.metal": {
+      "size": 4884,
+      "sha256": "88e86d0743e913abc03b956ef84cfd08fa4fc4bc94264cccc8d675cfdd092faa"
+    },
+    "NativeForeground27.metal": {
+      "size": 11771,
+      "sha256": "40a3885ae44b743a05f715609fc4ccefccd10c5e903caf9569503321b948bf5b"
+    },
+    "NativeForeground27Adapter.metal": {
+      "size": 774,
+      "sha256": "1ab72554243f1d0bae2edfef6aca251e4f882f260db220be12db96c93e3c55ff"
+    },
+    "NativeGlass27.metal": {
+      "size": 52425,
+      "sha256": "8f719a38c080b3ddaa371b93fb53def958b6daa5a0e8ca0d8ce55f259cf3491b"
+    },
+    "NativeHighlightCore.metal": {
+      "size": 15325,
+      "sha256": "fc58f445c1a77137c17b93c4fd8190cf71ea653dd85ff03e26748c35499a2996"
+    },
+    "NativeOptics.metal": {
+      "size": 36727,
+      "sha256": "435b1f5743d99eb1b926873cc641fee8f9e02502c21789a3294b537dcf5afbde"
+    },
+    "NativeOpticsNoBleed.metal": {
+      "size": 20040,
+      "sha256": "fcbae2b0c933caaeab38dee8a9cbd0f91c6bf52a839dba88a5e0a98d9d7bf1fd"
+    },
+    "NativeRenderBoxBackground27.metal": {
+      "size": 56099,
+      "sha256": "4b7c383cbfa7eb935c485023010ab9125b4f1ef4112ae3f71e426ff1fafbe69d"
+    },
+    "NativeTabRecipe-27-base-dark.json": {
+      "size": 5097,
+      "sha256": "79af8ad6a63057cbe9fae08a94fd81a94bfdfec16b9b03eec6158aa8c314b7a9"
+    },
+    "NativeTabRecipe-27-base-light.json": {
+      "size": 5079,
+      "sha256": "b79a4812c97ed3653956fbbd00bc915e6d423df93a45ce1aede2d0210147974a"
+    },
+    "NativeTabRecipe-27-lifted-dark.json": {
+      "size": 10828,
+      "sha256": "29d35d6c32f06fe5b9b0c9a78a2212f894565b3bb00c8f4fa88b96ae42a9b0f6"
+    },
+    "NativeTabRecipe-27-lifted-light.json": {
+      "size": 10832,
+      "sha256": "3c40c3960e36c04fcef03e145f6f58ce90a398b0ebf0217d8b54d4574085a94d"
+    },
+    "NativeTabRecipe-dark.json": {
+      "size": 2752,
+      "sha256": "b4b4eb258ad3674f4364d7afa0875e1318060daa8af2aaab5178c27b542bc685"
+    },
+    "NativeTabRecipe-lens-identity-dark.json": {
+      "size": 3069,
+      "sha256": "6cccc875a51c828dfb6cc1263c382e0abcbc69a75e9adae2733d1fe13a692029"
+    },
+    "NativeTabRecipe-lens-identity-light.json": {
+      "size": 3069,
+      "sha256": "e52e3912cac3e4039157a463e9ca25870fe6958ce60ffba05e082ac69a92eec5"
+    },
+    "NativeTabRecipe-lifted.json": {
+      "size": 3261,
+      "sha256": "13583a5de9d71f27e0b4c5e8d61d7a992d532226afcc9fde797650fcadc5eb2e"
+    },
+    "NativeTabRecipe-light.json": {
+      "size": 2849,
+      "sha256": "7f02884a8ed917bbac362fbe7ef6ca78fb326a38b896c93d5ae1db92be559b58"
+    },
+    "NativeTabRecipe-wide-dark.json": {
+      "size": 2758,
+      "sha256": "14d2df9a995eef02bffca9704f4ec084316a2077174bf24181500e64cec4031a"
+    },
+    "NativeTabRecipe-wide-light.json": {
+      "size": 2855,
+      "sha256": "c970bfcf39d68841dec3be923083214ea04f5f8bbc73962b57c277652ec30572"
+    },
+    "NativeTabRecipe.json": {
+      "size": 2768,
+      "sha256": "2378775924a029e1d69bd574aee291ea114099950a3baf58fdc7ae2325e6887f"
+    },
+    "TabVertex.metal": {
+      "size": 2222,
+      "sha256": "8d5dcc7dcb77f30e7bf5e26917e76635c661d42e57c52faeff816b91724171b5"
+    }
+  }
+}

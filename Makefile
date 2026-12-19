@@ -39,6 +39,10 @@ AxsHomeBackdropGlassTestUIKit_FILES = \
     Sources/TabBar/AxsHomeBackdropGlassTestRh15TabBar.m \
     Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarItems.m \
     Sources/TabBar/AxsHomeBackdropGlassTestRh23TabBarView.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestLiquidifyMetalLibrary.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestLiquidifyLegacyRecipePacker.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestLiquidifyBaseCanvas.m \
+    Sources/TabBar/AxsHomeBackdropGlassTestLiquidifyCaptureSurface.m \
     Sources/Controls/AxsHomeBackdropGlassTestUIKitControls.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
@@ -47,7 +51,7 @@ AxsHomeBackdropGlassTestUIKit_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sourc
 Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m_CFLAGS += -fobjc-arc
 Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m_CFLAGS += -fobjc-arc
 Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m_CFLAGS += -fno-objc-arc
-AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
+AxsHomeBackdropGlassTestUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore Metal MetalKit CoreVideo
 AxsHomeBackdropGlassTestUIKit_LIBRARIES = substrate
 
 include $(THEOS_MAKE_PATH)/tweak.mk

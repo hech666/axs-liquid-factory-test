@@ -1,11 +1,15 @@
 #import "AxsHomeBackdropGlassTestRh23TabBarContent.h"
 #import "../UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.h"
+#import "AxsHomeBackdropGlassTestLiquidifyBaseCanvas.h"
+#import "AxsHomeBackdropGlassTestLiquidifyGeometry.h"
 #import "../../Headers/AxsHomeBackdropGlassTestUIKitPreferences.h"
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
-// RH23 functional composition. Both surfaces are RH15 live CA/backdrop/mesh
-// instances; no captured frames, Metal loop, UIVisualEffectView or fake lens.
+// RH23 functional composition. The CA/backdrop/mesh surfaces remain the
+// verified fallback. The isolated Liquidify base canvas is attempted only
+// after runtime pipeline, selected-page source-layer capture, and frame-gate
+// completion succeed; selected-lens and other original passes are not claimed recovered here.
 static BOOL AxsHomeBackdropGlassTestRh23TabBarFinite(CGRect r) {
     return isfinite(r.origin.x) && isfinite(r.origin.y) && isfinite(r.size.width) && isfinite(r.size.height) && r.size.width>1 && r.size.height>1;
 }
@@ -32,6 +36,9 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
 @interface AxsHomeBackdropGlassTestRh23TabBarView ()
 @property(nonatomic,weak) UITabBarController *owner;
 @property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *baseGlass;
+@property(nonatomic,strong) AxsHomeBackdropGlassTestLiquidifyBaseCanvas *liquidifyBaseCanvas;
+@property(nonatomic) BOOL liquidifyMetalBaseActive;
+@property(nonatomic) BOOL liquidifyMetalPrepared;
 @property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *lensGlass;
 @property(nonatomic,strong) UIView *lensMotion;
 @property(nonatomic,strong) UIView *lensLift;
@@ -56,6 +63,26 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
         self.isAccessibilityElement=NO; self.multipleTouchEnabled=NO;
         _controls=@[]; _highlight=NSNotFound; _lastSelection=NSNotFound; _anchor=.5;
         _baseGlass=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:CGRectMake(0,0,32,32)];
+        id<MTLDevice> liquidifyDevice=MTLCreateSystemDefaultDevice();
+        if (liquidifyDevice) {
+            _liquidifyBaseCanvas=[[AxsHomeBackdropGlassTestLiquidifyBaseCanvas alloc] initWithFrame:self.bounds device:liquidifyDevice];
+            _liquidifyBaseCanvas.hidden=YES;
+            _liquidifyBaseCanvas.paused=YES;
+            __weak typeof(self) weakSelf=self;
+            _liquidifyBaseCanvas.AxsLiquidifyFrameStateChanged=^(BOOL ready, NSError *error){
+                __strong typeof(weakSelf) host=weakSelf;
+                if(!host)return;
+                BOOL active=ready && !error && host.window!=nil;
+                host.liquidifyMetalBaseActive=active;
+                [CATransaction begin];[CATransaction setDisableActions:YES];
+                host.baseGlass.hidden=active;
+                if(error){host.liquidifyBaseCanvas.hidden=YES;host.liquidifyBaseCanvas.paused=YES;}
+                [CATransaction commit];
+            };
+            _liquidifyBaseCanvas.userInteractionEnabled=NO;
+            _liquidifyBaseCanvas.opaque=NO;
+            [self addSubview:_liquidifyBaseCanvas];
+        }
         _lensGlass=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:CGRectMake(0,0,32,32)];
         _lensMotion=[UIView new]; _lensLift=[UIView new];
         _lensMotion.userInteractionEnabled=NO; _lensLift.userInteractionEnabled=NO;
@@ -81,6 +108,59 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
     self.accessibilityElements=controls;
 }
 - (void)AxsHomeBackdropGlassTestRh23TabBarSetPlatterFrame:(CGRect)frame { _platter=frame; }
+- (BOOL)AxsHomeBackdropGlassTestRh23TabBarPrepareMetalBase {
+    AxsHomeBackdropGlassTestLiquidifyBaseCanvas *canvas=_liquidifyBaseCanvas;
+    if (!canvas || !self.window) {
+        _liquidifyMetalBaseActive=NO;_baseGlass.hidden=NO;
+        canvas.hidden=YES;canvas.paused=YES;
+        return NO;
+    }
+    CGFloat scale=self.window.screen.scale;
+    if (!isfinite(scale) || scale<=0) scale=UIScreen.mainScreen.scale;
+    AxsLiquidifyBaseLayout layout;
+    AxsLiquidifyLogicalRect platter={_platter.origin.x,_platter.origin.y,_platter.size.width,_platter.size.height};
+    if(!AxsLiquidifyOriginalBaseLayout(self.bounds.size.width,self.bounds.size.height,platter,&layout)){
+        [canvas AxsLiquidifyInvalidateFrames];
+        canvas.paused=YES;canvas.hidden=YES;_baseGlass.hidden=NO;
+        _liquidifyMetalBaseActive=NO;return NO;
+    }
+    canvas.frame=CGRectMake(layout.canvas.x,layout.canvas.y,layout.canvas.width,layout.canvas.height);
+    canvas.contentScaleFactor=scale;
+    canvas.layer.contentsScale=scale;
+    CGRect glassFrame=CGRectMake(layout.glass.x,layout.glass.y,layout.glass.width,layout.glass.height);
+    if (!_liquidifyMetalPrepared) {
+        NSError *error=nil;
+        if (![canvas AxsLiquidifyPrepareWithError:&error]) {
+            _liquidifyMetalBaseActive=NO;
+            canvas.hidden=YES;
+            _baseGlass.hidden=NO;
+            return NO;
+        }
+        _liquidifyMetalPrepared=YES;
+    }
+    [canvas AxsLiquidifyBindTabBarController:_owner];
+    UIView *sourceView=_owner.selectedViewController.view;
+    [canvas AxsLiquidifySetCaptureSourceView:sourceView excludingViews:@[self] scale:scale glassFrame:glassFrame];
+    if(canvas.AxsLiquidifyRenderError){
+        _liquidifyMetalBaseActive=NO;_baseGlass.hidden=NO;
+        canvas.hidden=YES;canvas.paused=YES;
+        return NO;
+    }
+    // Draw behind the still-visible CA base; a hidden MTKView cannot bootstrap a frame.
+    canvas.hidden=NO;canvas.paused=NO;
+    BOOL ready=canvas.AxsLiquidifyFrameReady;
+    _liquidifyMetalBaseActive=ready;
+    _baseGlass.hidden=ready;
+    return ready;
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [_liquidifyBaseCanvas AxsLiquidifyInvalidateFrames];
+    if(!self.window){
+        _liquidifyBaseCanvas.paused=YES;_liquidifyBaseCanvas.hidden=YES;
+        _liquidifyMetalBaseActive=NO;_baseGlass.hidden=NO;
+    }
+}
 - (BOOL)AxsHomeBackdropGlassTestRh23TabBarPrepareGlass:(AxsHomeBackdropGlassTestUIKitNativeView *)glass size:(CGSize)size lens:(BOOL)lens {
     if (!glass || size.width<=1 || size.height<=1 || !isfinite(size.width) || !isfinite(size.height)) return NO;
     NSDictionary *config=AxsHomeBackdropGlassTestRh23TabBarRecipeConfiguration(lens);
@@ -154,6 +234,7 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
     }
 }
 - (void)AxsHomeBackdropGlassTestRh23TabBarSynchronize {
+    if(!NSThread.isMainThread)return;
     _failure=nil;
     @try {
         if (!NSThread.isMainThread || !_owner || !AxsHomeBackdropGlassTestRh23TabBarFinite(_platter)) @throw [NSException exceptionWithName:@"RH23Geometry" reason:@"Invalid owner or finite platter geometry" userInfo:nil];
@@ -162,10 +243,14 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
         BOOL base=[self AxsHomeBackdropGlassTestRh23TabBarPrepareGlass:_baseGlass size:_platter.size lens:NO];
         _baseGlass.frame=_platter;
         [CATransaction commit];
+        [self AxsHomeBackdropGlassTestRh23TabBarPrepareMetalBase];
         [self AxsHomeBackdropGlassTestRh23TabBarUpdateIndicatorAnimated:selectionChanged];
         _prepared=_prepared && base;
         _lastSelection=_owner.selectedIndex;
     } @catch (NSException *exception) {
+        [_liquidifyBaseCanvas AxsLiquidifyInvalidateFrames];
+        _liquidifyBaseCanvas.hidden=YES;_liquidifyBaseCanvas.paused=YES;
+        _liquidifyMetalBaseActive=NO;_baseGlass.hidden=NO;
         _prepared=NO; _failure=[NSError errorWithDomain:@"AxsHomeBackdropGlassTestRh23TabBar" code:1 userInfo:@{NSLocalizedDescriptionKey:exception.reason ?: @"Native renderer exception"}];
     }
 }

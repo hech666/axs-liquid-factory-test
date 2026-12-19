@@ -1,0 +1,325 @@
+{
+  "schema": "liquidify.native-tab-recipe",
+  "schemaVersion": 2,
+  "material": "selected-lens-27.1",
+  "geometry": {
+    "component": "lens110x70",
+    "width": 110.0,
+    "height": 70.0,
+    "units": "points"
+  },
+  "filter": {
+    "inputFaceColorMatrixBlack": 0.0,
+    "inputShadowColorMatrixSaturation": 1.0,
+    "inputShadowRadius": 8.0,
+    "inputSDRGradientDistance1": 0.0,
+    "inputShadowDistanceOffset": 0.0,
+    "inputBleedDistance1": 0.0,
+    "inputOuterRefractionAmount": 0.0,
+    "inputBleedColorMatrixFillColor": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "inputBlurDistance3": 0.0,
+    "inputBleedAmount": 0.0,
+    "inputShadowOffset": [
+      0.0,
+      7.0
+    ],
+    "inputShadowVibrancyContribution": 0.0,
+    "inputBleedColorMatrixWhite": 1.0,
+    "inputSDRShadowOpacity": 0.0,
+    "inputBlurOpacity0": 0.0,
+    "inputShadowAmount": 17.5,
+    "inputRefractionDistance0": -1.0,
+    "inputInnerRefractionHeight": 7.0,
+    "inputBlurOpacity1": 0.0,
+    "inputBleedHeight": 0.0,
+    "inputRefractionDistance1": 0.0,
+    "inputShadowBlurRadius": 0.0,
+    "inputBleedDarkenBlend": 1.0,
+    "inputBlurOpacity2": 0.0,
+    "inputShadowHeight": 0.0,
+    "inputBlurOpacity3": 0.0,
+    "inputSourceSublayerName": "@0",
+    "inputMaxHeadroom": 9999.0,
+    "inputFaceOpacity": 1.0,
+    "inputBlurRadius": 0.0,
+    "inputBleedOpacity": 0.0,
+    "inputBleedBlurRadius": 0.0,
+    "inputInnerRefractionAmount": -10.5,
+    "inputSDRHoldingToneEnabled": 0.0,
+    "inputBlurDistance0": -10.0,
+    "inputOuterRefractionHeight": 0.0,
+    "inputBleedColorMatrixSaturation": 1.0,
+    "inputShadowColorMatrixBlack": 0.0,
+    "inputSDRHoldingToneWhite": 1.0,
+    "inputFaceColorMatrixFillColor": [
+      1.0,
+      1.0,
+      1.0,
+      0.0
+    ],
+    "inputShadowOpacity": 0.001,
+    "inputBleedDistance0": 1.0,
+    "inputBlurDistance1": 0.0,
+    "inputShadowColorMatrixFillColor": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "inputRefractionOpacity": 0.0,
+    "inputBleedColorMatrixBlack": 0.0,
+    "inputFaceColorMatrixWhite": 1.0,
+    "inputSDRGradientDistance0": 0.0,
+    "inputFaceColorMatrixSaturation": 1.0,
+    "inputShadowColorMatrixWhite": 1.0,
+    "inputBlurDistance2": 0.0,
+    "inputBlurFillBlurRadius": 0.0,
+    "inputBlurFillLightenOpacity": 0.0,
+    "inputBlurFillNormalOpacity": 0.0,
+    "inputBlurFillDarkenOpacity": 0.0,
+    "inputFaceColorMatrixMaxLuma": 1.0,
+    "inputFaceColorMatrixMaxLumaSDR": 1.0,
+    "inputKeyFillHighlightEffectOffset": -0.6666666666666666,
+    "inputKeyFillHighlightColorBias": -0.3,
+    "inputKeyFillHighlightAmount": 0.5,
+    "inputKeyFillHighlightAngle": 1.570796326794897,
+    "inputKeyFillHighlightHeight": 1.0,
+    "inputKeyFillHighlightSpread": 1.570796326794897,
+    "inputKeyFillHighlightSpreadSDR": 2.094395102393195,
+    "inputRingShadowStrokeWidth": 4.0,
+    "inputRingShadowOffset": 8.0,
+    "inputRingShadowBlurRadius": 3.0,
+    "inputRingShadowOpacity": 0.1,
+    "inputRingShadowMask": 0.0
+  },
+  "foreground": {
+    "inputEdgeOpacityStart": 1.0,
+    "inputRefractionHeight": 0.0,
+    "inputAberrationOffset": 38.88889,
+    "inputRefractionAmount": 0.0,
+    "inputEdgeOpacityEnd": 0.0,
+    "inputRefractionOffset": 0.0,
+    "inputAberrationHeight": 0.0,
+    "inputEdgeEnd": 0.0,
+    "inputSourceSublayerName": "@0",
+    "inputEdgeStart": -14.0,
+    "inputAberrationAmount": 3.684211,
+    "inputAberrationAngle": -0.2617993877991494
+  },
+  "highlight": {
+    "fillSpread": 1.396263401595464,
+    "keyAngle": 0.0,
+    "keyHeight": 1.0,
+    "global": 0.0,
+    "keyHeightScale": 1.0,
+    "fillSpreadScale": 1.0,
+    "keyHeightOffset": 0.0,
+    "fillHeightScale": 1.0,
+    "keyColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "keySpread": 1.396263401595464,
+    "fillAngle": 3.141592653589793,
+    "keySpreadScale": 1.0,
+    "fillHeightOffset": 0.0,
+    "fillColor": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "keySpreadOffset": 0.0,
+    "keyAmount": 0.5,
+    "fillHeight": 1.0,
+    "fillAmount": 0.5,
+    "fillSpreadOffset": 0.0,
+    "curvature": 0.75,
+    "layerOpacity": 1
+  },
+  "highlightVibrancy": {
+    "filter": "vibrantColorMatrix",
+    "inputColorMatrix": [
+      1.1201999187469482,
+      -0.18940000236034393,
+      -0.01899999938905239,
+      0.0,
+      0.14710000157356262,
+      -0.056299999356269836,
+      0.9870999455451965,
+      -0.019099999219179153,
+      0.0,
+      0.14710000157356262,
+      -0.056299999356269836,
+      -0.18930000066757202,
+      1.1574000120162964,
+      0.0,
+      0.14710000157356262,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0
+    ],
+    "inputClamp": 1.0,
+    "inputClampPreserveHue": 0.0,
+    "provenance": {
+      "sourceJSON": "evidence/ios27-optics/legacy-0.1.13-glyphless-v2/27.1-light-gray128-lifted.json",
+      "sha256": "c2ca365425d9a207f2d1b5b53a807c21825d385b68cd2b3c6ce81ff50026d2a1",
+      "system": "27.1",
+      "build": "24A94425",
+      "scale": 3,
+      "frame": "{{0, 0}, {110, 70}}",
+      "units": "points",
+      "layerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/2:_UIMultiLayer/1:CALayer/0:CALayer/0:CALayer[name=MaterialProvider]/3:CASDFLayer[name=SDF]",
+      "layerClass": "CASDFLayer",
+      "layerName": "SDF",
+      "delegateClass": "UIKit.UISDFView",
+      "filterIndex": 0,
+      "rawFilter": {
+        "description": "vibrantColorMatrix",
+        "class": "CAFilter",
+        "inputClamp": "1",
+        "inputClampPreserveHue": "0",
+        "inputColorMatrix": "objctype:{CAColorMatrix=ffffffffffffffffffff};base64:tmKPPxPyQb7jpZu8AAAAAGKhFj7Umma9lbJ8P5p3nLwAAAAAYqEWPtSaZr3c10G+ryWUPwAAAABioRY+AAAAAAAAAAAAAAAAAACAPwAAAAA="
+      },
+      "matrixEncoding": "CAColorMatrix=20 float32 values, little-endian payload, raw 4x5 row-major order"
+    }
+  },
+  "sdf": {
+    "warpProfiles": [
+      {
+        "name": "0:CASDFLayer[name=warpSDF]",
+        "height": 36.0,
+        "curvature": 1.0,
+        "units": "points",
+        "layerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/0:CABackdropLayer/0:CASDFLayer[name=warpSDF]"
+      },
+      {
+        "name": "0:CASDFLayer[name=warpSDF]",
+        "height": 11.2,
+        "curvature": 1.0,
+        "units": "points",
+        "layerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/2:_UIMultiLayer/0:CALayer/0:CALayer[name=_UILiquidLensView.ClearGlassView.liftedContentWarpWrapper]/0:CASDFLayer[name=warpSDF]"
+      },
+      {
+        "name": "0:CASDFLayer[name=@0]",
+        "height": 11.2,
+        "curvature": 1.0,
+        "units": "points",
+        "layerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/2:_UIMultiLayer/1:CALayer/0:CALayer/0:CALayer[name=MaterialProvider]/1:CALayer/0:CASDFLayer[name=@0]"
+      }
+    ]
+  },
+  "metadata": {
+    "target": {
+      "system": "27.1",
+      "build": "24A94425",
+      "component": "lens110x70",
+      "units": "points"
+    },
+    "source": {
+      "runtimeJSON": "evidence/ios27-optics/baseline-0.1.13/27.1-light-gray128-lifted.json",
+      "sha256": "63b814420f87091fff87465e3b1c52336dae4ebdd788cad735720a157a1c7e83",
+      "input": "Native owned handler with discovered stored recognizer",
+      "scale": 3,
+      "scaleUnits": "pixels-per-point",
+      "lensFrameInWindow": "{{92, 276}, {110, 70}}",
+      "filterLayerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/2:_UIMultiLayer/1:CALayer/0:CALayer/0:CALayer[name=MaterialProvider]/0:CABackdropLayer",
+      "foregroundLayerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/2:_UIMultiLayer/1:CALayer/0:CALayer/0:CALayer[name=MaterialProvider]/2:CABackdropLayer",
+      "highlightLayerPath": "/root/0:_UIMultiLayer/0:CALayer/1:CALayer/0:CALayer/2:_UIMultiLayer/1:CALayer/0:CALayer/0:CALayer[name=MaterialProvider]/3:CASDFLayer[name=SDF]"
+    },
+    "fieldProvenance": {
+      "runtimeLayerCapture": [
+        "all filter/foreground fields present in the fresh 27.1 JSON",
+        "all SDF highlight effectInputs and layer opacity",
+        "SDF height/curvature entries"
+      ],
+      "archived27_1": [
+        "inputFaceColorMatrixMaxLuma",
+        "inputFaceColorMatrixMaxLumaSDR",
+        "inputKeyFillHighlightEffectOffset",
+        "inputKeyFillHighlightColorBias",
+        "inputKeyFillHighlightAmount",
+        "inputKeyFillHighlightAngle",
+        "inputKeyFillHighlightHeight",
+        "inputKeyFillHighlightSpread",
+        "inputKeyFillHighlightSpreadSDR",
+        "inputRingShadowStrokeWidth",
+        "inputRingShadowOffset",
+        "inputRingShadowBlurRadius",
+        "inputRingShadowOpacity",
+        "inputRingShadowMask"
+      ],
+      "glyphlessExtra27_1": [
+        "inputBlurFillBlurRadius",
+        "inputBlurFillLightenOpacity",
+        "inputBlurFillNormalOpacity",
+        "inputBlurFillDarkenOpacity",
+        "inputFaceColorMatrixMaxLuma",
+        "inputFaceColorMatrixMaxLumaSDR",
+        "inputKeyFillHighlightEffectOffset",
+        "inputKeyFillHighlightColorBias",
+        "inputKeyFillHighlightAmount",
+        "inputKeyFillHighlightAngle",
+        "inputKeyFillHighlightHeight",
+        "inputKeyFillHighlightSpread",
+        "inputKeyFillHighlightSpreadSDR",
+        "inputRingShadowStrokeWidth",
+        "inputRingShadowOffset",
+        "inputRingShadowBlurRadius",
+        "inputRingShadowOpacity",
+        "inputRingShadowMask"
+      ]
+    },
+    "extraSources": [
+      {
+        "path": "evidence/ios27-optics/baseline-0.1.13-glyphless/27.1-light-gray128-lifted.json",
+        "sha256": "531eeac671ee7a69bf77de13a0d5ff9d20a85432a2f2e5ae0fad2ae2222bc0c4",
+        "target": "110x70 glassBackground/glassForeground",
+        "note": "glyphless capture retains bar geometry; extra filter fields are path-resolved by geometry/class/delegate"
+      }
+    ],
+    "auxiliaryObservedButUnresolved": {
+      "component": "lens110x70",
+      "filter": "vibrantColorMatrix",
+      "fields": {
+        "inputClamp": 1.0,
+        "inputClampPreserveHue": 0.0
+      },
+      "reason": "glyphless extra record has no layer path and matches four same-geometry SDF candidates; not assigned to filter/highlight"
+    },
+    "archivedSources": [
+      {
+        "path": "/Users/charlie/Desktop/Liquidify2/diagnostics/ios27.1-tabbar/3-light-lifted.txt",
+        "sha256": "2e51b59190a07d50cbf858056c4733ca7eaa90964760cd802ae57ef517ca0803",
+        "targetGroup": "glassBackground frame 110x70",
+        "lineRange": [1548, 1622]
+      }
+    ],
+    "omittedObservedFields": [
+      "filter.inputClamp",
+      "filter.inputClampPreserveHue"
+    ],
+    "appearanceDifferences": {
+      "filter.inputBleedDarkenBlend": {
+        "light": 1.0,
+        "dark": 0.0
+      }
+    },
+    "units": {
+      "geometry": "points",
+      "displacementAndRefraction": "points",
+      "shadowOffsetAndRadius": "points",
+      "angles": "radians",
+      "colors": "native RGBA/extended-range payloads"
+    }
+  }
+}
