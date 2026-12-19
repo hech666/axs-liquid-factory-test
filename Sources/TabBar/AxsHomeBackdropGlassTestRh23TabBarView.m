@@ -10,6 +10,18 @@ static BOOL AxsHomeBackdropGlassTestRh23TabBarFinite(CGRect r) {
     return isfinite(r.origin.x) && isfinite(r.origin.y) && isfinite(r.size.width) && isfinite(r.size.height) && r.size.width>1 && r.size.height>1;
 }
 static CGFloat AxsHomeBackdropGlassTestRh23TabBarClamp(CGFloat x, CGFloat a, CGFloat b) { return MAX(a, MIN(b, x)); }
+
+// Liquidify 1.4.0's tab recipes expose these as the fixed reference geometry
+// (base-platter-27.1: 274x62; selected-lens-27.1: 110x70).  RH35 still
+// renders through its CA/backdrop/mesh adapter, so these are geometry anchors,
+// not a claim that the original Metal recipe graph has been recovered.
+static NSDictionary<NSString *,NSNumber *> *AxsHomeBackdropGlassTestRh23TabBarRecipeConfiguration(BOOL lens) {
+    return lens ?
+        @{ @"blurRadius":@0.0, @"refractionStrength":@10.5, @"refractionEdgeDistance":@7.0,
+           @"refractionOuterEdgeDistance":@0.0, @"meshCornerResolution":@12.0 } :
+        @{ @"blurRadius":@5.0, @"refractionStrength":@31.0, @"refractionEdgeDistance":@15.5,
+           @"refractionOuterEdgeDistance":@16.0, @"meshCornerResolution":@12.0 };
+}
 static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *key, NSString *path, id from, id to) {
     if (UIAccessibilityIsReduceMotionEnabled()) { [layer removeAnimationForKey:key]; return; }
     CASpringAnimation *spring=[CASpringAnimation animationWithKeyPath:path];
@@ -32,6 +44,8 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
 @property(nonatomic) BOOL hasLocation;
 @property(nonatomic) CGPoint location;
 @property(nonatomic) CGPoint initial;
+@property(nonatomic) CGFloat liftProgress;
+@property(nonatomic) NSUInteger liftGeneration;
 @property(nonatomic) BOOL prepared;
 @property(nonatomic,strong) NSError *failure;
 @end
@@ -58,7 +72,7 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
     return self;
 }
 - (void)AxsHomeBackdropGlassTestRh23TabBarSetController:(UITabBarController *)controller {
-    if (_owner!=controller) { _owner=controller; _highlight=NSNotFound; _lastSelection=NSNotFound; _hasLocation=NO; }
+    if (_owner!=controller) { _owner=controller; _highlight=NSNotFound; _lastSelection=NSNotFound; _hasLocation=NO; _liftProgress=0; _liftGeneration++; }
 }
 - (void)AxsHomeBackdropGlassTestRh23TabBarSetContentControls:(NSArray<UIView *> *)controls {
     for (UIView *old in _controls) if (![controls containsObject:old]) [old removeFromSuperview];
@@ -69,8 +83,7 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
 - (void)AxsHomeBackdropGlassTestRh23TabBarSetPlatterFrame:(CGRect)frame { _platter=frame; }
 - (BOOL)AxsHomeBackdropGlassTestRh23TabBarPrepareGlass:(AxsHomeBackdropGlassTestUIKitNativeView *)glass size:(CGSize)size lens:(BOOL)lens {
     if (!glass || size.width<=1 || size.height<=1 || !isfinite(size.width) || !isfinite(size.height)) return NO;
-    NSDictionary *config=AxsHomeBackdropGlassTestUIKitGlassConfiguration();
-    if (!config) return NO;
+    NSDictionary *config=AxsHomeBackdropGlassTestRh23TabBarRecipeConfiguration(lens);
     if (![glass.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers isEqualToDictionary:config]) glass.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=config;
     if (![glass.blurRadiusOverride isEqual:config[@"blurRadius"]]) glass.blurRadiusOverride=config[@"blurRadius"];
     if (![glass.refractionStrengthOverride isEqual:config[@"refractionStrength"]]) glass.refractionStrengthOverride=config[@"refractionStrength"];
@@ -96,28 +109,37 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
     if (index<0 || (NSUInteger)index>=_controls.count || !AxsHomeBackdropGlassTestRh23TabBarFinite(_platter)) { _prepared=NO; return; }
     CGRect item=_controls[(NSUInteger)index].frame;
     if (!AxsHomeBackdropGlassTestRh23TabBarFinite(item)) { _prepared=NO; return; }
-    CGFloat height=MIN(_platter.size.height-6, _platter.size.height<50?34:44);
-    CGFloat width=MIN(MAX(44,item.size.width*.86), _platter.size.width-8);
-    CGFloat x=(_highlight!=NSNotFound && !_dragging) ? CGRectGetMinX(item)+item.size.width*AxsHomeBackdropGlassTestRh23TabBarClamp(_anchor,0,1) : CGRectGetMidX(item);
+    // The original source lens target is the item frame expanded by 8 pt on
+    // each side; the 110x70 recipe is the upper reference, not a full-width
+    // lens on every item. Keep the visible lens centered on the item while
+    // allowing wide labels to use more of the reference width.
+    CGFloat height=MIN(70.0,MAX(54.0,CGRectGetHeight(item)+16.0));
+    CGFloat width=MIN(110.0,MAX(70.0,CGRectGetWidth(item)+16.0));
+    CGFloat x=(_highlight!=NSNotFound && !_dragging) ? CGRectGetMinX(item)+CGRectGetWidth(item)*AxsHomeBackdropGlassTestRh23TabBarClamp(_anchor,0,1) : CGRectGetMidX(item);
     if (_dragging && _hasLocation) x=_location.x;
-    x=AxsHomeBackdropGlassTestRh23TabBarClamp(x,CGRectGetMinX(_platter)+width*.5+2,CGRectGetMaxX(_platter)-width*.5-2);
-    CGPoint target=CGPointMake(x,CGRectGetMidY(_platter));
+    CGFloat boundWidth=CGRectGetWidth(self.bounds);
+    CGFloat minCenter=width*.5+2.0;
+    CGFloat maxCenter=MAX(minCenter,boundWidth-width*.5-2.0);
+    x=AxsHomeBackdropGlassTestRh23TabBarClamp(x,minCenter,maxCenter);
+    CGPoint target=CGPointMake(x,CGRectGetMidY(item));
     CALayer *motion=_lensMotion.layer, *lift=_lensLift.layer;
     CALayer *present=motion.presentationLayer;
     CGPoint from=present?present.position:motion.position;
     CALayer *liftPresentation=lift.presentationLayer ?: lift;
     NSNumber *oldScale=[liftPresentation valueForKeyPath:@"transform.scale.x"] ?: @1;
     NSNumber *oldY=[liftPresentation valueForKeyPath:@"transform.translation.y"] ?: @0;
-    BOOL active=_highlight!=NSNotFound;
-    CGFloat sx=active?(_dragging?1.08:1.04):1;
-    CGFloat y=active?-5:0;
+    BOOL active=_highlight!=NSNotFound || _liftProgress>0.001;
+    CGFloat progress=AxsHomeBackdropGlassTestRh23TabBarClamp(_liftProgress,0,1);
+    if (active && progress<=0) progress=1;
+    CGFloat sx=1.0 + progress*(_dragging?0.08:0.04);
+    CGFloat y=-8.0*progress;
     BOOL moving=!CGPointEqualToPoint(motion.position,target);
     BOOL lifting=fabs([[lift valueForKeyPath:@"transform.scale.x"] doubleValue]-sx)>.0001 || fabs([[lift valueForKeyPath:@"transform.translation.y"] doubleValue]-y)>.0001;
     [CATransaction begin]; [CATransaction setDisableActions:YES];
     motion.bounds=CGRectMake(0,0,width,height); motion.position=target;
     lift.bounds=motion.bounds; lift.position=CGPointMake(width*.5,height*.5);
     [lift setValue:@(sx) forKeyPath:@"transform.scale.x"];
-    [lift setValue:@(active?1.04:1) forKeyPath:@"transform.scale.y"];
+    [lift setValue:@(1.0+0.04*progress) forKeyPath:@"transform.scale.y"];
     [lift setValue:@(y) forKeyPath:@"transform.translation.y"];
     _prepared=[self AxsHomeBackdropGlassTestRh23TabBarPrepareGlass:_lensGlass size:motion.bounds.size lens:YES];
     [CATransaction commit];
@@ -155,7 +177,7 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
     return ready?nil:[NSError errorWithDomain:@"AxsHomeBackdropGlassTestRh23TabBar" code:2 userInfo:@{NSLocalizedDescriptionKey:@"Both live CA/backdrop/mesh surfaces must pass structural readiness (not pixel proof)."}];
 }
 - (void)AxsHomeBackdropGlassTestRh23TabBarSetHighlightedIndex:(NSInteger)index anchor:(CGFloat)anchor dragging:(BOOL)dragging animated:(BOOL)animated {
-    _highlight=index; _anchor=anchor; _dragging=dragging;
+    _highlight=index; _anchor=anchor; _dragging=dragging; _liftProgress=index==NSNotFound?0.0:1.0; _liftGeneration++;
     if (!dragging) _hasLocation=NO;
     [self AxsHomeBackdropGlassTestRh23TabBarUpdateIndicatorAnimated:animated];
 }
@@ -166,7 +188,21 @@ static void AxsHomeBackdropGlassTestRh23TabBarSpring(CALayer *layer, NSString *k
 }
 - (void)AxsHomeBackdropGlassTestRh23TabBarResetHighlightAnimated:(BOOL)animated {
     _highlight=NSNotFound; _dragging=NO; _hasLocation=NO; _anchor=.5;
-    [self AxsHomeBackdropGlassTestRh23TabBarUpdateIndicatorAnimated:animated];
+    NSUInteger generation=++_liftGeneration;
+    if (animated && !UIAccessibilityIsReduceMotionEnabled()) {
+        _liftProgress=1.0;
+        [self AxsHomeBackdropGlassTestRh23TabBarUpdateIndicatorAnimated:YES];
+        __weak typeof(self) weakSelf=self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.16*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            __strong typeof(weakSelf) strongSelf=weakSelf;
+            if (!strongSelf || strongSelf.liftGeneration!=generation) return;
+            strongSelf.liftProgress=0.0;
+            [strongSelf AxsHomeBackdropGlassTestRh23TabBarUpdateIndicatorAnimated:YES];
+        });
+    } else {
+        _liftProgress=0.0;
+        [self AxsHomeBackdropGlassTestRh23TabBarUpdateIndicatorAnimated:animated];
+    }
 }
 - (UIView *)AxsHomeBackdropGlassTestRh23TabBarControlAtPoint:(CGPoint)point event:(UIEvent *)event {
     if (self.hidden || self.alpha<.01 || !self.userInteractionEnabled) return nil;

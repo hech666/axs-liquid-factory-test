@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh-tap-hide'
+VERSION = '0.1.35+rh35-liquidify-tabbar-parity-v1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -240,6 +240,11 @@ def verify_sources():
     for token in ('AxsHomeBackdropGlassTestUIKitNativeView', 'CASpringAnimation',
                   'AxsHomeBackdropGlassTestRh23TabBarPrepareGlass'):
         check(token in tab_view, 'RH23 live glass lens/spring renderer missing: ' + token)
+    for token in ('NativeTabRecipe-27', '274.0', '62.0', '110.0', '70.0',
+                  'liftProgress', '0.16*NSEC_PER_SEC'):
+        check(token in tab_view or token in tab_items, 'Liquidify TabBar parity contract missing: ' + token)
+    for token in ('imageInsets', 'ResetHighlightAnimated:state==3'):
+        check(token in tab_items, 'TabBar item/gesture parity contract missing: ' + token)
     check('[[UIVisualEffectView alloc]' not in tab_view and 'UIBlurEffect' not in tab_view,
           'Do not replace the lens with a blur/fake overlay')
     frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)

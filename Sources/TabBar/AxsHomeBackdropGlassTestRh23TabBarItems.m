@@ -83,6 +83,9 @@ static UIControl *AxsHomeBackdropGlassTestRh23TabBarNativeControl(UITabBarItem *
         self.AxsHomeBackdropGlassTestRh23TabBarTitle.textAlignment=NSTextAlignmentCenter;
         self.AxsHomeBackdropGlassTestRh23TabBarTitle.frame=CGRectMake(2,top+24,w-4,17);
     }
+    UIEdgeInsets imageInsets=self.AxsHomeBackdropGlassTestRh23TabBarItem.imageInsets;
+    if (!UIEdgeInsetsEqualToEdgeInsets(imageInsets,UIEdgeInsetsZero))
+        self.AxsHomeBackdropGlassTestRh23TabBarImage.frame=UIEdgeInsetsInsetRect(self.AxsHomeBackdropGlassTestRh23TabBarImage.frame,imageInsets);
     UIOffset titleOffset=self.AxsHomeBackdropGlassTestRh23TabBarItem.titlePositionAdjustment;
     CGRect titleFrame=self.AxsHomeBackdropGlassTestRh23TabBarTitle.frame;
     titleFrame.origin.x+=titleOffset.horizontal;titleFrame.origin.y+=titleOffset.vertical;
@@ -332,7 +335,7 @@ void AxsHomeBackdropGlassTestRh23TabBarHandleTracking(UITabBar *bar,NSInteger st
     tracking.AxsHomeBackdropGlassTestRh23TabBarActive=NO;
     tracking.AxsHomeBackdropGlassTestRh23TabBarHighlight=NSNotFound;
     tracking.AxsHomeBackdropGlassTestRh23TabBarAnchor=0.5;
-    [port AxsHomeBackdropGlassTestRh23TabBarResetHighlightAnimated:YES];
+    [port AxsHomeBackdropGlassTestRh23TabBarResetHighlightAnimated:state==3];
     AxsHomeBackdropGlassTestRh23TabBarUpdateContentControls(controls,controller);
 }
 void AxsHomeBackdropGlassTestRh23TabBarResetTracking(UITabBar *bar) {
@@ -348,34 +351,44 @@ void AxsHomeBackdropGlassTestRh23TabBarResetTracking(UITabBar *bar) {
 }
 NSDictionary<NSString *,id> *AxsHomeBackdropGlassTestRh23TabBarGeometry(CGRect bounds,NSArray<NSNumber *> *measuredWidths,BOOL compact,BOOL rightToLeft) {
     NSUInteger count=MIN((NSUInteger)5,measuredWidths.count);
-    if (count<2 || CGRectIsEmpty(bounds)) return @{@"platter":[NSValue valueWithCGRect:CGRectZero],@"buttons":@[]};
+    if (count<2 || CGRectIsEmpty(bounds)) return @{ @"platter":[NSValue valueWithCGRect:CGRectZero], @"buttons":@[] };
     CGFloat w=CGRectGetWidth(bounds),h=CGRectGetHeight(bounds);
-    CGFloat side=compact?10.0:16.0;
-    CGFloat gap=compact?2.0:8.0;
-    CGFloat available=MAX(0,w-2*side-gap*(count-1));
-    CGFloat floorWidth=compact?54.0:56.0;
+    if (!isfinite(w) || !isfinite(h) || w<=1 || h<=1) return @{ @"platter":[NSValue valueWithCGRect:CGRectZero], @"buttons":@[] };
+
+    // NativeTabRecipe-27 declares a 274x62 base platter.  Keep that
+    // reference width on normal phone bars and only clamp for a genuinely
+    // narrower host; do not stretch the capsule to the whole screen.
+    CGFloat platterHeight=compact?44.0:62.0;
+    CGFloat platterWidth=MIN(274.0,MAX(2.0,w-24.0));
+    CGRect platter=CGRectMake((w-platterWidth)*0.5,(h-platterHeight)*0.5,platterWidth,platterHeight);
+
+    CGFloat contentHeight=compact?38.0:54.0;
+    CGFloat gap=count>=5?1.0:(count==4?6.0:12.0);
+    CGFloat padding=count>=5?0.0:(count==4?8.0:12.0);
     NSMutableArray<NSNumber *> *widths=[NSMutableArray arrayWithCapacity:count];
     CGFloat wanted=0;
-    for (NSUInteger i=0;i<count;i++) { CGFloat v=MAX(floorWidth,MIN(128.0,measuredWidths[i].doubleValue));[widths addObject:@(v)];wanted+=v; }
-    CGFloat scale=wanted>available && wanted>0?available/wanted:1.0;
-    CGFloat used=MIN(available,wanted*scale);
-    CGFloat x=(w-used-gap*(count-1))*0.5;
-    NSMutableArray<NSValue *> *frames=[NSMutableArray arrayWithCapacity:count];
-    CGFloat contentHeight=compact?38.0:54.0;
-    CGFloat y=(h-contentHeight)*0.5;
     for (NSUInteger i=0;i<count;i++) {
-        CGFloat itemWidth=MAX(0,widths[i].doubleValue*scale);
-        CGRect frame=CGRectMake(x,y,itemWidth,contentHeight);
-        [frames addObject:[NSValue valueWithCGRect:frame]];
+        CGFloat value=MAX(54.0,MIN(128.0,measuredWidths[i].doubleValue));
+        [widths addObject:@(value)]; wanted+=value;
+    }
+    CGFloat available=MAX(0.0,platterWidth-2.0*padding-gap*(count-1));
+    CGFloat scale=wanted>available && wanted>0 ? available/wanted : 1.0;
+    CGFloat used=wanted*scale+gap*(count-1);
+    CGFloat x=CGRectGetMinX(platter)+(platterWidth-used)*0.5;
+    CGFloat y=CGRectGetMinY(platter)+(platterHeight-contentHeight)*0.5;
+    NSMutableArray<NSValue *> *frames=[NSMutableArray arrayWithCapacity:count];
+    for (NSUInteger i=0;i<count;i++) {
+        CGFloat itemWidth=MAX(1.0,widths[i].doubleValue*scale);
+        [frames addObject:[NSValue valueWithCGRect:CGRectMake(x,y,itemWidth,contentHeight)]];
         x+=itemWidth+gap;
     }
     if (rightToLeft) {
-        NSMutableArray *mirrored=[NSMutableArray arrayWithCapacity:frames.count];
-        for (NSValue *value in frames) { CGRect f=value.CGRectValue;f.origin.x=w-CGRectGetMaxX(f);[mirrored addObject:[NSValue valueWithCGRect:f]]; }
+        NSMutableArray<NSValue *> *mirrored=[NSMutableArray arrayWithCapacity:frames.count];
+        for (NSValue *value in frames) {
+            CGRect f=value.CGRectValue; f.origin.x=w-CGRectGetMaxX(f);
+            [mirrored addObject:[NSValue valueWithCGRect:f]];
+        }
         frames=mirrored;
     }
-    CGFloat platterHeight=compact?44.0:62.0;
-    CGFloat platterWidth=MIN(w,MAX(compact?176.0:208.0,used+2*(compact?12.0:20.0)));
-    CGRect platter=CGRectMake((w-platterWidth)*0.5,(h-platterHeight)*0.5,platterWidth,platterHeight);
-    return @{@"platter":[NSValue valueWithCGRect:platter],@"buttons":[frames copy]};
+    return @{ @"platter":[NSValue valueWithCGRect:platter], @"buttons":[frames copy] };
 }
