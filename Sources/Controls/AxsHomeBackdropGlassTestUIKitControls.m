@@ -498,9 +498,11 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
     self.glassThumb.layer.cornerRadius=size.height*0.5; self.glassThumb.layer.cornerCurve=kCACornerCurveContinuous;
     if (geometryChanged || !self.glassReady) self.glassReady=[self.glassThumb axs_homeBackdropControlRefresh];
     self.glassThumb.alpha=expansion; self.glassThumb.hidden=!self.glassReady || expansion<0.01;
-    BOOL hideWhiteThumb=self.tapExpanded || expansion>0.01;
+    // Keep the white thumb hidden while expanded; crossfade it back as soon
+    // as contraction starts, rather than waiting for the interpolation tail.
+    BOOL hideWhiteThumb=self.tapExpanded || self.targetExpansion>0.0;
     self.contractedThumb.alpha=hideWhiteThumb?0.0:(1.0-expansion);
-    self.contractedThumb.hidden=hideWhiteThumb || expansion>0.995;
+    self.contractedThumb.hidden=self.contractedThumb.alpha<0.01;
 }
 - (void)axs_homeBackdropControlTick:(CADisplayLink *)link {
     (void)link;

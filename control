@@ -1,9 +1,9 @@
 Package: com.axs.home-backdrop-glass-test
-Name: Home Backdrop Glass Test
-Version: 0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh-tap-hide
+Name: 液态玻璃
+Version: 0.1.35+rh35-switch-fast-thumb-no-tabbar
 Architecture: iphoneos-arm64e
-Description: rh15-based live CA glass adapters for Volume HUD, keyboard, and app TabBar.
-Maintainer: Axs
-Author: Axs
+Description: 液态玻璃效果与开关动画插件。
+Maintainer: haoge
+Author: haoge
 Section: Tweaks
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader (>= 2.2.3)

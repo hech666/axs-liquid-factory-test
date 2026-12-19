@@ -12,7 +12,6 @@
     self.glassFillColorOverride=color;
     self.AxsHomeBackdropGlassTestNative_meshEnabled=YES;
     self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=NO;
-    self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences=NO;
 }
 
 - (void)axs_homeBackdropVolumeApplyHUDTrait:(UIView *)hudRoot {

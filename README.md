@@ -1,6 +1,13 @@
-# Home Backdrop Glass Test — RH35 larger click expansion and thumb hide
+# 液态玻璃 — haoge
 
-Current candidate version: `0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh-tap-hide`. Based on the prior RH35 tap-scale build. This revision restores the earlier dynamic thumb bounds and corner refresh animation, raises the short-click expanded glass thumb target to 70×46 points, and hides the white contracted thumb throughout the glass expansion/hold/contraction, restoring it once the glass thumb returns to 36×24. Short click expands on release (LiquidAss-style); dragging keeps the original RH35 dynamic scale, and drag release retains the previous 54×34 / brief 0.22 s pulse. Slider behavior and the fixed optics (edge 5, refraction 4, blur 0) are unchanged. Visual behavior still requires device confirmation.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). No later renderer experiment is merged. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
+
+- Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
+- Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.
+- Icon is the exact user-provided PNG, copied without redraw or resampling.
+- The removed app-navigation replacement has no source module, startup hook, settings entry, or dedicated shared-engine branch in this candidate.
+- Switch white thumb now crossfades in as glass contracts, using complementary alpha instead of waiting until expansion falls below 0.01. The delivered test package's click size/hold/easing and drag behavior are retained, including 70×46 pt click target, 0.42-second hold, and 54×34 pt / 0.22-second drag release. Slider code and fixed control optics (5/4/0) are unchanged.
+- Local source contracts and 24 Objective-C translation units passed strict `-Wall -Wextra -Werror` syntax checking. No cloud build, new DEB, installation or device validation has been performed for this candidate.
 
 **RH35 LiquidAss attribution:** The interaction/motion adaptation is based on LiquidAss by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/. RH35 adapted its dual-thumb and damped motion behavior to this plugin's UIKit hook/host bridge and RH15 CA glass renderer; this is not the original LiquidAss implementation and does not ship its binary or custom CAFilter. No endorsement is implied.
 

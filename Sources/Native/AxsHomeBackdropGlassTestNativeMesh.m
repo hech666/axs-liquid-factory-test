@@ -60,7 +60,7 @@ typedef void (^AxsHomeBackdropGlassTestNative_GlassBackendAddFace)(NSInteger,NSI
 static double AxsHomeBackdropGlassTestNative_GlassBackendClamp(double x) { if (x>1) x=1; return fmax(x,0); }
 // 0x1ab98: vertex block body. Failed second realloc keeps first buffer updated.
 static NSInteger AxsHomeBackdropGlassTestNative_GlassBackendVertexAppend(AxsHomeBackdropGlassTestNative_GlassBackendVertices *v,double x,double y,double z,
-    double w,double h,double r,double edge,double outer,double sx,double sy,uint8_t native) {
+    double w,double h,double r,double edge,double outer,double sx,double sy) {
 #pragma clang fp contract(off)
     if (v->count>=v->capacity) {
         NSInteger cap=v->capacity>0 ? v->capacity : 512;
@@ -76,16 +76,7 @@ static NSInteger AxsHomeBackdropGlassTestNative_GlassBackendVertexAppend(AxsHome
     double baseX=fma(ux,(w+2)/w,-1/w),baseY=fma(uy,(h+2)/h,-1/h);
     double px=fma(ux,w+2,-1),py=fma(uy,h+2,-1);
     double nx=0,ny=0,boost=1;
-    if (native==1) {
-        CGPoint normal=AxsHomeBackdropGlassTestNative_GlassBackendNormal(px,py,w,h,r);
-        double amount=0;
-        if (!(edge<=0)) {
-            double d=AxsHomeBackdropGlassTestNative_GlassBackendDistance(px,py,w,h,r);
-            double t=fmax(fmin(-d/edge,1),0);
-            amount=1-sqrt(t*(2-t));
-        }
-        nx=-(normal.x*amount); ny=-(normal.y*amount);
-    } else {
+    {
         double distance=AxsHomeBackdropGlassTestNative_GlassBackendDistance(px,py,w,h,r);
         if (!(edge<=0)) {
             CGPoint normal=AxsHomeBackdropGlassTestNative_GlassBackendNormal(px,py,w,h,r);
@@ -122,8 +113,7 @@ static NSInteger AxsHomeBackdropGlassTestNative_GlassBackendVertexAppend(AxsHome
     double displacedX=fma(nx*sx,boost,baseX),displacedY=fma(ny*sy,boost,baseY);
     double clampedX=AxsHomeBackdropGlassTestNative_GlassBackendClamp(displacedX),clampedY=AxsHomeBackdropGlassTestNative_GlassBackendClamp(displacedY);
     NSInteger index=v->count;
-    v->vertices[index]=(AxsHomeBackdropGlassTestNative_GlassBackendVertex){(native&1) ? displacedX : clampedX,
-        (native&1) ? displacedY : clampedY,baseX,baseY,z};
+    v->vertices[index]=(AxsHomeBackdropGlassTestNative_GlassBackendVertex){clampedX,clampedY,baseX,baseY,z};
     v->points[index]=CGPointMake(baseX*w,baseY*h); v->count=index+1;
     return index;
 }
@@ -207,17 +197,16 @@ static void AxsHomeBackdropGlassTestNative_GlassBackendCorner(AxsHomeBackdropGla
     free(positive);
 }
 
-// 0x1a55c: d0..d5 geometry/strength; x0=NSInteger resolution; w1=BOOL.
+// 0x1a55c: retained geometry/strength and resolution.
 // The four heap blocks capture pointers to live stack buffer descriptors.
 id AxsHomeBackdropGlassTestNativeCreateMesh(double width,double height,double radius,double strength,
-    double edge,double outer,NSInteger resolution,BOOL native) {
+    double edge,double outer,NSInteger resolution) {
 #pragma clang fp contract(off)
     if (width<=1 || height<=1) return nil; // HI accepts unordered
     double w=fmax(width,1),h=fmax(height,1);
     double half=(w<h ? w : h)*.5;
     double r0=half<radius ? half : radius;
-    uint8_t rawNative=(uint8_t)native;
-    int useEdge=edge<r0 ? 1 : rawNative;
+    int useEdge=edge<r0 ? 1 : 0;
     double adjustedEdge=useEdge ? edge : r0;
     double r=r0<half ? r0 : half;
     NSInteger cornerSegments=resolution>3 ? resolution : 3;
@@ -228,7 +217,7 @@ id AxsHomeBackdropGlassTestNativeCreateMesh(double width,double height,double ra
     AxsHomeBackdropGlassTestNative_GlassBackendVertices *vp=&vertices; AxsHomeBackdropGlassTestNative_GlassBackendFaces *fp=&faces;
     AxsHomeBackdropGlassTestNative_GlassBackendAddVertex vertex=[^NSInteger(double x,double y,double z) {
         return AxsHomeBackdropGlassTestNative_GlassBackendVertexAppend(vp,x,y,z,w,h,r,adjustedEdge,outer,
-            strength/w,strength/h,rawNative);
+            strength/w,strength/h);
     } copy];
     AxsHomeBackdropGlassTestNative_GlassBackendAddFace face=[^(NSInteger a,NSInteger b,NSInteger c,NSInteger d) {
         AxsHomeBackdropGlassTestNative_GlassBackendFaceAppend(vp,fp,a,b,c,d,w,h,r);
@@ -280,95 +269,3 @@ id AxsHomeBackdropGlassTestNativeCreateMesh(double width,double height,double ra
     [face release]; [vertex release];
     return [result autorelease];
 }
-
-// 0x1af48: rounded-rectangle signed distance used by the outer mask.
-// FCSEL ordered comparisons and fmin preserve the original NaN handling.
-double AxsHomeBackdropGlassTestNative_GlassNativeRoundedRectDistance(
-    double x, double y, double width, double height, double radius) {
-#pragma clang fp contract(off)
-    double qx=fma(-width,0.5,x), qy=fma(-height,0.5,y);
-    double dx=radius+(fabs(qx)-width*0.5);
-    double dy=radius+(fabs(qy)-height*0.5);
-    double ox=dx<0.0 ? 0.0 : dx;
-    double oy=dy<0.0 ? 0.0 : dy;
-    // FCSEL ... mi is ordered <, not fmaxnm (NaN selects dx).
-    return fmin(dx<dy ? dy : dx,0.0)+hypot(ox,oy)-radius;
-}
-
-// 0x1afc8 returns a two-double HFA in d0/d1, NOT a scalar X normal.
-// 0x16c1c/0x16c34 consume BOTH components. The decompiler lost d1.
-static __attribute__((used)) CGPoint AxsHomeBackdropGlassTestNative_GlassNativeRoundedRectNormal(
-    double x, double y, double width, double height, double radius) {
-#pragma clang fp contract(off)
-    double qx=fma(-width,0.5,x), qy=fma(-height,0.5,y);
-    double dx=radius+(fabs(qx)-width*0.5);
-    double dy=radius+(fabs(qy)-height*0.5);
-    double nx,ny;
-    if (!(dx>0.0) || !(dy>0.0)) { // b.le includes unordered
-        nx=dx>dy ? 1.0 : 0.0;
-        ny=dx>dy ? 0.0 : 1.0;
-    } else {
-        double length=hypot(dx,dy);
-        nx=ny=0.0;
-        if (length>0.0) { nx=dx/length; ny=dy/length; }
-    }
-    // fcsel ... mi: unordered is NOT negative.
-    return CGPointMake(qx<0.0 ? -nx : nx,qy<0.0 ? -ny : ny);
-}
-
-// FCVTPU Xn,Dn (0x16644/54 and 0x16ac4/d0): round up, saturate.
-NSUInteger AxsHomeBackdropGlassTestNative_GlassNativeCeilUnsigned(double value) {
-    if (!(value>0.0)) return 0;
-    if (value>=0x1p64) return NSUIntegerMax;
-    return (NSUInteger)ceil(value);
-}
-
-// 0x16ab0..0x16cfc: exact 40-byte vertices and zero-filled 32-byte faces.
-// First two doubles are the displaced sampling coordinates; the next two
-// are the unmodified grid coordinates; Z and face weights stay calloc-zero.
-typedef struct { double sampleX,sampleY,gridX,gridY,z; } AxsHomeBackdropGlassTestNative_GlassNativeVertex;
-typedef struct { uint32_t indices[4]; float weights[4]; } AxsHomeBackdropGlassTestNative_GlassNativeFace;
-_Static_assert(sizeof(AxsHomeBackdropGlassTestNative_GlassNativeVertex)==40,"native vertex stride");
-_Static_assert(sizeof(AxsHomeBackdropGlassTestNative_GlassNativeFace)==32,"native face stride");
-id AxsHomeBackdropGlassTestNative_GlassNativeOuterMesh(CGSize size,double radius) {
-    double width=size.width+40.0,height=size.height+40.0;
-    NSUInteger columns=AxsHomeBackdropGlassTestNative_GlassNativeCeilUnsigned(width);
-    NSUInteger rows=AxsHomeBackdropGlassTestNative_GlassNativeCeilUnsigned(height);
-    NSUInteger nx=columns+1,ny=rows+1;
-    NSUInteger vertexCount=nx*ny,faceCount=columns*rows;
-    AxsHomeBackdropGlassTestNative_GlassNativeVertex *vertices=calloc(vertexCount,40);
-    AxsHomeBackdropGlassTestNative_GlassNativeFace *faces=calloc(faceCount,32);
-    id mesh=nil;
-    if (vertices && faces) {
-        uint32_t first=0,next=(uint32_t)columns+1;
-        for (NSUInteger y=0;y<ny;y++) {
-            double gy=(height*(double)y)/(double)rows;
-            for (NSUInteger x=0;x<nx;x++,first++,next++) {
-                double gx=(width*(double)x)/(double)columns;
-                double distance=AxsHomeBackdropGlassTestNative_GlassNativeRoundedRectDistance(
-                    gx-20.0,gy-20.0,size.width,size.height,radius);
-                CGPoint normal=AxsHomeBackdropGlassTestNative_GlassNativeRoundedRectNormal(
-                    gx-20.0,gy-20.0,size.width,size.height,radius);
-                double t=fmax(fmin(distance*(-0.0625),1.0),0.0);
-                double amount=(1.0-sqrt(t*(2.0-t)))*16.0;
-                double sx=fma(normal.x,amount,gx)/width;
-                double sy=fma(normal.y,amount,gy)/height;
-                if (sx>1.0) sx=1.0;
-                if (sy>1.0) sy=1.0;
-                AxsHomeBackdropGlassTestNative_GlassNativeVertex *v=&vertices[y*nx+x];
-                v->sampleX=fmax(sx,0.0); v->sampleY=fmax(sy,0.0);
-                v->gridX=gx/width; v->gridY=gy/height; v->z=0.0;
-                if (y+1<ny && x+1<nx) {
-                    AxsHomeBackdropGlassTestNative_GlassNativeFace *f=&faces[y*columns+x];
-                    f->indices[0]=first; f->indices[1]=first+1;
-                    f->indices[2]=next+1; f->indices[3]=next;
-                }
-            }
-        }
-        mesh=AxsHomeBackdropGlassTestNative_GlassBackendMesh(vertexCount,vertices,faceCount,faces);
-    }
-    // No @finally: the original frees only on normal returns from factory.
-    free(vertices); free(faces);
-    return mesh;
-}
-

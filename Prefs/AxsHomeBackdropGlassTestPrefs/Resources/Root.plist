@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>title</key>
-	<string>Home Backdrop Glass Test</string>
+	<string>液态玻璃</string>
 	<key>items</key>
 	<array>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>启用液态背景</string>
+			<string>启用液态玻璃</string>
 			<key>key</key>
 			<string>enabled</string>
 			<key>defaults</key>
@@ -133,18 +133,6 @@
 			<string>键盘</string>
 			<key>key</key>
 			<string>keyboardEnabled</string>
-			<key>defaults</key>
-			<string>com.axs.home-backdrop-glass-test</string>
-			<key>default</key>
-			<false/>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>应用底栏（TabBar）</string>
-			<key>key</key>
-			<string>tabBarEnabled</string>
 			<key>defaults</key>
 			<string>com.axs.home-backdrop-glass-test</string>
 			<key>default</key>

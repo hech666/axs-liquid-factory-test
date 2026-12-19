@@ -8,22 +8,13 @@
 #if !__has_feature(objc_arc)
 #error View implementation requires ARC
 #endif
-#include "AxsHomeBackdropGlassTestNativeAssets.h"
 
 char AxsHomeBackdropGlassTestNativeAnimationTokenMapKey;
 static NSCache *AxsHomeBackdropGlassTestNative_MeshCache;
-static id AxsHomeBackdropGlassTestNative_LightLUT;
-static id AxsHomeBackdropGlassTestNative_DarkLUT;
-static dispatch_once_t AxsHomeBackdropGlassTestNative_LUTOnce;
-static UIImage *AxsHomeBackdropGlassTestNative_EdgeAttenuationImage;
-static UIImage *AxsHomeBackdropGlassTestNative_EdgeAdditionImage;
-static UIImage *AxsHomeBackdropGlassTestNative_EdgeDarkeningImage;
-static dispatch_once_t AxsHomeBackdropGlassTestNative_AssetsOnce;
-
 // 0x13718, fmaxnm + fcsel clamp, followed by the original platform test.
 static double AxsHomeBackdropGlassTestNative_GlassBlur(NSInteger style, NSInteger scope, NSDictionary *configuration) {
     double r = AxsHomeBackdropGlassTestNativeDefaultNumber(configuration,@"blurRadius",
-                                    (NSUInteger)(scope-1) < 2 ? 0.0 : 2.0);
+                                    scope==1 ? 0.0 : 2.0);
     r = fmax(r,0.0); if (r > 10.0) r = 10.0;
     if (style == 1 && !AxsHomeBackdropGlassTestNativeIsOperatingSystemAtLeast(2,17,0,0)) r *= 3.0;
     return r;
@@ -57,68 +48,11 @@ static id AxsHomeBackdropGlassTestNative_GlassFilter(NSString *name) {
     return value;
 }
 
-// 0x5e1e0 / block invoke 0x16f00: dispatch_once decodes the three exact
-// embedded PNG byte ranges at original VAs 0x697b0, 0x6a8c0, and 0x6c4cb.
-static __attribute__((used)) void AxsHomeBackdropGlassTestNative_GlassPrepareNativeRefractionAssets(void) {
-    dispatch_once(&AxsHomeBackdropGlassTestNative_AssetsOnce, ^{
-        {
-            NSData *data0=[NSData dataWithBytes:AxsHomeBackdropGlassTestNative_GlassNativeRefractionPNG0
-                                          length:sizeof(AxsHomeBackdropGlassTestNative_GlassNativeRefractionPNG0)];
-            AxsHomeBackdropGlassTestNative_EdgeAttenuationImage=[UIImage imageWithData:data0 scale:3.0];
-        }
-        {
-            NSData *data1=[NSData dataWithBytes:AxsHomeBackdropGlassTestNative_GlassNativeRefractionPNG1
-                                          length:sizeof(AxsHomeBackdropGlassTestNative_GlassNativeRefractionPNG1)];
-            AxsHomeBackdropGlassTestNative_EdgeAdditionImage=[UIImage imageWithData:data1 scale:3.0];
-        }
-        {
-            NSData *data2=[NSData dataWithBytes:AxsHomeBackdropGlassTestNative_GlassNativeRefractionPNG2
-                                          length:sizeof(AxsHomeBackdropGlassTestNative_GlassNativeRefractionPNG2)];
-            AxsHomeBackdropGlassTestNative_EdgeDarkeningImage=[UIImage imageWithData:data2 scale:3.0];
-        }
-    });
-}
-
 // 0x13238: missing class returns nil without entering the allocation call.
 static CALayer *AxsHomeBackdropGlassTestNative_GlassNativeBackdrop(void) {
     Class cls=NSClassFromString(@"CABackdropLayer");
     @try { return cls ? [[cls alloc] init] : nil; }
     @catch (NSException *exception) { (void)exception; return nil; }
-}
-
-// Complete 0x16640..0x167c0 block, including nil-image cleanup branches.
-static UIImage *AxsHomeBackdropGlassTestNative_GlassNativeOuterMask(CGSize size,double radius,double scale) {
-    NSUInteger width=AxsHomeBackdropGlassTestNative_GlassNativeCeilUnsigned(size.width*scale);
-    NSUInteger height=AxsHomeBackdropGlassTestNative_GlassNativeCeilUnsigned(size.height*scale);
-    if (width<=1) width=1;
-    if (height<=1) height=1;
-    uint32_t *pixels=calloc(width*height,4);
-    if (!pixels) return nil;
-    for (NSUInteger y=0;y<height;y++) for (NSUInteger x=0;x<width;x++) {
-        double distance=AxsHomeBackdropGlassTestNative_GlassNativeRoundedRectDistance(
-            ((double)x+0.5)/scale,((double)y+0.5)/scale,
-            size.width,size.height,radius);
-        double alpha=0.0;
-        if (distance<=0.0) alpha=(fmax(distance+1.0,0.0)*0.6)*255.0;
-        // FRINTX followed by FCVTZS; replicate the low byte into RGBA.
-        uint32_t byte=(uint32_t)(int64_t)rint(alpha)&255;
-        pixels[y*width+x]=byte*0x01010101u;
-    }
-    CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
-    CGContextRef context=CGBitmapContextCreate(pixels,width,height,8,width*4,
-        space,(CGBitmapInfo)0x4001);
-    UIImage *image=nil;
-    if (context) {
-        CGImageRef cg=CGBitmapContextCreateImage(context);
-        if (cg) {
-            image=[UIImage imageWithCGImage:cg scale:scale orientation:0];
-            CGImageRelease(cg);
-        }
-        CGContextRelease(context);
-    }
-    CGColorSpaceRelease(space);
-    free(pixels);
-    return image;
 }
 
 // 0x133a8: nil != transparent, and the four-decimal quantization is intentional.
@@ -151,13 +85,13 @@ static id AxsHomeBackdropGlassTestNative_GlassMesh(CGSize size,double radius,NSI
     if (!AxsHomeBackdropGlassTestNative_GlassDimension(size.width) || !AxsHomeBackdropGlassTestNative_GlassDimension(size.height)) return nil;
     double strength=strengthOverride ? strengthOverride.doubleValue :
         AxsHomeBackdropGlassTestNativeDefaultNumber(configuration,@"refractionStrength",
-                               scope==1 ? 50.0 : scope==2 ? radius : 20.0);
+                               scope==1 ? 50.0 : 20.0);
     double edge;
     if (heightOverride) edge=heightOverride.doubleValue;
     else {
         edge=AxsHomeBackdropGlassTestNativeDefaultNumber(configuration,@"refractionEdgeDistance",
-                                  scope==2 ? radius*0.5 : scope==1 ? 38.0 : 12.0);
-        if (scope!=2) { edge=fmax(edge,1.0); if (edge>64.0) edge=64.0; }
+                                  scope==1 ? 38.0 : 12.0);
+        edge=fmax(edge,1.0); if (edge>64.0) edge=64.0;
     }
     double outer=AxsHomeBackdropGlassTestNativeDefaultNumber(configuration,@"refractionOuterEdgeDistance",scope==1?2.5:2.0);
     outer=fmax(outer,0.0); if (outer>16.0) outer=16.0;
@@ -165,45 +99,21 @@ static id AxsHomeBackdropGlassTestNative_GlassMesh(CGSize size,double radius,NSI
     res=fmax(res,4.0); if (res>14.0) res=14.0;
     NSInteger resolution=(NSInteger)round(res); // fcvtas, ties away from zero
     if (![NSThread isMainThread])
-        return AxsHomeBackdropGlassTestNativeCreateMesh(size.width,size.height,radius,strength,edge,outer,resolution,scope==2);
+        return AxsHomeBackdropGlassTestNativeCreateMesh(size.width,size.height,radius,strength,edge,outer,resolution);
     if (!AxsHomeBackdropGlassTestNative_MeshCache) {
         AxsHomeBackdropGlassTestNative_MeshCache=[NSCache new]; AxsHomeBackdropGlassTestNative_MeshCache.countLimit=128;
     }
     NSString *key=[[NSString stringWithFormat:@"%.1fx%.1f@%.1f#%.3f/%.3f/%.3f/%ld",
         round(size.width+size.width)*0.5,round(size.height+size.height)*0.5,
         round(radius+radius)*0.5,strength,edge,outer,(long)resolution]
-        stringByAppendingFormat:@"/native:%d",scope==2];
+        stringByAppendingString:@"/native:0"];
     id mesh=[AxsHomeBackdropGlassTestNative_MeshCache objectForKey:key];
     if (!mesh) {
-        mesh=AxsHomeBackdropGlassTestNativeCreateMesh(size.width,size.height,radius,strength,edge,outer,resolution,scope==2);
+        mesh=AxsHomeBackdropGlassTestNativeCreateMesh(size.width,size.height,radius,strength,edge,outer,resolution);
         if (mesh) [AxsHomeBackdropGlassTestNative_MeshCache setObject:mesh forKey:key];
     }
     return mesh;
 }
-
-// 0x1ba6c, called by once thunk 0x5e208: original 32^3 LUTs.
-static void AxsHomeBackdropGlassTestNative_GlassPrepareLUT(void) {
-    dispatch_once(&AxsHomeBackdropGlassTestNative_LUTOnce, ^{
-        for (NSUInteger variant=0;variant<2;variant++) {
-            NSMutableArray *values=[NSMutableArray arrayWithCapacity:0x20000];
-            for (NSUInteger b=0;b<32;b++) for (NSUInteger g=0;g<32;g++) for (NSUInteger r=0;r<32;r++) {
-                double rgb[3]={(double)r/31.0,(double)g/31.0,(double)b/31.0};
-                double luminance=fma(rgb[2],0.0722,fma(rgb[0],0.2126,rgb[1]*0.7152));
-                double attenuation=fma(-luminance,variant ? 0.4 : 0.06,1.0);
-                if (attenuation>1.0) attenuation=1.0;
-                attenuation=fmax(attenuation,0.0);
-                double saturation=fma(1.0-attenuation,0.3,1.0);
-                for (NSUInteger c=0;c<3;c++)
-                    [values addObject:@(attenuation*fma(rgb[c]-luminance,saturation,luminance))];
-                [values addObject:@1.0];
-            }
-            id filter=AxsHomeBackdropGlassTestNative_GlassFilter(@"lut"); AxsHomeBackdropGlassTestNative_GlassSet(filter,@"inputValues",values);
-            if (variant==0) AxsHomeBackdropGlassTestNative_LightLUT=filter;
-            else AxsHomeBackdropGlassTestNative_DarkLUT=filter;
-        }
-    });
-}
-
 
 static BOOL AxsHomeBackdropGlassTestNativeAttachedMeshMatches(id attached,id expected) {
     if (!attached || !expected) return NO;
@@ -256,20 +166,10 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 @synthesize AxsHomeBackdropGlassTestNative_cachedMeshEnabled=_AxsHomeBackdropGlassTestNative_cachedMeshEnabled, AxsHomeBackdropGlassTestNative_cachedMeshSize=_AxsHomeBackdropGlassTestNative_cachedMeshSize;
 @synthesize AxsHomeBackdropGlassTestNative_cachedMeshCornerRadius=_AxsHomeBackdropGlassTestNative_cachedMeshCornerRadius, AxsHomeBackdropGlassTestNative_cachedMeshUsesManualBackdrop=_AxsHomeBackdropGlassTestNative_cachedMeshUsesManualBackdrop;
 @synthesize AxsHomeBackdropGlassTestNative_cachedMeshTransform=_AxsHomeBackdropGlassTestNative_cachedMeshTransform;
-@synthesize AxsHomeBackdropGlassTestNative_outerRefractionBackdrop=_AxsHomeBackdropGlassTestNative_outerRefractionBackdrop, AxsHomeBackdropGlassTestNative_outerRefractionMask=_AxsHomeBackdropGlassTestNative_outerRefractionMask;
-@synthesize AxsHomeBackdropGlassTestNative_nativeOuterContainer=_AxsHomeBackdropGlassTestNative_nativeOuterContainer, AxsHomeBackdropGlassTestNative_nativeRingShadow=_AxsHomeBackdropGlassTestNative_nativeRingShadow;
-@synthesize AxsHomeBackdropGlassTestNative_nativeRingShadowClip=_AxsHomeBackdropGlassTestNative_nativeRingShadowClip, AxsHomeBackdropGlassTestNative_nativeAmbientShadow=_AxsHomeBackdropGlassTestNative_nativeAmbientShadow;
-@synthesize AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip=_AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip, AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation=_AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation;
-@synthesize AxsHomeBackdropGlassTestNative_nativeEdgeAddition=_AxsHomeBackdropGlassTestNative_nativeEdgeAddition, AxsHomeBackdropGlassTestNative_nativeEdgeDarkening=_AxsHomeBackdropGlassTestNative_nativeEdgeDarkening;
-@synthesize AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask=_AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask, AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop=_AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop;
-@synthesize AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage=_AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage, AxsHomeBackdropGlassTestNative_nativeInnerMaterial=_AxsHomeBackdropGlassTestNative_nativeInnerMaterial;
-@synthesize AxsHomeBackdropGlassTestNative_nativeSourceBackdrop=_AxsHomeBackdropGlassTestNative_nativeSourceBackdrop, AxsHomeBackdropGlassTestNative_nativeFillExtreme=_AxsHomeBackdropGlassTestNative_nativeFillExtreme, AxsHomeBackdropGlassTestNative_nativeFillNormal=_AxsHomeBackdropGlassTestNative_nativeFillNormal;
-@synthesize AxsHomeBackdropGlassTestNative_outerRefractionSize=_AxsHomeBackdropGlassTestNative_outerRefractionSize, AxsHomeBackdropGlassTestNative_outerRefractionRadius=_AxsHomeBackdropGlassTestNative_outerRefractionRadius;
-@synthesize AxsHomeBackdropGlassTestNative_outerRefractionScale=_AxsHomeBackdropGlassTestNative_outerRefractionScale, AxsHomeBackdropGlassTestNative_outerRefractionIsDark=_AxsHomeBackdropGlassTestNative_outerRefractionIsDark;
 @synthesize AxsHomeBackdropGlassTestNative_cachedFillColorSignature=_AxsHomeBackdropGlassTestNative_cachedFillColorSignature, AxsHomeBackdropGlassTestNative_cachedShellEnabled=_AxsHomeBackdropGlassTestNative_cachedShellEnabled;
 @synthesize AxsHomeBackdropGlassTestNative_loggedBackdropUnavailable=_AxsHomeBackdropGlassTestNative_loggedBackdropUnavailable, AxsHomeBackdropGlassTestNative_loggedMeshUnavailable=_AxsHomeBackdropGlassTestNative_loggedMeshUnavailable;
 @synthesize AxsHomeBackdropGlassTestNative_loggedMeshApplyFailed=_AxsHomeBackdropGlassTestNative_loggedMeshApplyFailed, AxsHomeBackdropGlassTestNative_meshEnabled=_AxsHomeBackdropGlassTestNative_meshEnabled;
-@synthesize AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=_AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences, AxsHomeBackdropGlassTestNative_usesTabBarPreferences=_AxsHomeBackdropGlassTestNative_usesTabBarPreferences;
+@synthesize AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=_AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences;
 @synthesize glassFillColorOverride=_glassFillColorOverride, blurRadiusOverride=_blurRadiusOverride;
 @synthesize refractionStrengthOverride=_refractionStrengthOverride, refractionHeightOverride=_refractionHeightOverride;
 @synthesize backdropColorMatrixOverride=_backdropColorMatrixOverride, AxsHomeBackdropGlassTestNative_glassShellEnabled=_AxsHomeBackdropGlassTestNative_glassShellEnabled;
@@ -310,7 +210,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     // Probe both filters and a real mesh attachment; never substitute a flat renderer.
     if (!_AxsHomeBackdropGlassTestNative_filtersConfigured || !AxsHomeBackdropGlassTestNativeFilterStructure(self.AxsHomeBackdropGlassTestNative_backdropLayer,YES,2.0)) return nil;
     if (!AxsHomeBackdropGlassTestNative_GlassFilter(@"colorMatrix")) return nil;
-    id probe=AxsHomeBackdropGlassTestNativeCreateMesh(8,8,4,20,12,2,12,NO);
+    id probe=AxsHomeBackdropGlassTestNativeCreateMesh(8,8,4,20,12,2,12);
     if (!probe || !AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"meshTransform",probe)) return nil;
     @try {
         id attached=[self.AxsHomeBackdropGlassTestNative_backdropLayer valueForKey:@"meshTransform"];
@@ -339,17 +239,12 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 - (void)setAxsHomeBackdropGlassTestNative_directionalBorderEnabled:(BOOL)value {
     _AxsHomeBackdropGlassTestNative_directionalBorderEnabled=value; self.AxsHomeBackdropGlassTestNative_directionalBorderLayer.hidden=!value;
 }
-// 0x13504: lock-screen scope wins if both bits were written directly.
-- (NSInteger)AxsHomeBackdropGlassTestNative_cc_preferenceScope { return self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences ? 1 : self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences ? 2 : 0; }
-// 0x13548 / 0x135b8: mutually exclusive only when switching ON.
+// Main and lock-screen scopes are the only retained preference policies.
+- (NSInteger)AxsHomeBackdropGlassTestNative_cc_preferenceScope { return self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences ? 1 : 0; }
+// Preserve the lock-screen policy setter and its filter/mesh refresh.
 - (void)setAxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences:(BOOL)value {
     if (_AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences==value) return;
-    _AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=value; if (value) _AxsHomeBackdropGlassTestNative_usesTabBarPreferences=NO;
-    [self AxsHomeBackdropGlassTestNative_cc_applyBackdropBlurRadius]; [self AxsHomeBackdropGlassTestNative_cc_applyGlassRefractionStrength];
-}
-- (void)setAxsHomeBackdropGlassTestNative_usesTabBarPreferences:(BOOL)value {
-    if (_AxsHomeBackdropGlassTestNative_usesTabBarPreferences==value) return;
-    _AxsHomeBackdropGlassTestNative_usesTabBarPreferences=value; if (value) _AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=NO;
+    _AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=value;
     [self AxsHomeBackdropGlassTestNative_cc_applyBackdropBlurRadius]; [self AxsHomeBackdropGlassTestNative_cc_applyGlassRefractionStrength];
 }
 // 0x13628
@@ -374,11 +269,10 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     self.AxsHomeBackdropGlassTestNative_foregroundView.image=self.AxsHomeBackdropGlassTestNative_glassShellEnabled ?
         AxsHomeBackdropGlassTestNative_GlassFillImage(self.AxsHomeBackdropGlassTestNative_cachedCornerRadius*2.0,[self AxsHomeBackdropGlassTestNative_cc_currentGlassFillColor]) : nil;
 }
-// 0x140a8. The tab-bar/no-strength-override case suppresses only visibility.
+// 0x140a8: directional lens border for retained scopes.
 - (void)AxsHomeBackdropGlassTestNative_cc_updateDirectionalLensBorderForBounds:(CGRect)bounds cornerRadius:(double)radius
                                    cornerCurve:(NSString *)curve maskedCorners:(NSUInteger)corners isDark:(BOOL)dark {
-    BOOL native=self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences && !self.refractionStrengthOverride;
-    self.AxsHomeBackdropGlassTestNative_directionalBorderLayer.hidden=!self.AxsHomeBackdropGlassTestNative_directionalBorderEnabled || native;
+    self.AxsHomeBackdropGlassTestNative_directionalBorderLayer.hidden=!self.AxsHomeBackdropGlassTestNative_directionalBorderEnabled;
     self.AxsHomeBackdropGlassTestNative_directionalBorderLayer.frame=bounds; self.AxsHomeBackdropGlassTestNative_directionalBorderMaskLayer.frame=bounds;
     self.AxsHomeBackdropGlassTestNative_directionalBorderMaskLayer.borderWidth=0.65;
     double width=CGRectGetWidth(bounds),height=CGRectGetHeight(bounds);
@@ -390,222 +284,6 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     UIColor *ca=[UIColor colorWithWhite:1 alpha:a],*cb=[UIColor colorWithWhite:1 alpha:b],*cc=[UIColor colorWithWhite:1 alpha:c];
     self.AxsHomeBackdropGlassTestNative_directionalBorderLayer.colors=@[(__bridge id)ca.CGColor,(__bridge id)cb.CGColor,(__bridge id)cc.CGColor,
         (__bridge id)cc.CGColor,(__bridge id)cb.CGColor,(__bridge id)ca.CGColor];
-}
-// 0x144c0..0x16db8, v60@0:8B16{CGRect={CGPoint=dd}{CGSize=dd}}20d52.
-// AAPCS64: x0=self, x1=_cmd, w2=BOOL, d0..d3=CGRect, d4=radius.
-// Only AxsHomeBackdropGlassTestNative_GlassSet catches KVC exceptions; all other exceptions propagate.
-- (void)AxsHomeBackdropGlassTestNative_cc_updateNativeOuterRefraction:(BOOL)enabled bounds:(CGRect)bounds radius:(double)radius {
-    // 0x14674..0x149d0: dismantle outer layers even if inner never existed.
-    if ((enabled&1)==0) {
-        [self.AxsHomeBackdropGlassTestNative_nativeOuterContainer removeFromSuperlayer];
-        self.AxsHomeBackdropGlassTestNative_nativeOuterContainer=nil;
-        self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop=nil; self.AxsHomeBackdropGlassTestNative_outerRefractionMask=nil;
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"groupName",nil);
-        if (!self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial) return;
-        [self.AxsHomeBackdropGlassTestNative_contentView.layer insertSublayer:self.AxsHomeBackdropGlassTestNative_backdropLayer atIndex:0];
-        [self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial removeFromSuperlayer]; self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial=nil;
-        self.AxsHomeBackdropGlassTestNative_nativeFillExtreme=nil; self.AxsHomeBackdropGlassTestNative_nativeFillNormal=nil;
-        [self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop removeFromSuperlayer]; self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop=nil;
-        [self.AxsHomeBackdropGlassTestNative_nativeRingShadow removeFromSuperlayer]; self.AxsHomeBackdropGlassTestNative_nativeRingShadow=nil;
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadowClip=nil;
-        [self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow removeFromSuperlayer]; self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow=nil;
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip=nil;
-        [self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation removeFromSuperlayer];
-        [self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition removeFromSuperlayer];
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation=nil; self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition=nil;
-        [self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening removeFromSuperlayer]; self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening=nil;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask=nil; self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop=nil;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage=nil;
-        self.layer.shadowOpacity=0.0f; self.layer.shadowPath=NULL;
-        self.AxsHomeBackdropGlassTestNative_contentView.layer.filters=nil;
-        [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
-        return;
-    }
-    // 0x14520..0x14670 / 0x149d4..0x15c44: one-time native layer tree.
-    if (!self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial) {
-        self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop=AxsHomeBackdropGlassTestNative_GlassNativeBackdrop();
-        NSString *group=[NSString stringWithFormat:@"AxsHomeBackdropGlassTestNativeTab-%p",self];
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop,@"groupName",group);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop,@"scale",@0.5);
-        id sourceBlur=AxsHomeBackdropGlassTestNative_GlassFilter(@"gaussianBlur");
-        AxsHomeBackdropGlassTestNative_GlassSet(sourceBlur,@"inputRadius",@0.0);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop,@"filters",sourceBlur ? @[sourceBlur] : @[]);
-        [self.AxsHomeBackdropGlassTestNative_contentView.layer insertSublayer:self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop atIndex:0];
-        self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial=[CALayer layer];
-        [self.AxsHomeBackdropGlassTestNative_contentView.layer insertSublayer:self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial above:self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop];
-        [self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial addSublayer:self.AxsHomeBackdropGlassTestNative_backdropLayer];
-        self.AxsHomeBackdropGlassTestNative_nativeFillExtreme=AxsHomeBackdropGlassTestNative_GlassNativeBackdrop();
-        self.AxsHomeBackdropGlassTestNative_nativeFillNormal=AxsHomeBackdropGlassTestNative_GlassNativeBackdrop();
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"groupName",group);
-        // Keep the original array literal/fast enumeration (nil is not skipped).
-        for (CALayer *fill in @[self.AxsHomeBackdropGlassTestNative_nativeFillExtreme,self.AxsHomeBackdropGlassTestNative_nativeFillNormal]) {
-            id blur=AxsHomeBackdropGlassTestNative_GlassFilter(@"gaussianBlur");
-            double scale=self.window.screen.scale;
-            if (scale==0.0) scale=UIScreen.mainScreen.scale;
-            AxsHomeBackdropGlassTestNative_GlassSet(blur,@"inputRadius",@(8.0/(scale*3.4641016151377544)));
-            AxsHomeBackdropGlassTestNative_GlassSet(blur,@"inputNormalizeEdges",@YES);
-            AxsHomeBackdropGlassTestNative_GlassSet(fill,@"filters",blur ? @[blur] : @[]);
-            AxsHomeBackdropGlassTestNative_GlassSet(fill,@"scale",@0.5); AxsHomeBackdropGlassTestNative_GlassSet(fill,@"groupName",group);
-            [self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial addSublayer:fill];
-        }
-        self.AxsHomeBackdropGlassTestNative_nativeFillExtreme.opacity=0.9f; self.AxsHomeBackdropGlassTestNative_nativeFillNormal.opacity=0.5f;
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadow=[CALayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadow.shadowColor=UIColor.blackColor.CGColor;
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadow.shadowOpacity=0.06f;
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadow.shadowRadius=5.0;
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadow.shadowOffset=CGSizeMake(0.0,8.0);
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadowClip=[CAShapeLayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadowClip.fillColor=UIColor.whiteColor.CGColor;
-        self.AxsHomeBackdropGlassTestNative_nativeRingShadow.mask=self.AxsHomeBackdropGlassTestNative_nativeRingShadowClip;
-        [self.AxsHomeBackdropGlassTestNative_foregroundView.layer addSublayer:self.AxsHomeBackdropGlassTestNative_nativeRingShadow];
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow=[CALayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.shadowColor=UIColor.blackColor.CGColor;
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.shadowOpacity=0.04f;
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.shadowRadius=4.0;
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.shadowOffset=CGSizeMake(0.0,8.0);
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip=[CAShapeLayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip.fillColor=UIColor.whiteColor.CGColor;
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip.fillRule=kCAFillRuleEvenOdd;
-        self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.mask=self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip;
-        [self.AxsHomeBackdropGlassTestNative_foregroundView.layer addSublayer:self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow];
-        // 0x152c8..0x152d0: CMN #1 means token != -1, NOT token != 1.
-        // 0x16dac calls the once thunk and branches back to 0x152d4.
-        if (AxsHomeBackdropGlassTestNative_AssetsOnce!=(dispatch_once_t)-1)
-            AxsHomeBackdropGlassTestNative_GlassPrepareNativeRefractionAssets();
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening=[CALayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop=AxsHomeBackdropGlassTestNative_GlassNativeBackdrop();
-        id darkBlur=AxsHomeBackdropGlassTestNative_GlassFilter(@"gaussianBlur");
-        AxsHomeBackdropGlassTestNative_GlassSet(darkBlur,@"inputRadius",@0);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop,@"filters",darkBlur ? @[darkBlur] : @[]);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop,@"scale",@1.0);
-        [self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening addSublayer:self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop];
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask=[CALayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask.contents=(__bridge id)AxsHomeBackdropGlassTestNative_EdgeDarkeningImage.CGImage;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask.contentsScale=3.0;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask.contentsCenter=CGRectMake(0.171875,0.0,0.65625,1.0);
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening.mask=self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask;
-        id curves=AxsHomeBackdropGlassTestNative_GlassFilter(@"curves");
-        NSArray *curveValues=@[@0,@0.03333333333333333,@0.26666666666666666,@0.7];
-        for (NSString *channel in @[@"inputRedValues",@"inputGreenValues",@"inputBlueValues"])
-            AxsHomeBackdropGlassTestNative_GlassSet(curves,channel,curveValues);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening,@"filters",curves ? @[curves] : @[]);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening,@"scale",@1.0);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening,@"allowsInPlaceFiltering",@NO);
-        [self.AxsHomeBackdropGlassTestNative_foregroundView.layer addSublayer:self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening];
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation=[CALayer layer]; self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition=[CALayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation.backgroundColor=UIColor.blackColor.CGColor;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage=AxsHomeBackdropGlassTestNative_GlassNativeBackdrop();
-        id additionBlur=AxsHomeBackdropGlassTestNative_GlassFilter(@"gaussianBlur");
-        AxsHomeBackdropGlassTestNative_GlassSet(additionBlur,@"inputRadius",@0);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage,@"filters",additionBlur ? @[additionBlur] : @[]);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage,@"scale",@1.0);
-        [self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition addSublayer:self.AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage];
-        CALayer *attenuationMask=[CALayer layer],*additionMask=[CALayer layer];
-        attenuationMask.contents=(__bridge id)AxsHomeBackdropGlassTestNative_EdgeAttenuationImage.CGImage;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation.mask=attenuationMask;
-        additionMask.contents=(__bridge id)AxsHomeBackdropGlassTestNative_EdgeAdditionImage.CGImage;
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition.mask=additionMask;
-        id matrix=AxsHomeBackdropGlassTestNative_GlassFilter(@"colorMatrix");
-        const float values[20]={1,0,0,0,0.25,0,1,0,0,0.25,0,0,1,0,0.25,0,0,0,1,0};
-        AxsHomeBackdropGlassTestNative_GlassSet(matrix,@"inputColorMatrix",[NSValue valueWithBytes:values
-            objCType:"{CAColorMatrix=ffffffffffffffffffff}"]);
-        self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition.filters=matrix ? @[matrix] : @[];
-        for (CALayer *edge in @[self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation,self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition]) {
-            edge.mask.contentsScale=3.0;
-            edge.mask.contentsCenter=CGRectMake(0.171875,0.0,0.65625,1.0);
-            [self.AxsHomeBackdropGlassTestNative_foregroundView.layer addSublayer:edge];
-        }
-        [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
-    }
-    // 0x15c48..0x15dd8: always update these frames and extreme blend mode,
-    // even when the later size/radius/scale cache permits an early return.
-    self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial.frame=bounds; self.AxsHomeBackdropGlassTestNative_nativeSourceBackdrop.frame=bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeFillExtreme.frame=bounds; self.AxsHomeBackdropGlassTestNative_nativeFillNormal.frame=bounds;
-    BOOL dark=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
-    self.AxsHomeBackdropGlassTestNative_nativeFillExtreme.compositingFilter=dark ? @"darkenBlendMode" : @"lightenBlendMode";
-    double scale=self.window.screen.scale;
-    if (scale==0.0) scale=UIScreen.mainScreen.scale;
-    BOOL hadOuter=self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop!=nil;
-    BOOL refreshFilters=!hadOuter;
-    if (hadOuter) refreshFilters=(self.AxsHomeBackdropGlassTestNative_outerRefractionIsDark!=dark);
-    else {
-        // 0x15e14..0x160e8: only this failed allocation exits early.
-        self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop=AxsHomeBackdropGlassTestNative_GlassNativeBackdrop();
-        if (!self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop) return;
-        self.AxsHomeBackdropGlassTestNative_nativeOuterContainer=[CALayer layer]; self.AxsHomeBackdropGlassTestNative_outerRefractionMask=[CALayer layer];
-        self.AxsHomeBackdropGlassTestNative_nativeOuterContainer.mask=self.AxsHomeBackdropGlassTestNative_outerRefractionMask;
-        [self.AxsHomeBackdropGlassTestNative_nativeOuterContainer addSublayer:self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop];
-        NSString *group=[NSString stringWithFormat:@"AxsHomeBackdropGlassTestNativeTab-%p",self];
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"groupName",group);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop,@"groupName",group);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop,@"scale",@0.5);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop,@"marginWidth",@20.0);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop,@"ignoresScreenClip",@YES);
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop,@"allowsInPlaceFiltering",@NO);
-        [self.AxsHomeBackdropGlassTestNative_contentView.layer insertSublayer:self.AxsHomeBackdropGlassTestNative_nativeOuterContainer above:self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial];
-    }
-    if (refreshFilters) { // 0x160ec..0x161c8
-        id blur=AxsHomeBackdropGlassTestNative_GlassFilter(@"gaussianBlur");
-        AxsHomeBackdropGlassTestNative_GlassSet(blur,@"inputRadius",@(5.0/(scale*3.4641016151377544)));
-        NSMutableArray *filters=[NSMutableArray array];
-        if (blur) [filters addObject:blur];
-        AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop,@"filters",filters);
-        self.AxsHomeBackdropGlassTestNative_outerRefractionIsDark=dark;
-    }
-    // 0x161cc..0x16214: size is exact; radius tolerance is STRICT < .01.
-    if (hadOuter) {
-        CGSize previous=self.AxsHomeBackdropGlassTestNative_outerRefractionSize;
-        if (bounds.size.width==previous.width && bounds.size.height==previous.height &&
-            fabs(radius-self.AxsHomeBackdropGlassTestNative_outerRefractionRadius)<0.01 && scale==self.AxsHomeBackdropGlassTestNative_outerRefractionScale)
-            return;
-    }
-    // 0x16218..0x1663c: retain the original nonzero CGRect origins.
-    self.AxsHomeBackdropGlassTestNative_nativeOuterContainer.frame=bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation.frame=CGRectInset(bounds,-2.0,-2.0);
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition.frame=CGRectInset(bounds,-2.0,-2.0);
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeAdditionImage.frame=self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition.bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation.mask.frame=self.AxsHomeBackdropGlassTestNative_nativeEdgeAttenuation.bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition.mask.frame=self.AxsHomeBackdropGlassTestNative_nativeEdgeAddition.bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening.frame=CGRectInset(bounds,-2.0,-2.0);
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkMask.frame=self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening.bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkBackdrop.frame=self.AxsHomeBackdropGlassTestNative_nativeEdgeDarkening.bounds;
-    self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop.frame=CGRectInset(bounds,-20.0,-20.0);
-    self.AxsHomeBackdropGlassTestNative_outerRefractionMask.frame=bounds; self.AxsHomeBackdropGlassTestNative_outerRefractionMask.contentsScale=scale;
-    { // 0x16640..0x167f8: allocation failure writes nil contents, then continues.
-        UIImage *mask=AxsHomeBackdropGlassTestNative_GlassNativeOuterMask(bounds.size,radius,scale);
-        self.AxsHomeBackdropGlassTestNative_outerRefractionMask.contents=(__bridge id)mask.CGImage;
-    }
-    // 0x167fc..0x1697c: shared rounded path, ring stroke cap/join both round.
-    UIBezierPath *rounded=[UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:radius];
-    self.AxsHomeBackdropGlassTestNative_nativeRingShadow.frame=bounds; self.AxsHomeBackdropGlassTestNative_nativeRingShadowClip.frame=bounds;
-    self.AxsHomeBackdropGlassTestNative_nativeRingShadowClip.path=rounded.CGPath;
-    CGPathRef stroke=CGPathCreateCopyByStrokingPath(rounded.CGPath,NULL,4.0,
-        kCGLineCapRound,kCGLineJoinRound,0.0);
-    self.AxsHomeBackdropGlassTestNative_nativeRingShadow.shadowPath=stroke;
-    CGPathRelease(stroke);
-    self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.frame=bounds; self.AxsHomeBackdropGlassTestNative_nativeAmbientShadow.shadowPath=rounded.CGPath;
-    // 0x16980..0x16a98: even-odd ambient mask is rect minus rounded inset.
-    self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip.frame=CGRectInset(bounds,-24.0,-24.0);
-    UIBezierPath *ambient=[UIBezierPath bezierPathWithRect:self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip.bounds];
-    [ambient appendPath:[UIBezierPath bezierPathWithRoundedRect:CGRectOffset(bounds,24.0,24.0)
-        cornerRadius:radius]];
-    self.AxsHomeBackdropGlassTestNative_nativeAmbientShadowClip.path=ambient.CGPath;
-    // 0x16a9c..0x16d24: hold the receiver across factory invocation; do not
-    // catch exceptions, substitute a mesh, or skip the nil mesh KVC write.
-    CALayer *outer=self.AxsHomeBackdropGlassTestNative_outerRefractionBackdrop;
-    id mesh=AxsHomeBackdropGlassTestNative_GlassNativeOuterMesh(bounds.size,radius);
-    AxsHomeBackdropGlassTestNative_GlassSet(outer,@"meshTransform",mesh);
-    self.AxsHomeBackdropGlassTestNative_outerRefractionSize=bounds.size; self.AxsHomeBackdropGlassTestNative_outerRefractionRadius=radius;
-    self.AxsHomeBackdropGlassTestNative_outerRefractionScale=scale;
-}
-
-// 0x17040. Original class has NO layoutSubviews implementation.
-- (void)traitCollectionDidChange:(UITraitCollection *)previous {
-    [super traitCollectionDidChange:previous];
-    if (self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences && self.AxsHomeBackdropGlassTestNative_backdropLayer &&
-        previous.userInterfaceStyle!=self.traitCollection.userInterfaceStyle &&
-        self.bounds.size.width>1.0 && self.bounds.size.height>1.0)
-        [self AxsHomeBackdropGlassTestNative_updateForHostView:self preferredStyle:self.AxsHomeBackdropGlassTestNative_cachedStyle];
 }
 // 0x17168 / 0x171f0. nil-to-nil still enters: messaging nil isEqual: returns NO.
 - (void)setBlurRadiusOverride:(NSNumber *)value {
@@ -630,42 +308,32 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     if ([_refractionStrengthOverride isEqual:value]) return;
     _refractionStrengthOverride=value; self.AxsHomeBackdropGlassTestNative_cachedMeshSize=CGSizeZero; if (!self.AxsHomeBackdropGlassTestNative_apertureOriginalSemantics) self.layer.hidden=YES; [self setNeedsLayout];
 }
-// 0x173a0. Original raw double tables: 0x6da90/0x6db30/0x6dbd0.
+// 0x173a0: retained main/lock-screen color matrix policy.
 - (void)AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:(NSInteger)style {
     _AxsHomeBackdropGlassTestNative_filtersConfigured=NO;
-    static const double darkMatrix[20]={1.23622,-0.2146564,-0.0215636,0,0.125,-0.0637731,1.0854616,-0.0216885,0,0.125,-0.0638473,-0.2144927,1.27834,0,0.125,0,0,0,1,0};
-    static const double lightMatrix[20]={0.8630544,-0.3262024,-0.032852,0,0.52,-0.0969405,0.6338847,-0.0329442,0,0.52,-0.0969953,-0.3260815,0.9270768,0,0.52,0,0,0,1,0};
     static const double normalMatrix[20]={1.420862,-0.382345,-0.038517,0,0,-0.113621,1.152207,-0.038586,0,0,-0.11369,-0.382207,1.495897,0,0,0,0,0,1,0};
     id gaussian=AxsHomeBackdropGlassTestNative_GlassFilter(@"gaussianBlur"); if (!gaussian) return;
     NSNumber *override=self.blurRadiusOverride;
     AxsHomeBackdropGlassTestNative_GlassSet(gaussian,@"inputRadius",override ?: @(AxsHomeBackdropGlassTestNative_GlassBlur(style,self.AxsHomeBackdropGlassTestNative_cc_preferenceScope,self.AxsHomeBackdropGlassTestNative_configurationNumbers)));
     if (self.backdropColorMatrixOverride.count==20) AxsHomeBackdropGlassTestNative_GlassSet(gaussian,@"inputNormalizeEdges",@YES);
     NSMutableArray *filters=[NSMutableArray array];
-    BOOL native=self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences && !self.refractionStrengthOverride && self.backdropColorMatrixOverride.count!=20;
-    if (style==0 || self.backdropColorMatrixOverride.count==20 || native) {
+    if (style==0 || self.backdropColorMatrixOverride.count==20) {
         id matrix=AxsHomeBackdropGlassTestNative_GlassFilter(@"colorMatrix");
         if (matrix) {
-            BOOL dark=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
-            const double *defaults=native ? (dark?darkMatrix:lightMatrix) : normalMatrix;
+            const double *defaults=normalMatrix;
             float values[20];
             for (NSUInteger i=0;i<20;i++)
                 values[i]=(float)(self.backdropColorMatrixOverride.count==20 ?
                     [self.backdropColorMatrixOverride[i] doubleValue] : defaults[i]);
             NSValue *value=[NSValue valueWithBytes:values objCType:"{CAColorMatrix=ffffffffffffffffffff}"];
             AxsHomeBackdropGlassTestNative_GlassSet(matrix,@"inputColorMatrix",value); AxsHomeBackdropGlassTestNative_GlassSet(matrix,@"inputBackdropAware",@YES);
-            if (native && self.AxsHomeBackdropGlassTestNative_nativeInnerMaterial) {
-                AxsHomeBackdropGlassTestNative_GlassPrepareLUT(); id lut=dark?AxsHomeBackdropGlassTestNative_DarkLUT:AxsHomeBackdropGlassTestNative_LightLUT;
-                self.AxsHomeBackdropGlassTestNative_contentView.layer.filters=lut ? @[lut,matrix] : @[matrix];
-            } else {
-                self.AxsHomeBackdropGlassTestNative_contentView.layer.filters=nil; [filters addObject:matrix];
-            }
+            self.AxsHomeBackdropGlassTestNative_contentView.layer.filters=nil; [filters addObject:matrix];
         }
     }
     if (self.backdropColorMatrixOverride.count==20) [filters insertObject:gaussian atIndex:0];
     else [filters addObject:gaussian];
     _AxsHomeBackdropGlassTestNative_filtersConfigured=AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"filters",filters);
-    NSNumber *scale=self.backdropColorMatrixOverride.count==20 ? @0.25 :
-        !self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences ? @0.4 : self.refractionStrengthOverride ? @1.0 : @0.5;
+    NSNumber *scale=self.backdropColorMatrixOverride.count==20 ? @0.25 : @0.4;
     _AxsHomeBackdropGlassTestNative_filtersConfigured=AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"scale",scale) && _AxsHomeBackdropGlassTestNative_filtersConfigured;
     if (self.backdropColorMatrixOverride.count==20)
         AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"groupName",[NSString stringWithFormat:@"AxsHomeBackdropGlassTestNativeSelection-%p",self]);
@@ -676,7 +344,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 - (void)AxsHomeBackdropGlassTestNative_updateForHostView:(UIView *)host preferredStyle:(NSInteger)style {
     [self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil];
 }
-// 0x17a7c. Full IMP control flow; original native callee 0x144c0 is recovered above.
+// 0x17a7c: host geometry, shell, animations and mesh for retained scopes.
 - (void)AxsHomeBackdropGlassTestNative_updateForHostView:(UIView *)host preferredStyle:(NSInteger)style sourceView:(UIView *)source {
     if (!host || source) return;
     BOOL dark=host.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
@@ -692,8 +360,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     @try {
     self.AxsHomeBackdropGlassTestNative_contentView.frame=bounds; self.AxsHomeBackdropGlassTestNative_contentView.layer.cornerRadius=radius;
     self.AxsHomeBackdropGlassTestNative_contentView.layer.maskedCorners=host.layer.maskedCorners;
-    self.AxsHomeBackdropGlassTestNative_contentView.layer.cornerCurve=self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences ? kCACornerCurveCircular :
-        host.layer.cornerCurve ?: kCACornerCurveCircular;
+    self.AxsHomeBackdropGlassTestNative_contentView.layer.cornerCurve=host.layer.cornerCurve ?: kCACornerCurveCircular;
     // Integration adaptation of 0x17d94: maintain only our corner animation copies.
     // Source timing/delegate and cancelled/replaced keys must not restart native work.
     CALayer *from=host.layer,*to=self.AxsHomeBackdropGlassTestNative_contentView.layer;
@@ -747,7 +414,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     // Manual sources deliberately unsupported: public facade always supplies nil.
     double blurRadius=self.blurRadiusOverride ? self.blurRadiusOverride.doubleValue : AxsHomeBackdropGlassTestNative_GlassBlur(style,self.AxsHomeBackdropGlassTestNative_cc_preferenceScope,self.AxsHomeBackdropGlassTestNative_configurationNumbers);
     if (!manual) {
-        if (self.AxsHomeBackdropGlassTestNative_cachedStyle!=style || (self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences && self.AxsHomeBackdropGlassTestNative_cachedIsDark!=dark))
+        if (self.AxsHomeBackdropGlassTestNative_cachedStyle!=style)
             [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:style];
         else AxsHomeBackdropGlassTestNative_GlassSetBlur(self.AxsHomeBackdropGlassTestNative_backdropLayer,@(blurRadius));
     }
@@ -764,9 +431,8 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     }
     self.AxsHomeBackdropGlassTestNative_foregroundView.alpha=manual ? 0.34 : available ? 1.0 : style==1 ? 0.18 : 0.32;
     BOOL dimensions=size.width>1.0 && size.height>1.0; // csel le excludes unordered here
-    BOOL native=self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences && self.AxsHomeBackdropGlassTestNative_meshEnabled && !self.refractionStrengthOverride && !manual && dimensions;
-    // Recovered native IMP is implemented here; public main-scope facade leaves it disabled.
-    [self AxsHomeBackdropGlassTestNative_cc_updateNativeOuterRefraction:native bounds:bounds radius:radius];
+    // Preserve the previous disabled outer-refraction path's group reset.
+    AxsHomeBackdropGlassTestNative_GlassSet(self.AxsHomeBackdropGlassTestNative_backdropLayer,@"groupName",nil);
     BOOL enabled=self.AxsHomeBackdropGlassTestNative_meshEnabled && dimensions;
     CGSize cached=self.AxsHomeBackdropGlassTestNative_cachedMeshSize;
     BOOL meshChanged=self.AxsHomeBackdropGlassTestNative_cachedMeshEnabled!=enabled || cached.width!=size.width || cached.height!=size.height ||
@@ -814,7 +480,6 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 1.0 ||
         size.height <= 1.0 || !isfinite(host.layer.cornerRadius) ||
         !isfinite(self.bounds.origin.x) || !isfinite(self.bounds.origin.y)) return NO;
-    self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences = NO;
     self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences = NO;
     BOOL valid = YES;
     [CATransaction begin];
@@ -839,7 +504,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
 - (BOOL)axs_homeBackdropNativeReady {
     if (![NSThread isMainThread] || !_AxsHomeBackdropGlassTestNative_filtersConfigured ||
         !self.AxsHomeBackdropGlassTestNative_cachedShellPrepared || !self.AxsHomeBackdropGlassTestNative_cachedMeshEnabled ||
-        self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences || self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences ||
+        self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences ||
         self.AxsHomeBackdropGlassTestNative_cachedUsesManualBackdrop || !self.AxsHomeBackdropGlassTestNative_cachedMeshTransform) return NO;
     CGSize size=self.bounds.size;
     if (!isfinite(size.width) || !isfinite(size.height) || size.width<=1 || size.height<=1 ||
@@ -862,7 +527,7 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     if (!host || !isfinite(size.width) || !isfinite(size.height) || size.width<=1 || size.height<=1 ||
         !isfinite(host.layer.cornerRadius) || !isfinite(self.bounds.origin.x) || !isfinite(self.bounds.origin.y) ||
         (style!=0 && style!=1)) { _AxsHomeBackdropGlassTestNative_filtersConfigured=NO; return; }
-    self.AxsHomeBackdropGlassTestNative_usesTabBarPreferences=NO; self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=NO;
+    self.AxsHomeBackdropGlassTestNative_usesLockScreenCoverPreferences=NO;
     @try {
         if (!_AxsHomeBackdropGlassTestNative_filtersConfigured) [self AxsHomeBackdropGlassTestNative_cc_installBackdropFiltersForStyle:style];
         [self AxsHomeBackdropGlassTestNative_updateForHostView:host preferredStyle:style sourceView:nil];
@@ -882,5 +547,5 @@ static BOOL AxsHomeBackdropGlassTestNativeFilterStructure(CALayer *layer,BOOL ne
     return [self axs_homeBackdropNativeReady];
 }
 
-// ARC emits original .cxx_destruct (0x19658) for the 31 strong ivars, in reverse declaration order.
+// ARC releases retained engine state in reverse declaration order.
 @end

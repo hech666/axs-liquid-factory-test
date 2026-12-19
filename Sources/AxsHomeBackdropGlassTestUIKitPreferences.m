@@ -57,7 +57,7 @@ static void AxsHomeBackdropGlassTestUIKitReload(CFNotificationCenterRef center,v
 }
 void AxsHomeBackdropGlassTestUIKitStartPreferences(void) {
     dispatch_once(&AxsHomeBackdropGlassTestUIKitOnce,^{
-        AxsHomeBackdropGlassTestUIKitDefaults=@{@"enabled":@YES,@"volumeHUDEnabled":@NO,@"keyboardEnabled":@NO,@"tabBarEnabled":@NO,@"switchEnabled":@NO,@"sliderEnabled":@NO,@"refractionThickness":@0.5,@"dispersion":@0.5,@"blur":@0.5};
+        AxsHomeBackdropGlassTestUIKitDefaults=@{@"enabled":@YES,@"volumeHUDEnabled":@NO,@"keyboardEnabled":@NO,@"switchEnabled":@NO,@"sliderEnabled":@NO,@"refractionThickness":@0.5,@"dispersion":@0.5,@"blur":@0.5};
         AxsHomeBackdropGlassTestUIKitSnapshot=AxsHomeBackdropGlassTestUIKitReadSnapshot();
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),NULL,AxsHomeBackdropGlassTestUIKitReload,(__bridge CFStringRef)AxsHomeBackdropGlassTestUIKitDarwinName,NULL,CFNotificationSuspensionBehaviorDeliverImmediately);
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {

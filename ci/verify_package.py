@@ -11,12 +11,13 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'AxsHomeBackdropGlassTest'
+DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-uikit-load-volume-sync-control-glass-tap-scale-stable-mesh-tap-hide'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'tabBarEnabled', 'switchEnabled', 'sliderEnabled'}
+            'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -38,6 +39,8 @@ def validate_spec(raw):
     expected_keys = SWITCHES | set(CONTROLS) | {'enabled', 'dynamicIslandGlowEnabled'}
     check(set(by_key) == expected_keys, 'Settings keys changed or an unapproved control returned')
     check(by_key['enabled']['default'] is True, 'Master default changed')
+    check(by_key['enabled']['label'] == '启用液态玻璃', 'Master label mismatch')
+    check(spec['title'] == '液态玻璃', 'Display title mismatch')
     check(not ({'keyboardLiquidGlassEnabled', 'keyboardForceDarkModeEnabled',
                 'dynamicIslandGlowAlpha', 'keyboardCornerRadius'} & set(by_key)),
           'Removed duplicate/adjustable controls returned')
@@ -55,7 +58,7 @@ def validate_spec(raw):
 
 def verify_sources():
     make = source('Makefile').replace('\\\n', ' ')
-    match = re.search(r'^' + NAME + r'_FILES\s*=\s*(.*)$', make, re.M)
+    match = re.search(r'^' + DYLIB + r'_FILES\s*=\s*(.*)$', make, re.M)
     check(match is not None, 'Explicit source list missing')
     files = match.group(1).split()
     expected = {'Hooks/' + NAME + 'Hooks.m', 'Sources/' + NAME + 'Preferences.m',
@@ -69,26 +72,23 @@ def verify_sources():
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
     check(set(files) == expected and len(files) == 15, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
-    uikit_match = re.search(r'^' + NAME + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
+    uikit_match = re.search(r'^' + DYLIB + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
     check(uikit_match is not None, 'UIKit source target missing')
     uikit_files = uikit_match.group(1).split()
     expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'UIKitPreferences.m',
                       'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
-                      'Sources/TabBar/' + NAME + 'Rh15TabBar.m',
-                      'Sources/TabBar/' + NAME + 'Rh23TabBarItems.m',
-                      'Sources/TabBar/' + NAME + 'Rh23TabBarView.m',
                       'Sources/Controls/' + NAME + 'UIKitControls.m'}
     expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
                        for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 10,
-          'UIKit must include the isolated control adapters plus RH15/RH23 modules')
+    check(set(uikit_files) == expected_uikit and len(uikit_files) == 7,
+          'UIKit must include keyboard and controls only')
     check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
     check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
           'UIKit mesh must use MRC')
     entry = source('Sources/' + NAME + 'UIKitEntry.m')
-    for token in ('Rh15KeyboardInstall();', 'Rh15TabBarInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
+    for token in ('Rh15KeyboardInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
         check(token in entry, 'Missing UIKit initialization: ' + token)
-    for token in ('NSExtension', 'appex', 'keyboardEnabled', 'tabBarEnabled', 'switchEnabled',
+    for token in ('NSExtension', 'appex', 'keyboardEnabled', 'switchEnabled',
                   'sliderEnabled', 'UIApplicationDidFinishLaunchingNotification',
                   'UIApplicationDidBecomeActiveNotification',
                   'AxsHomeBackdropGlassTestUIKitActivateEnabledModules'):
@@ -125,8 +125,8 @@ def verify_sources():
                   'self.targetExpansion=(self.dragging || self.tapExpanded || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;',
                   'self.tapExpanded=YES; self.expandedUntil=CACurrentMediaTime()+0.42;',
                   'self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(70,46);',
-                  'BOOL hideWhiteThumb=self.tapExpanded || expansion>0.01;',
-                  'self.contractedThumb.hidden=hideWhiteThumb || expansion>0.995;',
+                  'BOOL hideWhiteThumb=self.tapExpanded || self.targetExpansion>0.0;',
+                  'self.contractedThumb.hidden=self.contractedThumb.alpha<0.01;',
                   'strongSelf.tapExpanded=NO; strongSelf.targetExpansion=0; strongSelf.targetThumbSize=CGSizeMake(36,24); strongSelf.expandedUntil=0;',
                   'self.pressed=NO; self.dragging=NO; self.moved=NO;',
                   'self.pressed=NO; self.dragging=NO; self.tapExpanded=NO; self.moved=NO;'):
@@ -141,7 +141,7 @@ def verify_sources():
     native_uikit_header = source('Sources/UIKitNative/' + NAME + 'UIKitNativeView.h')
     check('@interface ' + NAME + 'UIKitNativeView' in native_uikit_header,
           'UIKit renderer must have isolated ObjC class name')
-    uikit_filter = plistlib.loads((ROOT / (NAME + 'UIKit.plist')).read_bytes())
+    uikit_filter = plistlib.loads((ROOT / (DYLIB + 'UIKit.plist')).read_bytes())
     check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
     uikit_preferences = source('Sources/' + NAME + 'UIKitPreferences.m')
     for token in ('#import <roothide.h>', 'rootfs(logicalPath)', 'jbroot(logicalPath)',
@@ -227,26 +227,14 @@ def verify_sources():
     check('CropExcluded' not in volume[loop_start:loop_end],
           'Crop exclusion must not bypass the competitor predicate')
     check('material.frame' in volume, 'Original material frame anchor missing')
-    tab_host = source('Sources/TabBar/' + NAME + 'Rh15TabBar.m')
-    tab_items = source('Sources/TabBar/' + NAME + 'Rh23TabBarItems.m')
-    tab_view = source('Sources/TabBar/' + NAME + 'Rh23TabBarView.m')
-    for token in ('AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"tabBarEnabled")',
-                  'AxsHomeBackdropGlassTestRh23TabBarRenderError'):
-        check(token in tab_host, 'RH23 TabBar Host contract missing: ' + token)
-    for token in ('AxsHomeBackdropGlassTestRh23TabBarActivateIndex',
-                  'AxsHomeBackdropGlassTestRh23TabBarHandleTracking',
-                  'badgeValue', 'accessibilityActivate'):
-        check(token in tab_items, 'RH23 replacement item/interaction missing: ' + token)
-    for token in ('AxsHomeBackdropGlassTestUIKitNativeView', 'CASpringAnimation',
-                  'AxsHomeBackdropGlassTestRh23TabBarPrepareGlass'):
-        check(token in tab_view, 'RH23 live glass lens/spring renderer missing: ' + token)
-    check('[[UIVisualEffectView alloc]' not in tab_view and 'UIBlurEffect' not in tab_view,
-          'Do not replace the lens with a blur/fake overlay')
-    frameworks = re.search(r'^' + NAME + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
+    check(not (ROOT / 'Sources' / 'TabBar').exists(), 'Removed feature sources returned')
+    check('tabBarEnabled' not in native and 'UITabBar' not in native,
+          'Removed feature hooks/preferences returned')
+    frameworks = re.search(r'^' + DYLIB + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
           {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')
     check('Sources/Native/' + NAME + 'NativeMesh.m_CFLAGS += -fno-objc-arc' in make, 'Mesh must use MRC')
-    check(NAME + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
+    check(DYLIB + '_CFLAGS = -fobjc-arc' in make, 'Other translation units must use ARC')
     native = '\n'.join(source(name) for name in files)
     check('CABackdropLayer' in native and 'CAFilter' in native, 'Native CA capability checks missing')
     public_view = source('Sources/Native/' + NAME + 'NativeView.h')
@@ -450,21 +438,21 @@ def verify_package(package):
         def read(name):
             check(members[name].isfile(), 'Required payload is not a regular file: ' + name)
             return archive.extractfile(members[name]).read()
-        dylib = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + '.dylib')
+        dylib = unique('Library/MobileSubstrate/DynamicLibraries/' + DYLIB + '.dylib')
         dylib_raw = read(dylib)
         verify_macho(dylib_raw, NAME)
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
         check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard target filter changed')
-        uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + NAME + 'UIKit.dylib')
+        uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + DYLIB + 'UIKit.dylib')
         uikit_raw = read(uikit_path)
         verify_macho(uikit_raw, NAME + 'UIKit')
         check((NAME + 'UIKitNativeView').encode() in uikit_raw, 'UIKit renderer absent')
         check((NAME + 'NativeView').encode() not in uikit_raw, 'UIKit renderer class collision')
-        for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView', b'UITabBar'):
+        for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView'):
             check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
-        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer'):
+        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer', b'UITabBar', b'tabBarEnabled', b'Rh23TabBar'):
             check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
         uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
         check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
@@ -484,6 +472,11 @@ def verify_package(package):
         loader = unique('Library/PreferenceLoader/Preferences/' + BUNDLE + '.plist')
         entry = plistlib.loads(read(loader))['entry']
         check(entry['bundle'] == BUNDLE and entry['detail'] == NAME + 'RootListController', 'Bad PreferenceLoader entry')
+        check(entry['label'] == '液态玻璃', 'Loader display name mismatch')
+        expected_dylibs = {DYLIB + '.dylib', DYLIB + 'UIKit.dylib'}
+        actual_dylibs = {PurePosixPath(n).name for n in members if n.endswith('.dylib')}
+        check(actual_dylibs == expected_dylibs, 'Unexpected dylib set after rename')
+        check(read(bundle_path + '/icon@2x.png') == (ROOT / 'Prefs' / BUNDLE / 'Resources/icon@2x.png').read_bytes(), 'Packaged icon mismatch')
         # Unknown source/object/legacy artifacts must not be accidentally shipped.
         check(not any(name.endswith(('.m', '.o', '.metallib')) for name in members), 'Source/object/shader artifact in payload')
     print('PACKAGE STRUCTURE VERIFIED:', package.name)

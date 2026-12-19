@@ -5,10 +5,7 @@
 #include <stdint.h>
 // +0 object return. Implementation MUST be MRC.
 id AxsHomeBackdropGlassTestNativeCreateMesh(double width,double height,double radius,double strength,
-    double edge,double outerEdge,NSInteger resolution,BOOL native);
-id AxsHomeBackdropGlassTestNative_GlassNativeOuterMesh(CGSize size,double radius);
-double AxsHomeBackdropGlassTestNative_GlassNativeRoundedRectDistance(double x,double y,double width,double height,double radius);
-NSUInteger AxsHomeBackdropGlassTestNative_GlassNativeCeilUnsigned(double value);
+    double edge,double outerEdge,NSInteger resolution);
 // Explicit configuration/default-provider adapter, NOT the original reader.
 double AxsHomeBackdropGlassTestNativeDefaultNumber(NSDictionary *configuration,NSString *key,double suppliedDefault);
 // Deliberate public Foundation replacement for the original shared-clock/dlsym chain.

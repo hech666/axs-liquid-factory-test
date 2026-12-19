@@ -1,6 +1,5 @@
 #import "AxsHomeBackdropGlassTestUIKitPreferences.h"
 #import "Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.h"
-#import "TabBar/AxsHomeBackdropGlassTestRh15TabBar.h"
 #import "Controls/AxsHomeBackdropGlassTestUIKitControls.h"
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
@@ -15,7 +14,6 @@ static BOOL AxsHomeBackdropGlassTestUIKitProcessIsExtension(void) {
 }
 
 static BOOL AxsHomeBackdropGlassTestUIKitKeyboardInstalled;
-static BOOL AxsHomeBackdropGlassTestUIKitTabBarInstalled;
 static BOOL AxsHomeBackdropGlassTestUIKitControlsInstalled;
 static id AxsHomeBackdropGlassTestUIKitEntryObserver;
 static id AxsHomeBackdropGlassTestUIKitLaunchObserver;
@@ -30,10 +28,6 @@ static void AxsHomeBackdropGlassTestUIKitActivateEnabledModules(void) {
     if (AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"keyboardEnabled") && !AxsHomeBackdropGlassTestUIKitKeyboardInstalled) {
         AxsHomeBackdropGlassTestUIKitKeyboardInstalled=YES;
         AxsHomeBackdropGlassTestRh15KeyboardInstall();
-    }
-    if (AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"tabBarEnabled") && !AxsHomeBackdropGlassTestUIKitTabBarInstalled) {
-        AxsHomeBackdropGlassTestUIKitTabBarInstalled=YES;
-        AxsHomeBackdropGlassTestRh15TabBarInstall();
     }
     if ((AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"switchEnabled") ||
          AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"sliderEnabled")) &&
