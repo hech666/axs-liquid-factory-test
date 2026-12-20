@@ -14,7 +14,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-background'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -66,11 +66,11 @@ def verify_sources():
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'AperturePackageLayers', 'ApertureGainMap', 'ApertureGlow', 'Widget', 'Folder')}
+                 for suffix in ('Aperture', 'AperturePackageLayers', 'ApertureGainMap', 'ApertureGlow', 'Widget', 'WidgetBackground', 'Folder')}
     expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
                 'Sources/Volume/' + NAME + 'VolumeView.m',
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    check(set(files) == expected and len(files) == 15, 'Unexpected translation unit set')
+    check(set(files) == expected and len(files) == 16, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     uikit_match = re.search(r'^' + DYLIB + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
     check(uikit_match is not None, 'UIKit source target missing')
@@ -250,6 +250,7 @@ def verify_sources():
     aperture = source('Sources/' + NAME + 'Aperture.m')
     aperture_package = source('Sources/' + NAME + 'AperturePackageLayers.m')
     widget = source('Sources/' + NAME + 'Widget.m')
+    widget_background = source('Sources/' + NAME + 'WidgetBackground.m')
     folder = source('Sources/' + NAME + 'Folder.m')
     preferences = source('Sources/' + NAME + 'Preferences.m')
     native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
@@ -270,6 +271,32 @@ def verify_sources():
                   'SBHWidgetViewController','SBHWidgetStackViewController',
                   'WGWidgetListItemViewController','widgetEnabled'):
         check(token in widget, 'Missing confirmed Widget route: ' + token)
+    for token in ('CHUISAvocadoWindowScene','CHUISWidgetScene','UIHostingView','RBLayer','RBShape',
+                  'rwb_shouldHideBackground','rwb_didSkipFirst','CGRectZero',
+                  'AxsWidgetBackgroundMaxWidth = 150.0',
+                  'AxsWidgetBackgroundMaxHeight = 150.0',
+                  'com.apple.chronod'):
+        check(token in widget_background, 'Missing remote chronod widget background route: ' + token)
+    check('AxsWidgetBackgroundPreferenceChangedName' in widget_background and
+          'preferences-changed' in widget_background,
+          'Remote widget background preference refresh missing')
+    widget_gate=widget.split('static BOOL AxsHomeBackdropGlassTestWidgetShouldSuppressBackgroundUpdate',1)[1].split('static BOOL AxsHomeBackdropGlassTestWidgetNeutralize(',1)[0]
+    widget_restore=widget.split('static BOOL AxsHomeBackdropGlassTestWidgetRestore(AxsHomeBackdropGlassTestWidgetState *state)',1)[1].split('static void AxsHomeBackdropGlassTestWidgetDropUnreadyGlass',1)[0]
+    widget_unready=widget.split('static void AxsHomeBackdropGlassTestWidgetDropUnreadyGlass',1)[1].split('static AxsHomeBackdropGlassTestWidgetState *AxsHomeBackdropGlassTestWidgetGetState',1)[0]
+    widget_process=widget.split('static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller)',1)[1].split('static void AxsHomeBackdropGlassTestWidgetAfter',1)[0]
+    check('@property(nonatomic, strong) NSMutableArray<AxsHomeBackdropGlassTestWidgetChange *> *backgroundChanges;' in widget and
+          'AxsHomeBackdropGlassTestWidgetRestoreJournal(state.root,state.backgroundChanges)' in widget_restore and
+          'AxsHomeBackdropGlassTestWidgetRestoreJournal(root, backgroundChanges)' in widget,
+          'Widget background journal must be independently reversible on disable/dealloc')
+    check('AxsHomeBackdropGlassTestWidgetNeutralizePersistent(state,background)' in widget_process and
+          widget_process.index('AxsHomeBackdropGlassTestWidgetNeutralizePersistent(state,background)') < widget_process.index('if (!state.glass)'),
+          'Widget native background must be hidden as soon as feature is active, before renderer readiness')
+    check('AxsHomeBackdropGlassTestWidgetSet(state,background, @"hidden",@YES,nil,nil)' in widget and
+          'if (!ready) AxsHomeBackdropGlassTestWidgetDropUnreadyGlass(state);' in widget_process and
+          'RestoreJournal(state.root,state.backgroundChanges)' not in widget_unready,
+          'Widget background stays hidden while glass is unready; only explicit disable restores it')
+    check('!state.glass' not in widget_gate and 'axs_homeBackdropNativeReady' not in widget_gate,
+          'Widget background-update suppression must not depend on renderer readiness')
     for token in ('SBFolderBackgroundView','SBFolderIconImageView',
                   'SBFolderIconZoomAnimator','folderEnabled'):
         check(token in folder, 'Missing confirmed Folder route: ' + token)
@@ -444,7 +471,7 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard target filter changed')
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard', 'com.apple.chronod']}}, 'SpringBoard/chronod target filter changed')
         uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + DYLIB + 'UIKit.dylib')
         uikit_raw = read(uikit_path)
         verify_macho(uikit_raw, NAME + 'UIKit')

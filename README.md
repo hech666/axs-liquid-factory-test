@@ -1,11 +1,12 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). No later renderer experiment is merged. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-background`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). No later renderer experiment is merged. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.
 - Icon is the exact user-provided PNG, copied without redraw or resampling.
 - The removed app-navigation replacement has no source module, startup hook, settings entry, or dedicated shared-engine branch in this candidate.
+- When `widgetEnabled` is on, the identified safe native widget plate is journalled and hidden immediately, without waiting for the glass renderer to report ready; later native background-update callbacks remain suppressed while that journal is owned. If the glass renderer is temporarily unavailable, only the glass/host setup is rolled back and the widget plate remains hidden. Turning off `widgetEnabled` (or the master switch) restores the saved native view/layer values. Unknown or content-bearing backgrounds still fail open and remain visible for safety.
 - Switch white thumb now crossfades in as glass contracts, using complementary alpha instead of waiting until expansion falls below 0.01. The delivered test package's click size/hold/easing and drag behavior are retained, including 70×46 pt click target, 0.42-second hold, and 54×34 pt / 0.22-second drag release. Slider code and fixed control optics (5/4/0) are unchanged.
 - Local source contracts and 24 Objective-C translation units passed strict `-Wall -Wextra -Werror` syntax checking. No cloud build, new DEB, installation or device validation has been performed for this candidate.
 

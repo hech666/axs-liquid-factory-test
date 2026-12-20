@@ -17,6 +17,7 @@ liquideffect_FILES = \
     Sources/AxsHomeBackdropGlassTestApertureGlow.m \
     Sources/AxsHomeBackdropGlassTestAperturePackageLayers.m \
     Sources/AxsHomeBackdropGlassTestWidget.m \
+    Sources/AxsHomeBackdropGlassTestWidgetBackground.m \
     Sources/AxsHomeBackdropGlassTestFolder.m \
     Sources/Volume/AxsHomeBackdropGlassTestRh15Volume.m \
     Sources/Volume/AxsHomeBackdropGlassTestVolumeView.m \
