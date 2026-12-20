@@ -4,6 +4,12 @@
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 
+static BOOL AxsHomeBackdropGlassTestUIKitProcessIsWidgetRenderer(void) {
+    NSString *identifier=NSBundle.mainBundle.bundleIdentifier;
+    return [identifier isEqualToString:@"com.apple.chronod"] ||
+           [identifier hasPrefix:@"com.apple.chrono.WidgetRenderer-"];
+}
+
 static BOOL AxsHomeBackdropGlassTestUIKitProcessIsExtension(void) {
     NSBundle *bundle=NSBundle.mainBundle;
     NSDictionary *info=bundle.infoDictionary;
@@ -24,7 +30,8 @@ static void AxsHomeBackdropGlassTestUIKitActivateEnabledModules(void) {
         dispatch_async(dispatch_get_main_queue(),^{ AxsHomeBackdropGlassTestUIKitActivateEnabledModules(); });
         return;
     }
-    if (AxsHomeBackdropGlassTestUIKitProcessIsExtension()) return;
+    if (AxsHomeBackdropGlassTestUIKitProcessIsExtension() ||
+        AxsHomeBackdropGlassTestUIKitProcessIsWidgetRenderer()) return;
     if (AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"keyboardEnabled") && !AxsHomeBackdropGlassTestUIKitKeyboardInstalled) {
         AxsHomeBackdropGlassTestUIKitKeyboardInstalled=YES;
         AxsHomeBackdropGlassTestRh15KeyboardInstall();
@@ -38,7 +45,8 @@ static void AxsHomeBackdropGlassTestUIKitActivateEnabledModules(void) {
 }
 
 __attribute__((constructor)) static void AxsHomeBackdropGlassTestRh15UIKitInitialize(void) {
-    if (AxsHomeBackdropGlassTestUIKitProcessIsExtension()) return;
+    if (AxsHomeBackdropGlassTestUIKitProcessIsExtension() ||
+        AxsHomeBackdropGlassTestUIKitProcessIsWidgetRenderer()) return;
     dispatch_async(dispatch_get_main_queue(),^{
         AxsHomeBackdropGlassTestUIKitStartPreferences();
         if (!AxsHomeBackdropGlassTestUIKitEntryObserver) {

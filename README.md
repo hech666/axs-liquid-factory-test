@@ -1,6 +1,6 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). No later renderer experiment is merged. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). It adds a scoped Liquidify-derived Widget renderer path and is not yet device-validated. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.
@@ -57,8 +57,8 @@ The integration work itself does not build iOS binaries, push, download a packag
 
 The new default-off controls are `widgetEnabled`, `folderEnabled`, and `dynamicIslandEnabled`.
 
-- Widget uses the recovered SpringBoard controller routes (`CHUISAvocadoHostViewController`, `CHUISWidgetHostViewController`, `SBHWidgetViewController`, `SBHWidgetStackViewController`, `WGWidgetListItemViewController`) and attaches a namespaced glass view to the controller root below retained content. WidgetRenderer/chronod, RBShape, snapshot, color-scheme and icon-label routes are intentionally not included in this candidate.
+- Widget retains the SpringBoard controller/host route and adds a separate Liquidify-derived renderer route in `WidgetLiquidifyRenderer.m` for `chronod` plus the Default/CarPlay WidgetRenderer processes. It scopes window eligibility to widget scenes/extension IDs, clears only eligible non-`UIHostingView` view backgrounds, and wraps each `RBLayer display` with thread-local state. `RBShape` uses the recovered >150×150 gate and version policy (iOS 15 all qualifying rects zero; iOS 16 first preserved then zero; iOS 17 first zero, second preserved, later zero). This is static-source evidence and still needs device verification; it does not hide the widget/content view.
 - Folder uses the recovered `MTMaterialView`, `SBFolderBackgroundView`, `SBFolderIconImageView`, and `SBFolderIconZoomAnimator` callbacks. Native material is suppressed only after the glass is ready and foreground checks pass; the original display-link corner driver is not included.
 - Dynamic Island uses the recovered System Aperture controller/container/curtain lifecycle callbacks, exact object/ivar route reads, bounded descendant search, original 2e248 non-recursive transparency on the selected container and clipping host, UIView host insertion at index 0, and compare-before-restore journals. The separate CAPackage route also covers the recovered `Root Layer` / torch / baked / lens / body cleanup with reversible per-layer state and CoreImage mask handling. Gain-map layer-class replacement, transition-shadow, media/background and hide-island routes are intentionally omitted.
 
-All new modules are SpringBoard-only, namespaced, bounded, and event-driven; they do not use timers or screenshot capture. Static contracts are not compile, load, visual, performance, or device proof.
+Most route code remains SpringBoard-only; the renderer module installs only in the target chronod/WidgetRenderer processes. All modules are namespaced and event-driven, with no timers or screenshot capture. Static contracts are not device proof.

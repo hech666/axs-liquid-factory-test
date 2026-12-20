@@ -431,6 +431,7 @@ static void AxsHomeBackdropGlassTestOriginalTryInstall(void) {
     AxsHomeBackdropGlassTestInstallFolderHooks();
 }
 __attribute__((constructor)) static void AxsHomeBackdropGlassTestOriginalInitialize(void) {
+    if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) return;
     // Match Liquidify's eager GainMap class-method hook: UIKit asks layerClass
     // while the view constructs its backing layer, so main-queue deferral can
     // leave an already-created CAGainMapLayer untouched.

@@ -7,6 +7,7 @@ import re
 import struct
 import subprocess
 import tarfile
+import tempfile
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -66,11 +67,11 @@ def verify_sources():
     expected |= {'Sources/Native/' + NAME + suffix + '.m'
                  for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
     expected |= {'Sources/' + NAME + suffix + '.m'
-                 for suffix in ('Aperture', 'AperturePackageLayers', 'ApertureGainMap', 'ApertureGlow', 'Widget', 'Folder')}
+                 for suffix in ('Aperture', 'AperturePackageLayers', 'ApertureGainMap', 'ApertureGlow', 'Widget', 'WidgetLiquidifyRenderer', 'Folder')}
     expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
                 'Sources/Volume/' + NAME + 'VolumeView.m',
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    check(set(files) == expected and len(files) == 15, 'Unexpected translation unit set')
+    check(set(files) == expected and len(files) == 16, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     uikit_match = re.search(r'^' + DYLIB + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
     check(uikit_match is not None, 'UIKit source target missing')
@@ -250,9 +251,52 @@ def verify_sources():
     aperture = source('Sources/' + NAME + 'Aperture.m')
     aperture_package = source('Sources/' + NAME + 'AperturePackageLayers.m')
     widget = source('Sources/' + NAME + 'Widget.m')
+    widget_renderer = source('Sources/' + NAME + 'WidgetLiquidifyRenderer.m')
+    widget_policy = source('Headers/' + NAME + 'WidgetLiquidifyRectPolicy.h')
     folder = source('Sources/' + NAME + 'Folder.m')
     preferences = source('Sources/' + NAME + 'Preferences.m')
+    uikit_entry = source('Sources/' + NAME + 'UIKitEntry.m')
+    check('AxsHomeBackdropGlassTestUIKitProcessIsWidgetRenderer()' in uikit_entry,
+          'Generic UIKit modules must stay out of chronod/WidgetRenderer')
+    for token in ('com.apple.chronod', 'com.apple.chrono.WidgetRenderer-',
+                  'CHUISWidgetScene', 'CHUISAvocadoWindowScene',
+                  'liquideffect_widgetShouldClearBackground',
+                  'liquideffect_widgetDidSkipFirst', 'liquideffect_widgetDidSkipFirstN',
+                  'liquideffect_widgetBundleIdentifier', 'widgetExcludedBundleIdentifiers',
+                  'AxsLWidgetBundleIsExempt', 'UIHostingView',
+                  'major >= 17', 'major >= 16', 'CGRectZero',
+                  'AxsHomeBackdropGlassTestWidgetLiquidifyRectIsLarge',
+                  'AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero'):
+        check(token in widget_renderer, 'Missing Liquidify-scoped Widget renderer contract: ' + token)
+    for token in ('width > 150.0', 'height > 150.0', 'majorVersion >= 17',
+                  'majorVersion >= 16', 'ordinal == 1 || ordinal >= 3'):
+        check(token in widget_policy, 'Liquidify RBShape policy mismatch: ' + token)
+    check('AxsLWidgetIsHostingView(view) || AxsLWidgetIsExcludedView(view)' in widget_renderer and
+          'AxsLWidgetOriginalLayerDisplay)(self, _cmd);' in widget_renderer and
+          'AxsLWidgetOriginalShapeSetRect)(self, _cmd, forwarded);' in widget_renderer,
+          'Widget renderer must preserve original hosts/content and always chain originals')
+    check('rwb_shouldHideBackground' not in widget_renderer and
+          'rwb_didSkipFirst' not in widget_renderer,
+          'Third-party RemoveWidgetBackground thread markers must not be reused')
+    widget_policy_test = ROOT / 'ci/test_widget_liquidify_rect_policy.c'
+    check(widget_policy_test.is_file(), 'Missing Liquidify Widget rect policy regression test')
+    with tempfile.TemporaryDirectory(prefix='liquidify-widget-policy-') as temporary:
+        test_binary = Path(temporary) / 'widget-rect-policy'
+        compile_result = subprocess.run(['clang', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                                         str(widget_policy_test), '-lm', '-o', str(test_binary)],
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        check(compile_result.returncode == 0,
+              'Widget policy test compile failed: ' + compile_result.stderr)
+        run_result = subprocess.run([str(test_binary)], stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True)
+        check(run_result.returncode == 0,
+              'Widget policy regression failed: ' + run_result.stderr)
+
     native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
+    check('[NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]' in hooks,
+          'SpringBoard-only hooks must not run inside chronod/WidgetRenderer')
+    check('AxsLWidgetProcessIsRenderer()' in widget_renderer,
+          'Liquidify Widget route must be renderer-process gated')
     for token in ('AxsHomeBackdropGlassTestInstallApertureHooks();',
                   'AxsHomeBackdropGlassTestInstallAperturePackageLayerHooks();',
                   'AxsHomeBackdropGlassTestInstallWidgetHooks();',
@@ -444,7 +488,7 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard']}}, 'SpringBoard target filter changed')
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard', 'com.apple.chronod', 'com.apple.chrono.WidgetRenderer-Default', 'com.apple.chrono.WidgetRenderer-CarPlay']}}, 'Liquidify widget renderer target filter changed')
         uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + DYLIB + 'UIKit.dylib')
         uikit_raw = read(uikit_path)
         verify_macho(uikit_raw, NAME + 'UIKit')
