@@ -14,7 +14,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-background'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-chronod'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
