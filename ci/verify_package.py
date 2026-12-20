@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify-r2'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -268,6 +268,9 @@ def verify_sources():
                   'AxsHomeBackdropGlassTestWidgetLiquidifyRectIsLarge',
                   'AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero'):
         check(token in widget_renderer, 'Missing Liquidify-scoped Widget renderer contract: ' + token)
+    for token in ('UIKB', 'UIKeyboard', 'UIInputSet', 'UITextEffects',
+                  'UIRemoteKeyboard', 'UIPeripheralHost', 'SBWidgetIcon'):
+        check(token in widget_renderer, 'Missing Liquidify renderer exclusion: ' + token)
     for token in ('width > 150.0', 'height > 150.0', 'majorVersion >= 17',
                   'majorVersion >= 16', 'ordinal == 1 || ordinal >= 3'):
         check(token in widget_policy, 'Liquidify RBShape policy mismatch: ' + token)

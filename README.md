@@ -1,6 +1,6 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). It adds a scoped Liquidify-derived Widget renderer path and is not yet device-validated. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify-r2`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). It adds a scoped Liquidify-derived Widget renderer path and is not yet device-validated. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.

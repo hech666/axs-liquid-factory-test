@@ -152,18 +152,33 @@ static BOOL AxsLWidgetIsHostingView(UIView *view) {
     return [name rangeOfString:@"UIHostingView"].location != NSNotFound;
 }
 
-static BOOL AxsLWidgetIsExcludedView(UIView *view) {
-    /* Original renderer eligibility walks class/superclass and window ancestry
-     * to avoid the icon/overlay routes. Keep this explicit fail-closed guard. */
-    for (UIView *cursor = view; cursor; cursor = cursor.superview) {
-        for (Class cls = object_getClass(cursor); cls; cls = class_getSuperclass(cls)) {
-            NSString *name = NSStringFromClass(cls);
-            if ([name isEqualToString:@"SBWidgetIcon"] ||
-                [name isEqualToString:@"UIRemoteKeyboardWindow"] ||
-                [name isEqualToString:@"UIInputSetHostView"])
-                return YES;
-        }
+static NSArray<NSString *> *AxsLWidgetExcludedClassNames(void) {
+    static NSArray<NSString *> *needles;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        needles = @[@"UIKB", @"UIKeyboard", @"UIInputSet", @"UITextEffects",
+                    @"UIRemoteKeyboard", @"UIPeripheralHost", @"SBWidgetIcon"];
+    });
+    return needles;
+}
+
+static BOOL AxsLWidgetClassIsExcluded(Class cls) {
+    NSArray<NSString *> *needles = AxsLWidgetExcludedClassNames();
+    for (Class current = cls; current; current = class_getSuperclass(current)) {
+        NSString *name = NSStringFromClass(current);
+        for (NSString *needle in needles)
+            if ([name rangeOfString:needle].location != NSNotFound) return YES;
     }
+    return NO;
+}
+
+static BOOL AxsLWidgetIsExcludedView(UIView *view) {
+    /* Exact Liquidify keyboard ancestry filter plus its SBWidgetIcon guard. */
+    for (UIView *cursor = view; cursor; cursor = cursor.superview)
+        if (AxsLWidgetClassIsExcluded(object_getClass(cursor))) return YES;
+    UIWindow *window = view.window;
+    if (AxsLWidgetClassIsExcluded(object_getClass(window))) return YES;
+    if (window.windowScene && AxsLWidgetClassIsExcluded(object_getClass(window.windowScene))) return YES;
     return NO;
 }
 
