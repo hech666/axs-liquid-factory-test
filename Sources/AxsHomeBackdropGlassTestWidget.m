@@ -581,7 +581,10 @@ static void AxsHomeBackdropGlassTestWidgetInstall(AxsHomeBackdropGlassTestWidget
     slot->suppressWhenReady = backgroundUpdate &&
         (!strcmp(slot->className,"CHUISAvocadoHostViewController") || widgetHost);
     if (persistedSnapshotUpdate) slot->suppressWhenReady = YES;
-    slot->integerReturn=slot->suppressWhenReady && backgroundUpdate && widgetHost;
+    /* RWB 2.1.1 declares _updateBackgroundMaterialAndColor as void. Do not
+     * reject the iOS 16 host hook by assuming the unrelated integer-return
+     * path; the live method encoding is checked below. */
+    slot->integerReturn=NO;
     if (!AxsHomeBackdropGlassTestWidgetSignature(method,slot->argument,slot->integerReturn)) return;
     IMP prior = method_getImplementation(method);
     if (!prior) return;
