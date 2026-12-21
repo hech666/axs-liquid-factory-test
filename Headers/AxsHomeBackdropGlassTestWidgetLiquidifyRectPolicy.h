@@ -4,8 +4,9 @@
 #include <math.h>
 #include <stdbool.h>
 
-/* Exact observed Liquidify 1.4.0 policy after the per-display qualification
- * and >150pt width/height checks. ordinal is 1-based among qualifying shapes. */
+/* >150pt policy uses the renderer ordinal sequence from RWB 2.1.1, which
+ * has direct user-observed effectiveness in this setup. The rest of our
+ * gating remains Liquidify-scoped to eligible per-window widget rendering. */
 static inline bool AxsHomeBackdropGlassTestWidgetLiquidifyRectIsLarge(
         double width, double height) {
     return isfinite(width) && isfinite(height) && width > 150.0 && height > 150.0;
@@ -14,7 +15,7 @@ static inline bool AxsHomeBackdropGlassTestWidgetLiquidifyRectIsLarge(
 static inline bool AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(
         int majorVersion, unsigned ordinal) {
     if (ordinal == 0) return false;
-    if (majorVersion >= 17) return ordinal == 1 || ordinal >= 3;
+    if (majorVersion >= 17) return ordinal == 2 || ordinal >= 4;
     if (majorVersion >= 16) return ordinal >= 2;
     return true;
 }

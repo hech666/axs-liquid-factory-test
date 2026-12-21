@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-liquidify-r2'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r3'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -271,9 +271,15 @@ def verify_sources():
     for token in ('UIKB', 'UIKeyboard', 'UIInputSet', 'UITextEffects',
                   'UIRemoteKeyboard', 'UIPeripheralHost', 'SBWidgetIcon'):
         check(token in widget_renderer, 'Missing Liquidify renderer exclusion: ' + token)
+    for token in ('_updatePersistedSnapshotContent', '_updatePersistedSnapshotContentIfNecessary',
+                  'slot->suppressWhenReady = YES', 'CHUISWidgetHostViewController'):
+        check(token in source('Sources/' + NAME + 'Widget.m'),
+              'RWB-compatible host/snapshot lifecycle missing: ' + token)
     for token in ('width > 150.0', 'height > 150.0', 'majorVersion >= 17',
-                  'majorVersion >= 16', 'ordinal == 1 || ordinal >= 3'):
-        check(token in widget_policy, 'Liquidify RBShape policy mismatch: ' + token)
+                  'majorVersion >= 16', 'ordinal == 2 || ordinal >= 4'):
+        check(token in widget_policy, 'RWB-compatible RBShape policy mismatch: ' + token)
+    check('if (self.opaque) self.opaque = NO;' in widget_renderer,
+          'iOS 17 widget RBLayer must clear opaque before display')
     check('AxsLWidgetIsHostingView(view) || AxsLWidgetIsExcludedView(view)' in widget_renderer and
           'AxsLWidgetOriginalLayerDisplay)(self, _cmd);' in widget_renderer and
           'AxsLWidgetOriginalShapeSetRect)(self, _cmd, forwarded);' in widget_renderer,

@@ -20,11 +20,12 @@ int main(void) {
     assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(16, 3));
 
     assert(!AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 0));
-    assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 1));
-    assert(!AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 2));
-    assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 3));
-    assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(18, 4));
+    assert(!AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 1));
+    assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 2));
+    assert(!AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 3));
+    assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(17, 4));
+    assert(AxsHomeBackdropGlassTestWidgetLiquidifyRectShouldZero(18, 5));
 
-    puts("PASS: >150pt gate and Liquidify iOS15/16/17 RBShape policy");
+    puts("PASS: >150pt gate and RWB-compatible iOS15/16/17 RBShape policy");
     return 0;
 }

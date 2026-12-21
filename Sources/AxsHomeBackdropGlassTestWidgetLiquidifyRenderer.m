@@ -306,6 +306,11 @@ static void AxsLWidgetLayerDisplay(CALayer *self, SEL _cmd) {
     [threadDictionary removeObjectForKey:AxsLWidgetDidSkipFirstKey];
     [threadDictionary removeObjectForKey:AxsLWidgetDidSkipFirstNKey];
     threadDictionary[AxsLWidgetBundleKey] = widgetBundle;
+    if (@available(iOS 17.0, *)) {
+        /* RWB 2.1.1 makes the widget render layer non-opaque before display;
+         * clearing only RBShape geometry is insufficient on this renderer. */
+        if (self.opaque) self.opaque = NO;
+    }
     @try {
         ((void (*)(id, SEL))AxsLWidgetOriginalLayerDisplay)(self, _cmd);
     } @finally {

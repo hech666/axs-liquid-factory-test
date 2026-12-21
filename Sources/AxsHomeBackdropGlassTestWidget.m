@@ -38,6 +38,8 @@ static AxsHomeBackdropGlassTestWidgetHook AxsHomeBackdropGlassTestWidgetHooks[] 
     AXS_WIDGET_HOOK("CHUISAvocadoHostViewController","viewDidLayoutSubviews",AxsHomeBackdropGlassTestWidgetNoArgument),
     AXS_WIDGET_HOOK("CHUISWidgetHostViewController","setView:",AxsHomeBackdropGlassTestWidgetObjectArgument),
     AXS_WIDGET_HOOK("CHUISWidgetHostViewController","_updateBackgroundMaterialAndColor",AxsHomeBackdropGlassTestWidgetNoArgument),
+    AXS_WIDGET_HOOK("CHUISWidgetHostViewController","_updatePersistedSnapshotContent",AxsHomeBackdropGlassTestWidgetNoArgument),
+    AXS_WIDGET_HOOK("CHUISWidgetHostViewController","_updatePersistedSnapshotContentIfNecessary",AxsHomeBackdropGlassTestWidgetNoArgument),
     AXS_WIDGET_HOOK("CHUISWidgetHostViewController","viewWillAppear:",AxsHomeBackdropGlassTestWidgetBoolArgument),
     AXS_WIDGET_HOOK("CHUISWidgetHostViewController","viewDidLayoutSubviews",AxsHomeBackdropGlassTestWidgetNoArgument),
     AXS_WIDGET_HOOK("SBHWidgetViewController","setView:",AxsHomeBackdropGlassTestWidgetObjectArgument),
@@ -542,10 +544,15 @@ static void AxsHomeBackdropGlassTestWidgetInstall(AxsHomeBackdropGlassTestWidget
     if (!controllerClass) return;
     SEL selector = sel_registerName(slot->selectorName);
     Method method = class_getInstanceMethod(cls,selector);
-    slot->suppressWhenReady = !strcmp(slot->selectorName,"_updateBackgroundMaterialAndColor") &&
-        (!strcmp(slot->className,"CHUISAvocadoHostViewController") ||
-         !strcmp(slot->className,"CHUISWidgetHostViewController"));
-    slot->integerReturn=slot->suppressWhenReady && !strcmp(slot->className,"CHUISWidgetHostViewController");
+    BOOL widgetHost = !strcmp(slot->className,"CHUISWidgetHostViewController");
+    BOOL backgroundUpdate = !strcmp(slot->selectorName,"_updateBackgroundMaterialAndColor");
+    BOOL persistedSnapshotUpdate = widgetHost &&
+        (!strcmp(slot->selectorName,"_updatePersistedSnapshotContent") ||
+         !strcmp(slot->selectorName,"_updatePersistedSnapshotContentIfNecessary"));
+    slot->suppressWhenReady = backgroundUpdate &&
+        (!strcmp(slot->className,"CHUISAvocadoHostViewController") || widgetHost);
+    if (persistedSnapshotUpdate) slot->suppressWhenReady = YES;
+    slot->integerReturn=slot->suppressWhenReady && backgroundUpdate && widgetHost;
     if (!AxsHomeBackdropGlassTestWidgetSignature(method,slot->argument,slot->integerReturn)) return;
     IMP prior = method_getImplementation(method);
     if (!prior) return;
