@@ -54,19 +54,34 @@ static BOOL AxsLWidgetProcessIsRenderer(void) {
     return [identifier hasPrefix:@"com.apple.chrono.WidgetRenderer-"];
 }
 
-static BOOL AxsLWidgetReadEnabled(void) {
+static NSDictionary *AxsLWidgetPreferenceValues(void) {
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:AxsLWidgetDomain];
     [defaults synchronize];
-    NSDictionary *values = [defaults persistentDomainForName:AxsLWidgetDomain] ?: @{};
+    NSDictionary *values = [defaults persistentDomainForName:AxsLWidgetDomain];
+    if ([values isKindOfClass:NSDictionary.class] && values.count > 0) return values;
+
+    /* WidgetRenderer is a separate process/container. RWB 2.1.1 explicitly
+     * reopens the absolute preferences plist there; the normal suite lookup
+     * can otherwise return an empty domain even though SpringBoard saved it. */
+    NSUserDefaults *rendererDefaults = [[NSUserDefaults alloc]
+        initWithSuiteName:@"/var/mobile/Library/Preferences/com.axs.home-backdrop-glass-test.plist"];
+    [rendererDefaults synchronize];
+    values = [rendererDefaults dictionaryRepresentation];
+    if ([values isKindOfClass:NSDictionary.class] && values.count > 0) return values;
+    values = [NSDictionary dictionaryWithContentsOfFile:
+        @"/var/mobile/Library/Preferences/com.axs.home-backdrop-glass-test.plist"];
+    return [values isKindOfClass:NSDictionary.class] ? values : @{};
+}
+
+static BOOL AxsLWidgetReadEnabled(void) {
+    NSDictionary *values = AxsLWidgetPreferenceValues();
     id global = values[@"enabled"];
     id widget = values[@"widgetEnabled"];
     return (!global || [global boolValue]) && widget && [widget boolValue];
 }
 
 static void AxsLWidgetRefreshExemptions(void) {
-    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:AxsLWidgetDomain];
-    [defaults synchronize];
-    NSDictionary *values = [defaults persistentDomainForName:AxsLWidgetDomain] ?: @{};
+    NSDictionary *values = AxsLWidgetPreferenceValues();
     id raw = values[AxsLWidgetExcludedBundlesKey];
     NSMutableSet<NSString *> *set = [NSMutableSet set];
     if ([raw isKindOfClass:NSArray.class]) {

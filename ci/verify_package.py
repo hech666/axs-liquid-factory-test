@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r3'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r4'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -275,6 +275,12 @@ def verify_sources():
                   'slot->suppressWhenReady = YES', 'CHUISWidgetHostViewController'):
         check(token in source('Sources/' + NAME + 'Widget.m'),
               'RWB-compatible host/snapshot lifecycle missing: ' + token)
+    for token in ('/var/mobile/Library/Preferences/com.axs.home-backdrop-glass-test.plist',
+                  'AxsLWidgetPreferenceValues', 'rendererDefaults',
+                  'AxsHomeBackdropGlassTestWidgetApplyRWBMaterialMask',
+                  'SBHWidgetStackViewController', 'WGWidgetListItemViewController'):
+        check(token in widget_renderer or token in source('Sources/' + NAME + 'Widget.m'),
+              'RWB iOS16 integration missing: ' + token)
     for token in ('width > 150.0', 'height > 150.0', 'majorVersion >= 17',
                   'majorVersion >= 16', 'ordinal == 2 || ordinal >= 4'):
         check(token in widget_policy, 'RWB-compatible RBShape policy mismatch: ' + token)

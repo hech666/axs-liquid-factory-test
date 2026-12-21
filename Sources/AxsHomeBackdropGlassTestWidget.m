@@ -402,6 +402,30 @@ static UIView *AxsHomeBackdropGlassTestWidgetHelperBackground(UIView *root, AxsH
         return AxsHomeBackdropGlassTestWidgetIsKind(candidate,@"MTMaterialView") ? candidate : nil;
     return nil;
 }
+static void AxsHomeBackdropGlassTestWidgetApplyRWBMaterialMask(
+        UIViewController *controller) {
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    if (!settings.enabled || !settings.widgetEnabled || !controller.isViewLoaded) return;
+    UIView *root=controller.view;
+    if (!root || AxsHomeBackdropGlassTestWidgetExcluded(root)) return;
+    UIView *target=nil;
+    NSString *className=NSStringFromClass(object_getClass(controller));
+    UIView *first=root.subviews.firstObject;
+    if ([className isEqualToString:@"SBHWidgetViewController"] ||
+        [className isEqualToString:@"CHUISAvocadoHostViewController"]) {
+        if ([first isKindOfClass:UIVisualEffectView.class]) target=first;
+    } else if ([className isEqualToString:@"SBHWidgetStackViewController"]) {
+        UIView *candidate=first.subviews.firstObject;
+        if (AxsHomeBackdropGlassTestWidgetIsKind(candidate,@"MTMaterialView")) target=candidate;
+    } else if ([className isEqualToString:@"WGWidgetListItemViewController"]) {
+        if (AxsHomeBackdropGlassTestWidgetIsKind(first,@"MTMaterialView")) target=first;
+    }
+    if (!target || !AxsHomeBackdropGlassTestWidgetLive(root,target)) return;
+    AxsHomeBackdropGlassTestWidgetState *state=AxsHomeBackdropGlassTestWidgetGetState(controller,YES);
+    if (!state) return;
+    (void)AxsHomeBackdropGlassTestWidgetSet(state,target,@"alpha",@0,@"opacity",@0);
+}
+
 static void AxsHomeBackdropGlassTestWidgetProcess(UIViewController *controller) {
     AxsHomeBackdropGlassTestWidgetState *state=AxsHomeBackdropGlassTestWidgetGetState(controller,YES);
     AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
@@ -513,7 +537,12 @@ static void AxsHomeBackdropGlassTestWidgetAfter(UIViewController *controller) {
     if (!AxsHomeBackdropGlassTestWidgetControllers) AxsHomeBackdropGlassTestWidgetControllers = [NSHashTable weakObjectsHashTable];
     [AxsHomeBackdropGlassTestWidgetControllers addObject:controller];
     AxsHomeBackdropGlassTestWidgetBusy = YES;
-    @try { AxsHomeBackdropGlassTestWidgetProcess(controller); }
+    @try {
+        AxsHomeBackdropGlassTestWidgetProcess(controller);
+        /* RWB hides the exact host material independently of renderer glass.
+         * Keep this fallback active when the native glass route is not ready. */
+        AxsHomeBackdropGlassTestWidgetApplyRWBMaterialMask(controller);
+    }
     @catch (__unused NSException *exception) { (void)AxsHomeBackdropGlassTestWidgetRestore(AxsHomeBackdropGlassTestWidgetGetState(controller,NO)); }
     @finally { AxsHomeBackdropGlassTestWidgetBusy = NO; }
 }
