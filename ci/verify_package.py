@@ -15,10 +15,10 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
+            'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -78,19 +78,26 @@ def verify_sources():
     uikit_files = uikit_match.group(1).split()
     expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'UIKitPreferences.m',
                       'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
-                      'Sources/Controls/' + NAME + 'UIKitControls.m'}
+                      'Sources/Controls/' + NAME + 'UIKitControls.m',
+                      'Sources/Controls/' + NAME + 'UIKitTabBar.m'}
     expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
                        for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 7,
-          'UIKit must include keyboard and controls only')
+    check(set(uikit_files) == expected_uikit and len(uikit_files) == 8,
+          'UIKit must include keyboard, controls, and selected tab-bar capsule')
     check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
     check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
           'UIKit mesh must use MRC')
     entry = source('Sources/' + NAME + 'UIKitEntry.m')
-    for token in ('Rh15KeyboardInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
+    for token in ('Rh15KeyboardInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();',
+                  'AxsHomeBackdropGlassTestUIKitTabBarInstall();'):
         check(token in entry, 'Missing UIKit initialization: ' + token)
+    tabbar = source('Sources/Controls/' + NAME + 'UIKitTabBar.m')
+    for token in ('tabBarEnabled', 'UITabBar', 'UITabBarItem', 'axs_homeBackdropCreateWithFrame:',
+                  'glassFillColorOverride=UIColor.clearColor', 'axs_homeBackdropRebuildForHost:',
+                  'capsule.frame=target', 'dispatch_async(dispatch_get_main_queue()'):
+        check(token in tabbar, 'Selected tab-bar glass capsule contract missing: ' + token)
     for token in ('NSExtension', 'appex', 'keyboardEnabled', 'switchEnabled',
-                  'sliderEnabled', 'UIApplicationDidFinishLaunchingNotification',
+                  'sliderEnabled', 'tabBarEnabled', 'UIApplicationDidFinishLaunchingNotification',
                   'UIApplicationDidBecomeActiveNotification',
                   'AxsHomeBackdropGlassTestUIKitActivateEnabledModules'):
         check(token in entry, 'UIKit load-safety gate missing: ' + token)
@@ -229,8 +236,9 @@ def verify_sources():
           'Crop exclusion must not bypass the competitor predicate')
     check('material.frame' in volume, 'Original material frame anchor missing')
     check(not (ROOT / 'Sources' / 'TabBar').exists(), 'Removed feature sources returned')
-    check('tabBarEnabled' not in native and 'UITabBar' not in native,
-          'Removed feature hooks/preferences returned')
+    check('tabBarEnabled' not in '\n'.join(source(name) for name in files) and
+          'UITabBar' not in '\n'.join(source(name) for name in files),
+          'Tab-bar hooks must remain isolated in the UIKit target')
     frameworks = re.search(r'^' + DYLIB + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
           {'UIKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'CoreImage', 'QuartzCore'}, 'Framework boundary changed')

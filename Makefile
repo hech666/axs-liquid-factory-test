@@ -38,6 +38,7 @@ liquideffectUIKit_FILES = \
     Sources/AxsHomeBackdropGlassTestUIKitPreferences.m \
     Sources/Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.m \
     Sources/Controls/AxsHomeBackdropGlassTestUIKitControls.m \
+    Sources/Controls/AxsHomeBackdropGlassTestUIKitTabBar.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m
