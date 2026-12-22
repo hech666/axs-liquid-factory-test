@@ -1,6 +1,6 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar1`, based on the verified r6 widget-background and Quick Actions baseline. This candidate adds only the UIKit selected-tab moving glass capsule, default-off as `tabBarEnabled`; no r6 visual/device tests are repeated. The new module has source-contract validation but has not completed cloud build or device validation.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar2`, based on the verified r6 widget-background and Quick Actions baseline. This correction broadens UIKit tab-button discovery to `isKindOfClass:`, repairs nested-button insertion and adds `didMoveToWindow`/items/selection refresh hooks; no r6 visual/device tests are repeated. Source contracts pass; this correction still needs cloud build and device validation.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.

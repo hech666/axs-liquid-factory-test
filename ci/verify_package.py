@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar1'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar2'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
@@ -93,8 +93,11 @@ def verify_sources():
         check(token in entry, 'Missing UIKit initialization: ' + token)
     tabbar = source('Sources/Controls/' + NAME + 'UIKitTabBar.m')
     for token in ('tabBarEnabled', 'UITabBar', 'UITabBarItem', 'axs_homeBackdropCreateWithFrame:',
-                  'glassFillColorOverride=UIColor.clearColor', 'axs_homeBackdropRebuildForHost:',
-                  'capsule.frame=target', 'dispatch_async(dispatch_get_main_queue()'):
+                  'isKindOfClass:buttonClass', 'AxsTabBarCollectButtons',
+                  'didMoveToWindow', 'setItems:animated:', 'setSelectedItem:',
+                  'renderer.frame=self.bounds', 'glassFillColorOverride=UIColor.clearColor',
+                  'axs_homeBackdropRebuildForHost:', 'capsule.frame=target',
+                  'dispatch_async(dispatch_get_main_queue()'):
         check(token in tabbar, 'Selected tab-bar glass capsule contract missing: ' + token)
     for token in ('NSExtension', 'appex', 'keyboardEnabled', 'switchEnabled',
                   'sliderEnabled', 'tabBarEnabled', 'UIApplicationDidFinishLaunchingNotification',
