@@ -37,6 +37,27 @@ static AxsHomeBackdropGlassTestNativeRoute AxsHomeBackdropGlassTestNativeRouteFo
     /* Original route header contract: None,Dock,Notification,Quick,Search. */
     return (AxsHomeBackdropGlassTestNativeRoute)AxsHomeBackdropGlassTestOriginalRouteForHost(host);
 }
+static UIView *AxsHomeBackdropGlassTestNativeQuickBackdrop(UIVisualEffectView *effectView) {
+    if (!effectView) return nil;
+    for (UIView *sub in effectView.subviews) {
+        if (AxsHomeBackdropGlassTestNativeOwn(sub)) continue;
+        if ([AxsHomeBackdropGlassTestNativeName(sub) containsString:@"Backdrop"]) return sub;
+        for (UIView *inner in sub.subviews) {
+            if (AxsHomeBackdropGlassTestNativeOwn(inner)) continue;
+            if ([AxsHomeBackdropGlassTestNativeName(inner) containsString:@"Backdrop"]) return inner;
+        }
+    }
+    return nil;
+}
+static CALayer *AxsHomeBackdropGlassTestNativeAttachmentLayer(UIView *host,
+        AxsHomeBackdropGlassTestNativeRoute route) {
+    if (route==AxsHomeBackdropGlassTestNativeQuick && [host isKindOfClass:UIVisualEffectView.class]) {
+        UIView *content=((UIVisualEffectView *)host).contentView;
+        if (content && content.window==host.window) return content.layer;
+        return nil;
+    }
+    return host.layer;
+}
 static BOOL AxsHomeBackdropGlassTestNativeEnabled(AxsHomeBackdropGlassTestNativeRoute r,
                                                  AxsHomeBackdropGlassTestSettings s) {
     if (!s.enabled) return NO;
@@ -358,12 +379,22 @@ static BOOL AxsHomeBackdropGlassTestNativeViewPass(AxsHomeBackdropGlassTestNativ
 static CGFloat AxsHomeBackdropGlassTestNativeRadius(UIView *host,AxsHomeBackdropGlassTestNativeRoute route);
 static BOOL AxsHomeBackdropGlassTestNativeApplyOriginal(AxsHomeBackdropGlassTestNativeAttachment *s) {
     UIView *host=s.host;
+    /* Quick Actions follows the reference plugin's narrow treatment: hide only
+     * the effect's own Backdrop view, and leave the system button/content tree
+     * otherwise untouched. The live glass is attached to contentView below. */
+    if (s.route==AxsHomeBackdropGlassTestNativeQuick) {
+        if (![host isKindOfClass:UIVisualEffectView.class]) return NO;
+        UIVisualEffectView *effect=(UIVisualEffectView *)host;
+        UIView *content=effect.contentView;
+        if (!content || content.window!=s.window) return NO;
+        UIView *backdrop=AxsHomeBackdropGlassTestNativeQuickBackdrop(effect);
+        return !backdrop || AxsHomeBackdropGlassTestNativeSet(s,backdrop,@"alpha",@0.0,NO);
+    }
     /* Liquidify's original 4c88→a9bc neutralization sets hidden:NO on the
      * selected material host, not on the Quick button, ShortLook root, or any
      * ancestor. Journal it only for the exact routed host while its window and
      * finite positive bounds still match this attachment. */
-    BOOL routeMayUnhide=s.route==AxsHomeBackdropGlassTestNativeQuick ||
-        s.route==AxsHomeBackdropGlassTestNativeSearch ||
+    BOOL routeMayUnhide=s.route==AxsHomeBackdropGlassTestNativeSearch ||
         s.route==AxsHomeBackdropGlassTestNativeNotification;
     CGRect bounds=host.bounds;
     BOOL finitePositiveBounds=isfinite(bounds.origin.x) && isfinite(bounds.origin.y) &&
@@ -513,6 +544,14 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         BOOL routeMayUnhide=route==AxsHomeBackdropGlassTestNativeQuick ||
             route==AxsHomeBackdropGlassTestNativeSearch ||
             route==AxsHomeBackdropGlassTestNativeNotification;
+        CALayer *attachmentLayer=AxsHomeBackdropGlassTestNativeAttachmentLayer(host,route);
+        CGRect glassBounds=(route==AxsHomeBackdropGlassTestNativeQuick &&
+            [host isKindOfClass:UIVisualEffectView.class]) ?
+            ((UIVisualEffectView *)host).contentView.bounds : b;
+        if (!attachmentLayer || !isfinite(glassBounds.size.width) || !isfinite(glassBounds.size.height)) {
+            if (s) AxsHomeBackdropGlassTestNativeRemove(host);
+            return;
+        }
         BOOL transientGeometry=b.size.width<=1 || b.size.height<=1;
         if (!routeMayUnhide && (host.hidden || host.alpha<=0 || transientGeometry)) {
             AxsHomeBackdropGlassTestNativeRemove(host); return;
@@ -522,7 +561,7 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
         if (!s) {
             s=[AxsHomeBackdropGlassTestNativeAttachment new]; s.host=host; s.window=host.window; s.route=route;
             s.changes=[NSMutableArray array];
-            s.glass=[AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:b];
+            s.glass=[AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:glassBounds];
             if (!s.glass) return;
             s.glass.userInteractionEnabled=NO;
             objc_setAssociatedObject(host,&AxsHomeBackdropGlassTestNativeStateKey,s,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -536,7 +575,7 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
              (glass.layer.superlayer==host.layer && !glass.layer.hidden && [glass axs_homeBackdropNativeReady]));
         [CATransaction begin]; [CATransaction setDisableActions:YES];
         @try {
-            glass.frame=b;
+            glass.frame=glassBounds;
             glass.contentScaleFactor=host.window.screen.scale;
             glass.layer.contentsScale=host.window.screen.scale;
             glass.overrideUserInterfaceStyle=host.traitCollection.userInterfaceStyle;
@@ -552,8 +591,8 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             if (![glass.refractionHeightOverride isEqual:h]) glass.refractionHeightOverride=h;
             if (![glass.refractionStrengthOverride isEqual:r]) glass.refractionStrengthOverride=r;
             if (![glass.blurRadiusOverride isEqual:blurValue]) glass.blurRadiusOverride=blurValue;
-            if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
-                [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+            if (glass.layer.superlayer!=attachmentLayer || attachmentLayer.sublayers.firstObject!=glass.layer) {
+                [glass.layer removeFromSuperlayer]; [attachmentLayer insertSublayer:glass.layer atIndex:0];
             }
             /* Original 4c88 performs a9bc before the first update. The factory
              * has already probed required CA capabilities; keep all native writes
@@ -602,8 +641,8 @@ void AxsHomeBackdropGlassTestReconcileDockMaterial(UIView *host) {
             if (route==AxsHomeBackdropGlassTestNativeNotification) s.notificationEstablished=YES;
             /* An effect setter may have reordered our layer. Never require a
              * later lifecycle event to rediscover or reattach it. */
-            if (glass.layer.superlayer!=host.layer || host.layer.sublayers.firstObject!=glass.layer) {
-                [glass.layer removeFromSuperlayer]; [host.layer insertSublayer:glass.layer atIndex:0];
+            if (glass.layer.superlayer!=attachmentLayer || attachmentLayer.sublayers.firstObject!=glass.layer) {
+                [glass.layer removeFromSuperlayer]; [attachmentLayer insertSublayer:glass.layer atIndex:0];
             }
 
         } @catch (__unused NSException *e) { AxsHomeBackdropGlassTestNativeRemove(host); }

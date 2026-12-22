@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -413,6 +413,12 @@ def verify_sources():
         check(formula in slider, 'Slider display mapping missing: ' + formula)
     hooks = source('Hooks/' + NAME + 'Hooks.m')
     native_overlay = source('Sources/' + NAME + 'NativeOverlay.m')
+    check('static UIView *AxsHomeBackdropGlassTestNativeQuickBackdrop(UIVisualEffectView *effectView)' in native_overlay and
+          'AxsHomeBackdropGlassTestNativeSet(s,backdrop,@"alpha",@0.0,NO)' in native_overlay and
+          'UIView *content=((UIVisualEffectView *)host).contentView;' in native_overlay and
+          'AxsHomeBackdropGlassTestNativeAttachmentLayer(host,route)' in native_overlay and
+          'Quick Actions follows the reference plugin\'s narrow treatment' in native_overlay,
+          'Quick Actions must isolate backdrop suppression and contentView glass')
     check('if (!host && previous && route==AxsHomeBackdropGlassTestOriginalRouteQuick && root.window &&\n        AxsHomeBackdropGlassTestOriginalRouteEnabled(route,settings))' in hooks,
           'Quick transition host retention missing')
     check('BOOL routeMayUnhide=' in native_overlay and
