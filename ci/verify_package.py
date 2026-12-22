@@ -236,8 +236,8 @@ def verify_sources():
           'Crop exclusion must not bypass the competitor predicate')
     check('material.frame' in volume, 'Original material frame anchor missing')
     check(not (ROOT / 'Sources' / 'TabBar').exists(), 'Removed feature sources returned')
-    check('tabBarEnabled' not in '\n'.join(source(name) for name in files) and
-          'UITabBar' not in '\n'.join(source(name) for name in files),
+    native = '\n'.join(source(name) for name in files)
+    check('tabBarEnabled' not in native and 'UITabBar' not in native,
           'Tab-bar hooks must remain isolated in the UIKit target')
     frameworks = re.search(r'^' + DYLIB + r'_FRAMEWORKS\s*=\s*(.*)$', make, re.M)
     check(frameworks and set(frameworks.group(1).split()) ==
@@ -531,7 +531,7 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() not in uikit_raw, 'UIKit renderer class collision')
         for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView'):
             check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
-        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer', b'UITabBar', b'tabBarEnabled', b'Rh23TabBar'):
+        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer', b'Rh23TabBar'):
             check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
         uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
         check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
