@@ -579,9 +579,9 @@ def verify_package(package):
         entry = plistlib.loads(read(loader))['entry']
         check(entry['bundle'] == BUNDLE and entry['detail'] == NAME + 'RootListController', 'Bad PreferenceLoader entry')
         check(entry['label'] == '液态玻璃', 'Loader display name mismatch')
-        expected_dylibs = {DYLIB + '.dylib', DYLIB + 'UIKit.dylib'}
+        expected_dylibs = {DYLIB + '.dylib', DYLIB + 'UIKit.dylib', 'liquidassTabBar.dylib'}
         actual_dylibs = {PurePosixPath(n).name for n in members if n.endswith('.dylib')}
-        check(actual_dylibs == expected_dylibs, 'Unexpected dylib set after rename')
+        check(actual_dylibs == expected_dylibs, 'Package must contain the main, UIKit and standalone tab-bar libraries')
         check(read(bundle_path + '/icon@2x.png') == (ROOT / 'Prefs' / BUNDLE / 'Resources/icon@2x.png').read_bytes(), 'Packaged icon mismatch')
         # Unknown source/object/legacy artifacts must not be accidentally shipped.
         check(not any(name.endswith(('.m', '.o', '.metallib')) for name in members), 'Source/object/shader artifact in payload')
