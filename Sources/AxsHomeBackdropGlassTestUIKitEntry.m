@@ -1,7 +1,6 @@
 #import "AxsHomeBackdropGlassTestUIKitPreferences.h"
 #import "Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.h"
 #import "Controls/AxsHomeBackdropGlassTestUIKitControls.h"
-#import "Controls/AxsHomeBackdropGlassTestUIKitTabBar.h"
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 
@@ -33,8 +32,6 @@ static void AxsHomeBackdropGlassTestUIKitActivateEnabledModules(void) {
     }
     if (AxsHomeBackdropGlassTestUIKitProcessIsExtension() ||
         AxsHomeBackdropGlassTestUIKitProcessIsWidgetRenderer()) return;
-    if (AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"tabBarEnabled"))
-        AxsHomeBackdropGlassTestUIKitTabBarInstall();
     if (AxsHomeBackdropGlassTestUIKitFeatureEnabled(@"keyboardEnabled") && !AxsHomeBackdropGlassTestUIKitKeyboardInstalled) {
         AxsHomeBackdropGlassTestUIKitKeyboardInstalled=YES;
         AxsHomeBackdropGlassTestRh15KeyboardInstall();

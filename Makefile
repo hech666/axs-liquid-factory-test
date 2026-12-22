@@ -7,7 +7,7 @@ INSTALL_TARGET_PROCESSES = SpringBoard
 
 include $(THEOS)/makefiles/common.mk
 
-TWEAK_NAME = liquideffect liquideffectUIKit
+TWEAK_NAME = liquideffect liquideffectUIKit liquidassTabBar
 liquideffect_FILES = \
     Hooks/AxsHomeBackdropGlassTestHooks.m \
     Sources/AxsHomeBackdropGlassTestPreferences.m \
@@ -38,7 +38,6 @@ liquideffectUIKit_FILES = \
     Sources/AxsHomeBackdropGlassTestUIKitPreferences.m \
     Sources/Keyboard/AxsHomeBackdropGlassTestRh15Keyboard.m \
     Sources/Controls/AxsHomeBackdropGlassTestUIKitControls.m \
-    Sources/Controls/AxsHomeBackdropGlassTestUIKitTabBar.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m \
     Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m
@@ -48,6 +47,15 @@ Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeConfiguration.m_CFLAGS +=
 Sources/UIKitNative/AxsHomeBackdropGlassTestUIKitNativeMesh.m_CFLAGS += -fno-objc-arc
 liquideffectUIKit_FRAMEWORKS = UIKit Foundation CoreFoundation CoreGraphics CoreImage QuartzCore
 liquideffectUIKit_LIBRARIES = substrate
+
+liquidassTabBar_FILES = \
+    Sources/LiquidAssTabBar/Hooks/TabBar.x \
+    Sources/LiquidAssTabBar/Shared/LGGlassKit.x \
+    Sources/LiquidAssTabBar/Shared/LGLiveBackdropView.m \
+    Sources/LiquidAssTabBar/Shared/LGSharedSupport.m
+liquidassTabBar_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/LiquidAssTabBar/Shared
+liquidassTabBar_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics CoreText CoreMotion
+liquidassTabBar_LIBRARIES = substrate
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

@@ -1,13 +1,15 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar3`, based on the verified r6 widget-background and Quick Actions baseline. This correction matches the independently working LiquidAss TabBar injection filters by adding Safari bundle and executable targets, while retaining UIKit. It also includes the tabbar2 button discovery/lifecycle fixes. Source contracts are checked; cloud build/device validation remain pending.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4`, based on the verified r6 widget-background and Quick Actions baseline. The previous simplified capsule path is removed. This candidate embeds the standalone LiquidAss TabBar implementation as a separate `liquidassTabBar.dylib` target in the same DEB, with its working full renderer/interaction code retained and only the current plugin’s `enabled` plus `tabBarEnabled` switches bridged. Source contracts are pending final build; device behavior is unverified.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
-- Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.
+- Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`, and the verified upstream-derived `liquidassTabBar.dylib/.plist` as a separate target within this package.
 - Icon is the exact user-provided PNG, copied without redraw or resampling.
 - The removed app-navigation replacement has no source module, startup hook, settings entry, or dedicated shared-engine branch in this candidate.
 - Switch white thumb now crossfades in as glass contracts, using complementary alpha instead of waiting until expansion falls below 0.01. The delivered test package's click size/hold/easing and drag behavior are retained, including 70×46 pt click target, 0.42-second hold, and 54×34 pt / 0.22-second drag release. Slider code and fixed control optics (5/4/0) are unchanged.
 - Local source contracts and 24 Objective-C translation units passed strict `-Wall -Wextra -Werror` syntax checking. No cloud build, new DEB, installation or device validation has been performed for this candidate.
+
+**LiquidAss TabBar attribution:** The integrated tab-bar hook and required shared glass sources are from LiquidAss 0.1.1-2b by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0 (see `Sources/LiquidAssTabBar/LICENSE`). This adaptation is not endorsed by the original authors. The merged package conflicts with the separately packaged `com.axs.liquidass.tabbar` to prevent two copies of the same hooks from loading.
 
 **RH35 LiquidAss attribution:** The interaction/motion adaptation is based on LiquidAss by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/. RH35 adapted its dual-thumb and damped motion behavior to this plugin's UIKit hook/host bridge and RH15 CA glass renderer; this is not the original LiquidAss implementation and does not ship its binary or custom CAFilter. No endorsement is implied.
 
