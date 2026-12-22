@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r5'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -277,6 +277,10 @@ def verify_sources():
               'RWB-compatible host/snapshot lifecycle missing: ' + token)
     check('slot->integerReturn=NO;' in source('Sources/' + NAME + 'Widget.m'),
           'Widget host background update must use the RWB void ABI')
+    for token in ('AxsHomeBackdropGlassTestWidgetShouldSuppressRWBHostUpdate',
+                  'directRWBHost', 'slot->suppressWhenReady && NSThread.isMainThread'):
+        check(token in source('Sources/' + NAME + 'Widget.m'),
+              'RWB direct CHUISWidgetHost suppression missing: ' + token)
     for token in ('/var/mobile/Library/Preferences/com.axs.home-backdrop-glass-test.plist',
                   'AxsLWidgetPreferenceValues', 'rendererDefaults',
                   'AxsHomeBackdropGlassTestWidgetApplyRWBMaterialMask',

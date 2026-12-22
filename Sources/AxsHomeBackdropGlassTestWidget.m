@@ -336,6 +336,13 @@ static BOOL AxsHomeBackdropGlassTestWidgetOptional(AxsHomeBackdropGlassTestWidge
         ![target respondsToSelector:NSSelectorFromString(setter)]) return YES;
     return AxsHomeBackdropGlassTestWidgetSet(state,target,key,value,nil,nil);
 }
+static BOOL AxsHomeBackdropGlassTestWidgetShouldSuppressRWBHostUpdate(UIViewController *controller) {
+    if (!controller.isViewLoaded ||
+        !AxsHomeBackdropGlassTestWidgetIsKind(controller,@"CHUISWidgetHostViewController")) return NO;
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    return settings.enabled && settings.widgetEnabled &&
+        !AxsHomeBackdropGlassTestWidgetExcluded(controller.view);
+}
 static BOOL AxsHomeBackdropGlassTestWidgetShouldSuppressBackgroundUpdate(UIViewController *controller) {
     if (!controller.isViewLoaded) return NO;
     AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
@@ -607,6 +614,14 @@ static void AxsHomeBackdropGlassTestWidgetInstall(AxsHomeBackdropGlassTestWidget
         });
     } else if (slot->argument == AxsHomeBackdropGlassTestWidgetNoArgument) {
         replacement = imp_implementationWithBlock(^(__unsafe_unretained UIViewController *object) {
+            /* RWB directly suppresses these CHUISWidgetHost background and
+             * persisted-snapshot updates for eligible widgets. Do not couple
+             * this host path to the separate Liquid glass readiness journal. */
+            BOOL directRWBHost=NO;
+            @try { directRWBHost=slot->suppressWhenReady && NSThread.isMainThread &&
+                AxsHomeBackdropGlassTestWidgetShouldSuppressRWBHostUpdate(object); }
+            @catch (__unused NSException *exception) { directRWBHost=NO; }
+            if (directRWBHost) return;
             if (slot->suppressWhenReady) {
                 BOOL suppress=NO;
                 @try { suppress=NSThread.isMainThread && !AxsHomeBackdropGlassTestWidgetExcluded(object.isViewLoaded ? object.view : nil) &&

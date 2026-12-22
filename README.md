@@ -1,6 +1,6 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r5`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). It integrates the observed RemoveWidgetBackground 2.1.1 renderer preference fallback, host material fallback, renderer rect order, iOS 16 void host-update ABI, and iOS 17 non-opaque handling; iOS 16 device validation is still required. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6`, based on the actually delivered RH35 switch animation test source archive (commit `eb1634b343b8ec18b7f7d8607d16986ba6f9bcf7`). It retains r5's renderer plist fallback, iOS 16 material fallback, rect order and void ABI, and changes CHUISWidgetHost background/snapshot updates to RWB-style direct suppression gated only by the Liquid widget toggle, not glass readiness/journal state. Still requires iOS 16 device validation. Package identity and preference domain remain unchanged for upgrade/settings compatibility.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`. Internal class names and the preference executable remain namespaced as before; they are not tweak dylib filenames.
