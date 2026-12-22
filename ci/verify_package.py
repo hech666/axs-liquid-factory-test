@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar2'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar3'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
@@ -153,7 +153,8 @@ def verify_sources():
     check('@interface ' + NAME + 'UIKitNativeView' in native_uikit_header,
           'UIKit renderer must have isolated ObjC class name')
     uikit_filter = plistlib.loads((ROOT / (DYLIB + 'UIKit.plist')).read_bytes())
-    check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
+    check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit', 'com.apple.mobilesafari'],
+                                        'Executables': ['MobileSafari']}}, 'UIKit/Safari filter contract changed')
     uikit_preferences = source('Sources/' + NAME + 'UIKitPreferences.m')
     for token in ('#import <roothide.h>', 'rootfs(logicalPath)', 'jbroot(logicalPath)',
                   'if (!snapshot[key] && disk[key])'):
@@ -537,7 +538,8 @@ def verify_package(package):
         for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer', b'Rh23TabBar'):
             check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
         uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
-        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
+        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit', 'com.apple.mobilesafari'],
+                                             'Executables': ['MobileSafari']}}, 'UIKit/Safari injection mismatch')
         info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
         bundle_path = str(PurePosixPath(info_path).parent)
         meta = plistlib.loads(read(info_path))
