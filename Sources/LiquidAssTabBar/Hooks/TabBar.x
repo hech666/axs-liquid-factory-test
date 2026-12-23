@@ -31,6 +31,10 @@ static const void *kLGTabBarOriginalMasksKey = &kLGTabBarOriginalMasksKey;
 static const void *kLGTabBarRemapOutKey = &kLGTabBarRemapOutKey;
 static const void *kLGTabBarOriginalButtonFrameKey =
     &kLGTabBarOriginalButtonFrameKey;
+static const void *kLGTabBarNativeLayoutInProgressKey = &kLGTabBarNativeLayoutInProgressKey;
+static const void *kLGTabBarApplyingMappedFramesKey = &kLGTabBarApplyingMappedFramesKey;
+static const void *kAxsHomeBackdropGlassTestTabBarReconcilePendingKey =
+    &kAxsHomeBackdropGlassTestTabBarReconcilePendingKey;
 static const void *kLGTabBarAppliedOverhangKey = &kLGTabBarAppliedOverhangKey;
 static const void *kLGTabBarGeometryGenerationKey =
     &kLGTabBarGeometryGenerationKey;
@@ -1209,50 +1213,82 @@ static UITabBar *LGTabBarForButton(UIView *button) {
     return nil;
 }
 
-static BOOL LGTabBarRemapButtonFrame(UIView *button, CGRect *frame) {
-    if (!button || !LGTabBarAllowed()) return NO;
-    UITabBar *bar = LGTabBarForButton(button);
-    if (!bar || !LGIsStockTabBar(bar) || !bar.window) return NO;
-    if (!objc_getAssociatedObject(bar, kLGTabBarGlassKey)) return NO;
-
-    CGFloat barWidth = CGRectGetWidth(bar.bounds);
-    if (barWidth < 1.0) return NO;
-
-    NSValue *previous = objc_getAssociatedObject(button, kLGTabBarRemapOutKey);
-    if (previous && CGRectEqualToRect(previous.CGRectValue, *frame)) return NO;
-    objc_setAssociatedObject(button, kLGTabBarOriginalButtonFrameKey,
-                             [NSValue valueWithCGRect:*frame],
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-    CGRect pill = CGRectInset(LGTabBarPillFrame(bar), 4.0, 0.0);
-    if (CGRectIsEmpty(pill)) return NO;
-    CGRect source = CGRectNull;
-    for (UIView *tabButton in LGStockTabBarButtons(bar)) {
-        NSValue *value = objc_getAssociatedObject(
-            tabButton, kLGTabBarOriginalButtonFrameKey);
-        if (!value) continue;
-        source = CGRectIsNull(source) ? value.CGRectValue
-                                     : CGRectUnion(source, value.CGRectValue);
+static BOOL LGTabBarReconcileButtonFrames(UITabBar *bar) {
+    if (!bar || !LGTabBarAllowed() || !LGIsStockTabBar(bar) || !bar.window ||
+        [objc_getAssociatedObject(bar,kLGTabBarNativeLayoutInProgressKey) unsignedIntegerValue]>0 ||
+        [objc_getAssociatedObject(bar,kLGTabBarApplyingMappedFramesKey) boolValue]) return NO;
+    NSArray<UIView *> *buttons=LGStockTabBarButtons(bar);
+    if (buttons.count<2 || buttons.count!=bar.items.count) return NO;
+    NSMutableArray<NSValue *> *nativeFrames=[NSMutableArray arrayWithCapacity:buttons.count];
+    CGRect source=CGRectNull;
+    for (UIView *button in buttons) {
+        CGRect current=button.frame;
+        NSValue *last=objc_getAssociatedObject(button,kLGTabBarRemapOutKey);
+        NSValue *baseline=objc_getAssociatedObject(button,kLGTabBarOriginalButtonFrameKey);
+        if (last && !baseline) return NO;
+        if (!baseline) {
+            baseline=[NSValue valueWithCGRect:current];
+            objc_setAssociatedObject(button,kLGTabBarOriginalButtonFrameKey,baseline,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (!isfinite(current.origin.x) || !isfinite(current.origin.y) ||
+            !isfinite(current.size.width) || !isfinite(current.size.height) ||
+            current.size.width<2.0 || current.size.height<2.0) return NO;
+        CGRect native=(last && CGRectEqualToRect(current,last.CGRectValue))
+            ? baseline.CGRectValue : current;
+        [nativeFrames addObject:[NSValue valueWithCGRect:native]];
+        source=CGRectIsNull(source)?native:CGRectUnion(source,native);
     }
-    if (CGRectIsNull(source) || CGRectGetWidth(source) < 1.0)
-        source = CGRectMake(0.0, 0.0, barWidth, CGRectGetHeight(*frame));
-    CGFloat scale = CGRectGetWidth(pill) / CGRectGetWidth(source);
-
-    CGRect mapped = *frame;
-    mapped.origin.x = CGRectGetMinX(pill) +
-        (CGRectGetMinX(*frame) - CGRectGetMinX(source)) * scale;
-    mapped.size.width = CGRectGetWidth(*frame) * scale;
-    CGFloat overhang = CGRectGetHeight(bar.bounds) + 0.5 >=
-                       LGTabBarRequiredContentHeight(bar)
-        ? LGTabBarAppliedOverhang(bar) : 0.0;
-    CGFloat height = MAX(1.0, CGRectGetHeight(*frame) - overhang);
-    mapped.size.height = height;
-    mapped.origin.y = CGRectGetMidY(pill) - height * 0.5;
-    objc_setAssociatedObject(button, kLGTabBarRemapOutKey,
-                             [NSValue valueWithCGRect:mapped],
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    *frame = mapped;
+    CGRect pill=CGRectInset(LGTabBarPillFrame(bar),4.0,0.0);
+    if (CGRectIsEmpty(pill) || CGRectGetWidth(source)<2.0) return NO;
+    CGFloat scale=CGRectGetWidth(pill)/CGRectGetWidth(source);
+    if (!isfinite(scale) || scale<=0.0) return NO;
+    CGFloat overhang=CGRectGetHeight(bar.bounds)+0.5>=LGTabBarRequiredContentHeight(bar)
+        ? LGTabBarAppliedOverhang(bar):0.0;
+    NSMutableArray<NSValue *> *mappedFrames=[NSMutableArray arrayWithCapacity:buttons.count];
+    BOOL changed=NO;
+    for (NSUInteger i=0;i<buttons.count;i++) {
+        CGRect native=nativeFrames[i].CGRectValue;
+        CGRect mapped=native;
+        mapped.origin.x=CGRectGetMinX(pill)+(CGRectGetMinX(native)-CGRectGetMinX(source))*scale;
+        mapped.size.width=CGRectGetWidth(native)*scale;
+        mapped.size.height=MAX(1.0,CGRectGetHeight(native)-overhang);
+        mapped.origin.y=CGRectGetMidY(pill)-CGRectGetHeight(mapped)*0.5;
+        [mappedFrames addObject:[NSValue valueWithCGRect:mapped]];
+        if (!CGRectEqualToRect(buttons[i].frame,mapped)) changed=YES;
+    }
+    if (!changed) return NO;
+    objc_setAssociatedObject(bar,kLGTabBarApplyingMappedFramesKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    @try {
+        for (NSUInteger i=0;i<buttons.count;i++) {
+            UIView *button=buttons[i];
+            objc_setAssociatedObject(button,kLGTabBarOriginalButtonFrameKey,nativeFrames[i],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(button,kLGTabBarRemapOutKey,mappedFrames[i],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            button.frame=mappedFrames[i].CGRectValue;
+        }
+    } @finally {
+        [CATransaction commit];
+        objc_setAssociatedObject(bar,kLGTabBarApplyingMappedFramesKey,nil,OBJC_ASSOCIATION_ASSIGN);
+    }
     return YES;
+}
+
+static void LGAxsHomeBackdropGlassTestScheduleTabBarReconcile(UITabBar *bar) {
+    if (!bar || !bar.window ||
+        [objc_getAssociatedObject(bar,kAxsHomeBackdropGlassTestTabBarReconcilePendingKey) boolValue]) return;
+    objc_setAssociatedObject(bar,kAxsHomeBackdropGlassTestTabBarReconcilePendingKey,@YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UITabBar *weakBar=bar;
+    dispatch_async(dispatch_get_main_queue(),^{
+        UITabBar *live=weakBar;
+        if (!live) return;
+        objc_setAssociatedObject(live,kAxsHomeBackdropGlassTestTabBarReconcilePendingKey,nil,
+                                 OBJC_ASSOCIATION_ASSIGN);
+        if (!live.window || !LGTabBarAllowed()) return;
+        LGStyleStockTabBar(live);
+        if (LGTabBarReconcileButtonFrames(live)) LGStyleStockTabBar(live);
+    });
 }
 
 static void LGStopTabBarSelectionAnimation(LGLiveBackdropView *lens) {
@@ -1869,8 +1905,18 @@ static void LGScheduleTabBarDump(UITabBar *bar, NSString *reason) {
 }
 
 - (void)layoutSubviews {
+    NSUInteger depth=[objc_getAssociatedObject(self,kLGTabBarNativeLayoutInProgressKey) unsignedIntegerValue]+1;
+    objc_setAssociatedObject(self,kLGTabBarNativeLayoutInProgressKey,@(depth),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     %orig;
-    LGStyleStockTabBar(self);
+    depth=[objc_getAssociatedObject(self,kLGTabBarNativeLayoutInProgressKey) unsignedIntegerValue];
+    if (depth>1) {
+        objc_setAssociatedObject(self,kLGTabBarNativeLayoutInProgressKey,@(depth-1),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+        objc_setAssociatedObject(self,kLGTabBarNativeLayoutInProgressKey,nil,OBJC_ASSOCIATION_ASSIGN);
+        if (LGTabBarAllowed()) LGTabBarReconcileButtonFrames(self);
+        LGStyleStockTabBar(self);
+        if (LGTabBarAllowed()) LGAxsHomeBackdropGlassTestScheduleTabBarReconcile(self);
+    }
     if (LGTabBarAllowed()) LGStartTabBarLumaSampling(self);
     LGScheduleTabBarDump(self, @"layoutSubviews");
 }
@@ -1894,6 +1940,7 @@ static void LGScheduleTabBarDump(UITabBar *bar, NSString *reason) {
 - (void)setItems:(NSArray<UITabBarItem *> *)items animated:(BOOL)animated {
     %orig(items, animated);
     LGStyleStockTabBar(self);
+    if (LGTabBarAllowed()) LGAxsHomeBackdropGlassTestScheduleTabBarReconcile(self);
     LGScheduleTabBarDump(self, @"setItems");
 }
 
@@ -2041,11 +2088,16 @@ static void LGHookTabBarHostControllers(void) {
 %hook UITabBarButton
 
 - (void)setFrame:(CGRect)frame {
-    if (!CGAffineTransformIsIdentity(self.transform)) {
+    UITabBar *bar=LGTabBarForButton(self);
+    if (bar && [objc_getAssociatedObject(bar,kLGTabBarApplyingMappedFramesKey) boolValue]) {
+        %orig(frame);
         return;
     }
-    CGRect mapped = frame;
-    %orig(LGTabBarRemapButtonFrame(self, &mapped) ? mapped : frame);
+    if (bar && [objc_getAssociatedObject(bar,kLGTabBarNativeLayoutInProgressKey) unsignedIntegerValue]>0) {
+        objc_setAssociatedObject(self,kLGTabBarOriginalButtonFrameKey,
+            [NSValue valueWithCGRect:frame],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    %orig(frame);
 }
 
 - (void)layoutSubviews {

@@ -1,6 +1,6 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4-tapfast1`, based on the verified r6 widget-background and Quick Actions baseline. It retains the separate LiquidAss TabBar dylib. This tapfast1 variant only changes short-click enlargement: 0.38-second hold and 0.17 size interpolation (from 0.42 seconds and 0.15); drag easing/54×34 pt release and slider animation are unchanged. Device behavior is unverified.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar5-tapfast1`. It retains the verified r6 widget background behavior, Quick Actions, separate LiquidAss TabBar dylib, and tapfast1 switch timing. TabBar5 changes only the first-presentation button layout path: wait for the native UITabBar layout pass, collect the complete native button frame set, then remap the group atomically and schedule one coalesced next-main-queue settle pass. Device behavior is unverified.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`, and the verified upstream-derived `liquidassTabBar.dylib/.plist` as a separate target within this package.

@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4-tapfast1'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar5-tapfast1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
@@ -114,6 +114,14 @@ def verify_sources():
                   'com.axs.home-backdrop-glass-test', 'tabBarEnabled',
                   'AxsTabBarPortPreferencesChanged', 'liquidassprefs'):
         check(token in tabbar, 'Verified standalone tab-bar route missing: ' + token)
+    check('static BOOL LGTabBarReconcileButtonFrames(UITabBar *bar)' in tabbar and
+          'LGTabBarNativeLayoutInProgressKey' in tabbar and
+          'LGTabBarApplyingMappedFramesKey' in tabbar and
+          'NativeLayoutInProgressKey) unsignedIntegerValue]>0' in tabbar and
+          'buttons.count!=bar.items.count' in tabbar and
+          'LGAxsHomeBackdropGlassTestScheduleTabBarReconcile' in tabbar and
+          'button.frame=mappedFrames[i].CGRectValue;' in tabbar,
+          'TabBar first presentation must map complete native button frames atomically after layout')
     standalone_filter = plistlib.loads((ROOT / 'liquidassTabBar.plist').read_bytes())
     check(standalone_filter == {'Filter': {'Bundles': ['com.apple.UIKit', 'com.apple.mobilesafari'],
                                            'Executables': ['MobileSafari']}},
