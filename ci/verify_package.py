@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4-tapfast1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
@@ -146,9 +146,19 @@ def verify_sources():
         check(token in controls, 'Fixed control-only optics missing: ' + token)
     check('AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration()' not in controls,
           'Control thumb must not inherit global liquid slider settings')
+    check('self.tapExpanded=YES; self.expandedUntil=CACurrentMediaTime()+0.38;' in controls and
+          'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.39*NSEC_PER_SEC))' in controls,
+          'Tap hold and delayed callback must remain synchronized at 0.38s')
+    check('CGFloat size=(self.dragging?0.25:(self.AxsHomeBackdropGlassTestUIKit_tapScaleMotion?0.17:0.15))*factor;' in controls and
+          'self.AxsHomeBackdropGlassTestUIKit_tapScaleMotion=tap;' in controls and
+          'if (self.targetExpansion==0.0) self.AxsHomeBackdropGlassTestUIKit_tapScaleMotion=NO;' in controls,
+          'Faster easing applies only to tap expansion and its return; drag remains 0.25')
     for token in ('self.targetExpansion=self.dragging?1.0:0.0;',
                   'self.targetExpansion=(self.dragging || self.tapExpanded || CACurrentMediaTime()<self.expandedUntil)?1.0:0.0;',
-                  'self.tapExpanded=YES; self.expandedUntil=CACurrentMediaTime()+0.42;',
+                  'self.tapExpanded=YES; self.expandedUntil=CACurrentMediaTime()+0.38;',
+                  'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.39*NSEC_PER_SEC))',
+                  'CGFloat size=(self.dragging?0.25:(self.AxsHomeBackdropGlassTestUIKit_tapScaleMotion?0.17:0.15))*factor;',
+                  'self.AxsHomeBackdropGlassTestUIKit_tapScaleMotion=tap;',
                   'self.targetExpansion=1.0; self.targetThumbSize=CGSizeMake(70,46);',
                   'BOOL hideWhiteThumb=self.tapExpanded || self.targetExpansion>0.0;',
                   'self.contractedThumb.hidden=self.contractedThumb.alpha<0.01;',

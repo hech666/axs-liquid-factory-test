@@ -1,12 +1,12 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4`, based on the verified r6 widget-background and Quick Actions baseline. The previous simplified capsule path is removed. This candidate embeds the standalone LiquidAss TabBar implementation as a separate `liquidassTabBar.dylib` target in the same DEB, with its working full renderer/interaction code retained and only the current plugin’s `enabled` plus `tabBarEnabled` switches bridged. Source contracts are pending final build; device behavior is unverified.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar4-tapfast1`, based on the verified r6 widget-background and Quick Actions baseline. It retains the separate LiquidAss TabBar dylib. This tapfast1 variant only changes short-click enlargement: 0.38-second hold and 0.17 size interpolation (from 0.42 seconds and 0.15); drag easing/54×34 pt release and slider animation are unchanged. Device behavior is unverified.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
 - Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`, and the verified upstream-derived `liquidassTabBar.dylib/.plist` as a separate target within this package.
 - Icon is the exact user-provided PNG, copied without redraw or resampling.
 - The removed app-navigation replacement has no source module, startup hook, settings entry, or dedicated shared-engine branch in this candidate.
-- Switch white thumb now crossfades in as glass contracts, using complementary alpha instead of waiting until expansion falls below 0.01. The delivered test package's click size/hold/easing and drag behavior are retained, including 70×46 pt click target, 0.42-second hold, and 54×34 pt / 0.22-second drag release. Slider code and fixed control optics (5/4/0) are unchanged.
+- Switch click motion is slightly faster: the 70×46 pt expanded target remains, the hold is reduced from 0.42 to 0.38 seconds, and click-only size interpolation rises from 0.15 to 0.17 (about 13% faster). Drag interpolation stays 0.25 and its 54×34 pt / 0.22-second release is unchanged; slider motion is unchanged.
 - Local source contracts and 24 Objective-C translation units passed strict `-Wall -Wextra -Werror` syntax checking. No cloud build, new DEB, installation or device validation has been performed for this candidate.
 
 **LiquidAss TabBar attribution:** The integrated tab-bar hook and required shared glass sources are from LiquidAss 0.1.1-2b by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0 (see `Sources/LiquidAssTabBar/LICENSE`). This adaptation is not endorsed by the original authors. The merged package conflicts with the separately packaged `com.axs.liquidass.tabbar` to prevent two copies of the same hooks from loading.
