@@ -1,6 +1,6 @@
 #import "AxsHomeBackdropGlassTestUIKitControls.h"
-#import "../../Headers/AxsHomeBackdropGlassTestUIKitPreferences.h"
-#import "../UIKitNative/AxsHomeBackdropGlassTestUIKitNativeView.h"
+#import "../../Headers/AxsHomeBackdropGlassTestPreferences.h"
+#import "../Native/AxsHomeBackdropGlassTestNativeView.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -10,7 +10,7 @@
 extern void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *original);
 
 @interface AxsHomeBackdropGlassTestControlGlassView : UIView
-@property(nonatomic,strong) AxsHomeBackdropGlassTestUIKitNativeView *renderer;
+@property(nonatomic,strong) AxsHomeBackdropGlassTestNativeView *renderer;
 @property(nonatomic,readonly) BOOL axs_homeBackdropControlSupported;
 - (BOOL)axs_homeBackdropControlRefresh;
 @end
@@ -23,7 +23,7 @@ static NSDictionary<NSString *,NSNumber *> *AxsHomeBackdropGlassTestUIKitControl
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self=[super initWithFrame:frame])) {
         self.backgroundColor=UIColor.clearColor; self.opaque=NO; self.clipsToBounds=NO; self.userInteractionEnabled=NO;
-        _renderer=[AxsHomeBackdropGlassTestUIKitNativeView axs_homeBackdropCreateWithFrame:self.bounds];
+        _renderer=[AxsHomeBackdropGlassTestNativeView axs_homeBackdropCreateWithFrame:self.bounds];
         if (_renderer) { _renderer.userInteractionEnabled=NO; _renderer.backgroundColor=UIColor.clearColor; [self addSubview:_renderer]; }
     }
     return self;
@@ -33,7 +33,7 @@ static NSDictionary<NSString *,NSNumber *> *AxsHomeBackdropGlassTestUIKitControl
     if (!NSThread.isMainThread || !self.renderer || CGRectGetWidth(self.bounds)<2.0 || CGRectGetHeight(self.bounds)<2.0) return NO;
     self.renderer.frame=self.bounds; self.renderer.layer.cornerRadius=self.layer.cornerRadius;
     self.renderer.layer.cornerCurve=kCACornerCurveContinuous;
-    self.renderer.AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitControlGlassConfiguration();
+    self.renderer.AxsHomeBackdropGlassTestNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitControlGlassConfiguration();
     self.renderer.glassFillColorOverride=UIColor.clearColor;
     [self.renderer axs_homeBackdropUpdateForHost:self.renderer style:1];
     BOOL ready=[self.renderer axs_homeBackdropNativeReady];
@@ -47,8 +47,8 @@ static const void *AxsHomeBackdropGlassTestUIKitSwitchOverlayKey=&AxsHomeBackdro
 static const void *AxsHomeBackdropGlassTestUIKitSliderOverlayKey=&AxsHomeBackdropGlassTestUIKitSliderOverlayKey;
 static NSHashTable<UISwitch *> *AxsHomeBackdropGlassTestUIKitSwitchHosts;
 static NSHashTable<UISlider *> *AxsHomeBackdropGlassTestUIKitSliderHosts;
-static id AxsHomeBackdropGlassTestUIKitControlObserver;
 static BOOL AxsHomeBackdropGlassTestUIKitControlsInstalled;
+static BOOL AxsHomeBackdropGlassTestUIKitControlsProcessAllowed(void);
 
 @interface AxsHomeBackdropGlassTestUIKitVisibilityRecord : NSObject
 @property(nonatomic,weak) UIView *view;
@@ -88,7 +88,7 @@ static void AxsHomeBackdropGlassTestUIKitRestoreVisibility(NSMutableArray *recor
     [records removeAllObjects];
 }
 static BOOL AxsHomeBackdropGlassTestUIKitOwnControlView(UIView *view) {
-    return [view isKindOfClass:AxsHomeBackdropGlassTestUIKitNativeView.class] ||
+    return [view isKindOfClass:AxsHomeBackdropGlassTestNativeView.class] ||
         [NSStringFromClass(object_getClass(view)) hasPrefix:@"AxsHomeBackdropGlassTestUIKitControl"];
 }
 static BOOL AxsHomeBackdropGlassTestUIKitHookSignature(Method method,NSUInteger args,const char *arg2,const char *arg3) {
@@ -610,7 +610,11 @@ static CADisplayLink *AxsHomeBackdropGlassTestUIKitControlStart(id<AxsHomeBackdr
 @end
 
 static BOOL AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(NSString *key) {
-    return AxsHomeBackdropGlassTestUIKitFeatureEnabled(key);
+    AxsHomeBackdropGlassTestSettings settings=AxsHomeBackdropGlassTestCurrentSettings();
+    if (!settings.enabled) return NO;
+    if ([key isEqualToString:@"switchEnabled"]) return settings.switchEnabled;
+    if ([key isEqualToString:@"sliderEnabled"]) return settings.sliderEnabled;
+    return NO;
 }
 static void AxsHomeBackdropGlassTestUIKitHideSliderNative(UISlider *host,AxsHomeBackdropGlassTestUIKitControlSlider *overlay) {
     if (!host || !overlay) return;
@@ -831,16 +835,33 @@ static void AxsHomeBackdropGlassTestUIKitInstallControlHooks(void) {
     AxsHomeBackdropGlassTestUIKitInstallHook(sw,@selector(setEnabled:),(IMP)AxsHomeBackdropGlassTestUIKitSwitchSetEnabled,&AxsHomeBackdropGlassTestUIKitSwitchOrigSetEnabled,&AxsHomeBackdropGlassTestUIKitSwitchSetEnabledInstalled,3,b,NULL);
     AxsHomeBackdropGlassTestUIKitControlsInstalled=YES;
 }
+void AxsHomeBackdropGlassTestUIKitControlsRefresh(void) {
+    if (!AxsHomeBackdropGlassTestUIKitControlsProcessAllowed()) return;
+    if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{ AxsHomeBackdropGlassTestUIKitControlsRefresh(); }); return; }
+    BOOL enabled=AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(@"switchEnabled") ||
+        AxsHomeBackdropGlassTestUIKitControlFeatureEnabled(@"sliderEnabled");
+    if (enabled && !AxsHomeBackdropGlassTestUIKitControlsInstalled) {
+        if (!AxsHomeBackdropGlassTestUIKitSwitchHosts) AxsHomeBackdropGlassTestUIKitSwitchHosts=[NSHashTable weakObjectsHashTable];
+        if (!AxsHomeBackdropGlassTestUIKitSliderHosts) AxsHomeBackdropGlassTestUIKitSliderHosts=[NSHashTable weakObjectsHashTable];
+        AxsHomeBackdropGlassTestUIKitInstallControlHooks();
+    }
+    if (AxsHomeBackdropGlassTestUIKitControlsInstalled) AxsHomeBackdropGlassTestUIKitRefreshControls();
+}
+static BOOL AxsHomeBackdropGlassTestUIKitControlsProcessAllowed(void) {
+    return [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
+}
+__attribute__((constructor)) static void AxsHomeBackdropGlassTestUIKitControlsInitialize(void) {
+    if (!AxsHomeBackdropGlassTestUIKitControlsProcessAllowed()) return;
+    dispatch_async(dispatch_get_main_queue(),^{
+        AxsHomeBackdropGlassTestStartPreferenceObserver();
+        AxsHomeBackdropGlassTestUIKitControlsRefresh();
+    });
+}
 void AxsHomeBackdropGlassTestUIKitControlsInstall(void) {
+    if (!AxsHomeBackdropGlassTestUIKitControlsProcessAllowed()) return;
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{ AxsHomeBackdropGlassTestUIKitControlsInstall(); }); return; }
     if (!AxsHomeBackdropGlassTestUIKitSwitchHosts) AxsHomeBackdropGlassTestUIKitSwitchHosts=[NSHashTable weakObjectsHashTable];
     if (!AxsHomeBackdropGlassTestUIKitSliderHosts) AxsHomeBackdropGlassTestUIKitSliderHosts=[NSHashTable weakObjectsHashTable];
-    AxsHomeBackdropGlassTestUIKitStartPreferences();
     AxsHomeBackdropGlassTestUIKitInstallControlHooks();
-    if (!AxsHomeBackdropGlassTestUIKitControlObserver) {
-        AxsHomeBackdropGlassTestUIKitControlObserver=[NSNotificationCenter.defaultCenter addObserverForName:AxsHomeBackdropGlassTestUIKitPreferencesDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
-            AxsHomeBackdropGlassTestUIKitRefreshControls();
-        }];
-    }
     AxsHomeBackdropGlassTestUIKitRefreshControls();
 }

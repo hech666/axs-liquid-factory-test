@@ -1,6 +1,7 @@
 #import "AxsHomeBackdropGlassTestPreferences.h"
 #import "AxsHomeBackdropGlassTestOverlay.h"
 #import "Volume/AxsHomeBackdropGlassTestRh15Volume.h"
+#import "Controls/AxsHomeBackdropGlassTestUIKitControls.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <dispatch/dispatch.h>
 #include <math.h>
@@ -16,7 +17,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = {
     .enabled=YES, .dockEnabled=NO, .quickActionsEnabled=NO,
     .bannerEnabled=NO, .searchPillEnabled=NO, .widgetEnabled=NO,
     .folderEnabled=NO, .dynamicIslandEnabled=NO, .dynamicIslandGlowEnabled=YES,
-    .volumeHUDEnabled=NO,
+    .volumeHUDEnabled=NO, .switchEnabled=NO, .sliderEnabled=NO,
     .refractionThickness=0.5, .dispersion=0.5, .blur=0.5
 };
 static dispatch_once_t AxsHomeBackdropGlassTestObserverOnce;
@@ -32,6 +33,8 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     id searchPill = snapshot[@"searchPillEnabled"];
     id glowEnabled = snapshot[@"dynamicIslandGlowEnabled"];
     id volumeHUD = snapshot[@"volumeHUDEnabled"];
+    id switchEnabled = snapshot[@"switchEnabled"];
+    id sliderEnabled = snapshot[@"sliderEnabled"];
     id thickness = snapshot[@"refractionThickness"];
     id dispersion = snapshot[@"dispersion"];
     id blur = snapshot[@"blur"];
@@ -52,6 +55,8 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
         .dynamicIslandEnabled=[snapshot[@"dynamicIslandEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"dynamicIslandEnabled"] boolValue] : NO,
         .dynamicIslandGlowEnabled=glowEnabled ? [glowEnabled boolValue] : YES,
         .volumeHUDEnabled=volumeHUD ? [volumeHUD boolValue] : NO,
+        .switchEnabled=switchEnabled ? [switchEnabled boolValue] : NO,
+        .sliderEnabled=sliderEnabled ? [sliderEnabled boolValue] : NO,
         .refractionThickness=(CGFloat)fmax(0.0, fmin(1.0, t)),
         .dispersion=(CGFloat)fmax(0.0, fmin(1.0, d)),
         .blur=(CGFloat)fmax(0.0, fmin(1.0, b))
@@ -72,6 +77,7 @@ static void AxsHomeBackdropGlassTestPreferencesChanged(CFNotificationCenterRef c
     dispatch_async(dispatch_get_main_queue(), ^{
         AxsHomeBackdropGlassTestRefreshAllHosts();
         AxsHomeBackdropGlassTestRh15VolumeRefresh();
+        AxsHomeBackdropGlassTestUIKitControlsRefresh();
     });
 }
 

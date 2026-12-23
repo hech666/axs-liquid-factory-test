@@ -1,17 +1,15 @@
 # 液态玻璃 — haoge
 
-Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar5-tapfast1`. It retains the verified r6 widget background behavior, Quick Actions, separate LiquidAss TabBar dylib, and tapfast1 switch timing. TabBar5 changes only the first-presentation button layout path: wait for the native UITabBar layout pass, collect the complete native button frame set, then remap the group atomically and schedule one coalesced next-main-queue settle pass. Device behavior is unverified.
+Current local candidate: `0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar5-tapfast1-noside1`. It retains the verified r6 widget background behavior, Quick Actions, and tapfast1 switch timing. The switch and slider hooks are merged into `liquideffect.dylib` and run in SpringBoard; per your choice the main injection filter remains SpringBoard-only, so these controls will not replace switches/sliders inside ordinary apps. Liquid keyboard and LiquidAss TabBar modules, settings and payloads are removed. Device behavior is unverified.
 
 - Display name: 液态玻璃; master switch: 启用液态玻璃; author/maintainer: haoge.
-- Tweak binaries and matching filters: `liquideffect.dylib/.plist`, `liquideffectUIKit.dylib/.plist`, and the verified upstream-derived `liquidassTabBar.dylib/.plist` as a separate target within this package.
+- Tweak binary and matching filter: `liquideffect.dylib/.plist`; switch and slider controls are integrated into this main target and only installed in SpringBoard. The tapfast1 timing is preserved.
 - Icon is the exact user-provided PNG, copied without redraw or resampling.
 - The removed app-navigation replacement has no source module, startup hook, settings entry, or dedicated shared-engine branch in this candidate.
 - Switch click motion is slightly faster: the 70×46 pt expanded target remains, the hold is reduced from 0.42 to 0.38 seconds, and click-only size interpolation rises from 0.15 to 0.17 (about 13% faster). Drag interpolation stays 0.25 and its 54×34 pt / 0.22-second release is unchanged; slider motion is unchanged.
-- Local source contracts and 24 Objective-C translation units passed strict `-Wall -Wextra -Werror` syntax checking. No cloud build, new DEB, installation or device validation has been performed for this candidate.
+- Main-source contracts and all 17 remaining Objective-C translation units pass strict `-Wall -Wextra -Werror` syntax checks. The consolidated package has not yet been cloud-built or device-tested.
 
-**LiquidAss TabBar attribution:** The integrated tab-bar hook and required shared glass sources are from LiquidAss 0.1.1-2b by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0 (see `Sources/LiquidAssTabBar/LICENSE`). This adaptation is not endorsed by the original authors. The merged package conflicts with the separately packaged `com.axs.liquidass.tabbar` to prevent two copies of the same hooks from loading.
-
-**RH35 LiquidAss attribution:** The interaction/motion adaptation is based on LiquidAss by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/. RH35 adapted its dual-thumb and damped motion behavior to this plugin's UIKit hook/host bridge and RH15 CA glass renderer; this is not the original LiquidAss implementation and does not ship its binary or custom CAFilter. No endorsement is implied.
+**LiquidAss controls attribution:** The retained switch/slider interaction and motion adaptation is based on LiquidAss by winaviation-tweaks: https://github.com/winaviation-tweaks/liquidass, licensed CC BY-NC 4.0 (license text: `Sources/Controls/LICENSE`). This adaptation keeps RH35's UIKit host bridge and native glass renderer; it is not the original implementation, and no endorsement is implied.
 
 **The sections below are retained rh15 baseline implementation notes, not a complete RH23 route inventory.** The current Makefile and `ci/verify_package.py` are authoritative.
 

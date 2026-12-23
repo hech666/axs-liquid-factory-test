@@ -15,10 +15,10 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar5-tapfast1'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-tabbar5-tapfast1-noside1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
+            'switchEnabled', 'sliderEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -49,7 +49,7 @@ def validate_spec(raw):
           'Dynamic Island glow must remain enabled by default')
     required = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
                 'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-                'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'tabBarEnabled'}
+                'switchEnabled', 'sliderEnabled'}
     check(SWITCHES == required, 'Settings feature switch set changed')
     for key in SWITCHES:
         check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
@@ -75,57 +75,26 @@ def verify_sources():
     expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
                 'Sources/Volume/' + NAME + 'VolumeView.m',
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    check(set(files) == expected and len(files) == 16, 'Unexpected translation unit set')
+    expected |= {'Sources/Controls/' + NAME + 'UIKitControls.m'}
+    check(set(files) == expected and len(files) == 17, 'Unexpected translation unit set')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
-    uikit_match = re.search(r'^' + DYLIB + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
-    check(uikit_match is not None, 'UIKit source target missing')
-    uikit_files = uikit_match.group(1).split()
-    expected_uikit = {'Sources/' + NAME + 'UIKitEntry.m', 'Sources/' + NAME + 'UIKitPreferences.m',
-                      'Sources/Keyboard/' + NAME + 'Rh15Keyboard.m',
-                      'Sources/Controls/' + NAME + 'UIKitControls.m'}
-    expected_uikit |= {'Sources/UIKitNative/' + NAME + 'UIKit' + suffix + '.m'
-                       for suffix in ('NativeView', 'NativeConfiguration', 'NativeMesh')}
-    check(set(uikit_files) == expected_uikit and len(uikit_files) == 7,
-          'UIKit must include keyboard, controls, and native renderer only')
-    check(all((ROOT / name).is_file() for name in uikit_files), 'UIKit source file missing')
-    check('Sources/UIKitNative/' + NAME + 'UIKitNativeMesh.m_CFLAGS += -fno-objc-arc' in make,
-          'UIKit mesh must use MRC')
-    entry = source('Sources/' + NAME + 'UIKitEntry.m')
-    for token in ('Rh15KeyboardInstall();', 'UIKitStartPreferences();', 'UIKitControlsInstall();'):
-        check(token in entry, 'Missing UIKit initialization: ' + token)
-    for token in ('NSExtension', 'appex', 'keyboardEnabled', 'switchEnabled',
-                  'sliderEnabled', 'UIApplicationDidFinishLaunchingNotification',
-                  'UIApplicationDidBecomeActiveNotification',
-                  'AxsHomeBackdropGlassTestUIKitActivateEnabledModules'):
-        check(token in entry, 'UIKit load-safety gate missing: ' + token)
-    tabbar_match = re.search(r'^liquidassTabBar_FILES\s*=\s*(.*)$', make, re.M)
-    check(tabbar_match is not None, 'Standalone LiquidAss tab-bar target missing')
-    tabbar_files = tabbar_match.group(1).split()
-    expected_tabbar = {'Sources/LiquidAssTabBar/Hooks/TabBar.x',
-                       'Sources/LiquidAssTabBar/Shared/LGGlassKit.x',
-                       'Sources/LiquidAssTabBar/Shared/LGLiveBackdropView.m',
-                       'Sources/LiquidAssTabBar/Shared/LGSharedSupport.m'}
-    check(set(tabbar_files) == expected_tabbar and len(tabbar_files) == 4,
-          'Tab-bar target must use the verified standalone implementation')
-    check(all((ROOT / name).is_file() for name in tabbar_files), 'Tab-bar source file missing')
-    tabbar = '\n'.join(source(name) for name in tabbar_files)
-    for token in ('LGTabBarAllowed', 'LGCreateRegisteredGlass', '%hook UITabBar',
-                  '%hook UITabBarButton', 'LGTabBarSelection',
-                  'com.axs.home-backdrop-glass-test', 'tabBarEnabled',
-                  'AxsTabBarPortPreferencesChanged', 'liquidassprefs'):
-        check(token in tabbar, 'Verified standalone tab-bar route missing: ' + token)
-    check('static BOOL LGTabBarReconcileButtonFrames(UITabBar *bar)' in tabbar and
-          'LGTabBarNativeLayoutInProgressKey' in tabbar and
-          'LGTabBarApplyingMappedFramesKey' in tabbar and
-          'NativeLayoutInProgressKey) unsignedIntegerValue]>0' in tabbar and
-          'buttons.count!=bar.items.count' in tabbar and
-          'LGAxsHomeBackdropGlassTestScheduleTabBarReconcile' in tabbar and
-          'button.frame=mappedFrames[i].CGRectValue;' in tabbar,
-          'TabBar first presentation must map complete native button frames atomically after layout')
-    standalone_filter = plistlib.loads((ROOT / 'liquidassTabBar.plist').read_bytes())
-    check(standalone_filter == {'Filter': {'Bundles': ['com.apple.UIKit', 'com.apple.mobilesafari'],
-                                           'Executables': ['MobileSafari']}},
-          'Standalone tab-bar injection filter changed')
+    controls = source('Sources/Controls/' + NAME + 'UIKitControls.m')
+    check('__attribute__((constructor))' in controls and
+          'ControlsProcessAllowed(void)' in controls and
+          'isEqualToString:@"com.apple.springboard"' in controls and
+          'if (!AxsHomeBackdropGlassTestUIKitControlsProcessAllowed()) return;' in controls and
+          'AxsHomeBackdropGlassTestUIKitControlsInstall();' in controls and
+          'switchEnabled' in controls and 'sliderEnabled' in controls,
+          'Main tweak must retain guarded switch and slider controls')
+    check('Sources/Controls/' + NAME + 'UIKitControls.m' in files and
+          'AxsHomeBackdropGlassTestNativeView' in controls,
+          'Main target must contain migrated control sources')
+    check('liquideffectUIKit_FILES' not in make and 'liquidassTabBar_FILES' not in make,
+          'Removed keyboard/UIKit and LiquidAss TabBar targets returned')
+    check('keyboardEnabled' not in source('Prefs/' + BUNDLE + '/Resources/Root.plist') and
+          'tabBarEnabled' not in source('Prefs/' + BUNDLE + '/Resources/Root.plist'),
+          'Removed keyboard/tab-bar preference switches returned')
+    uikit_files = []
     native = '\n'.join(source(name) for name in files + uikit_files)
     folder_path = 'Sources/' + NAME + 'Folder.m'
     without_folder = '\n'.join(source(name) for name in files + uikit_files if name != folder_path)
@@ -150,9 +119,9 @@ def verify_sources():
     for token in ('AxsHomeBackdropGlassTestUIKitControlGlassConfiguration(void)',
                   '@"blurRadius":@0.0', '@"refractionStrength":@4.0',
                   '@"refractionEdgeDistance":@5.0',
-                  'AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitControlGlassConfiguration()'):
+                  'AxsHomeBackdropGlassTestNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitControlGlassConfiguration()'):
         check(token in controls, 'Fixed control-only optics missing: ' + token)
-    check('AxsHomeBackdropGlassTestUIKitNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration()' not in controls,
+    check('AxsHomeBackdropGlassTestNative_configurationNumbers=AxsHomeBackdropGlassTestUIKitGlassConfiguration()' not in controls,
           'Control thumb must not inherit global liquid slider settings')
     check('self.tapExpanded=YES; self.expandedUntil=CACurrentMediaTime()+0.38;' in controls and
           'dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.39*NSEC_PER_SEC))' in controls,
@@ -181,22 +150,12 @@ def verify_sources():
                       'MSFindSymbol', 'dlopen(', 'MTLCreateSystemDefaultDevice',
                       'renderInContext:', 'drawViewHierarchyInRect:', 'AVPlayer', 'NSTimer'):
         check(forbidden not in native, 'Old renderer/capture/media dependency returned: ' + forbidden)
-    native_uikit_header = source('Sources/UIKitNative/' + NAME + 'UIKitNativeView.h')
-    check('@interface ' + NAME + 'UIKitNativeView' in native_uikit_header,
-          'UIKit renderer must have isolated ObjC class name')
-    uikit_filter = plistlib.loads((ROOT / (DYLIB + 'UIKit.plist')).read_bytes())
-    check(uikit_filter == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit filter contract changed')
-    uikit_preferences = source('Sources/' + NAME + 'UIKitPreferences.m')
-    for token in ('#import <roothide.h>', 'rootfs(logicalPath)', 'jbroot(logicalPath)',
-                  'if (!snapshot[key] && disk[key])'):
-        check(token in uikit_preferences, 'Cross-process preference fallback missing: ' + token)
-    keyboard = source('Sources/Keyboard/' + NAME + 'Rh15Keyboard.m')
-    check('return 30.0;' in keyboard and 'keyboardCornerRadius' not in keyboard,
-          'Keyboard corner radius must remain fixed at 30 without a preference')
-    for token in ('NSUInteger budget=512;', 'NSUInteger budget=256;',
-                  '!AxsHomeBackdropGlassTestRh15KeyboardEnabled()',
-                  'AxsHomeBackdropGlassTestRh15KeyboardScan(child,depth-1,budget)'):
-        check(token in keyboard, 'Bounded/feature-gated keyboard discovery missing: ' + token)
+    main_filter = plistlib.loads((ROOT / (DYLIB + '.plist')).read_bytes())
+    check(main_filter['Filter']['Bundles'] == ['com.apple.springboard', 'com.apple.chronod', 'com.apple.chrono.WidgetRenderer-Default', 'com.apple.chrono.WidgetRenderer-CarPlay'], 'Main injection scope changed')
+    check('com.apple.springboard' in controls and 'AxsHomeBackdropGlassTestNativeView' in native and 'AxsHomeBackdropGlassTestControlGlassView' in controls,
+          'Main tweak must contain the migrated control renderer')
+    check('keyboardEnabled' not in native and 'tabBarEnabled' not in native,
+          'Removed keyboard/tab-bar code returned')
     for token in ('NSUInteger budget=512;',
                   'ControlFeatureEnabled(@"sliderEnabled")',
                   'ControlFeatureEnabled(@"switchEnabled")'):
@@ -296,9 +255,6 @@ def verify_sources():
     widget_policy = source('Headers/' + NAME + 'WidgetLiquidifyRectPolicy.h')
     folder = source('Sources/' + NAME + 'Folder.m')
     preferences = source('Sources/' + NAME + 'Preferences.m')
-    uikit_entry = source('Sources/' + NAME + 'UIKitEntry.m')
-    check('AxsHomeBackdropGlassTestUIKitProcessIsWidgetRenderer()' in uikit_entry,
-          'Generic UIKit modules must stay out of chronod/WidgetRenderer')
     for token in ('com.apple.chronod', 'com.apple.chrono.WidgetRenderer-',
                   'CHUISWidgetScene', 'CHUISAvocadoWindowScene',
                   'liquideffect_widgetShouldClearBackground',
@@ -529,8 +485,6 @@ def verify_package(package):
     check(fields.get('Architecture') == 'iphoneos-arm64e', 'Wrong package architecture')
     check('mobilesubstrate' in fields.get('Depends', '') and 'preferenceloader' in fields.get('Depends', ''),
           'Required install dependencies missing')
-    check('com.axs.liquidass.tabbar' in fields.get('Conflicts', ''),
-          'Merged package must avoid duplicate loading with the standalone tab-bar tweak')
     # Inspect the data tar in memory; no install, extraction, maintainer scripts, or device changes.
     data = subprocess.check_output(['dpkg-deb', '--fsys-tarfile', str(package)])
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:') as archive:
@@ -558,28 +512,7 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard', 'com.apple.chronod', 'com.apple.chrono.WidgetRenderer-Default', 'com.apple.chrono.WidgetRenderer-CarPlay']}}, 'Liquidify widget renderer target filter changed')
-        uikit_path = unique('Library/MobileSubstrate/DynamicLibraries/' + DYLIB + 'UIKit.dylib')
-        uikit_raw = read(uikit_path)
-        verify_macho(uikit_raw, NAME + 'UIKit')
-        check((NAME + 'UIKitNativeView').encode() in uikit_raw, 'UIKit renderer absent')
-        check((NAME + 'NativeView').encode() not in uikit_raw, 'UIKit renderer class collision')
-        for marker in (b'UIKBInputBackdropView', b'UIInputSetHostView', b'UIKBBackdropView'):
-            check(marker in uikit_raw, 'UIKit route class absent: ' + repr(marker))
-        for marker in (b'KeyboardGlassView', b'LTBSourceGlassRenderer', b'MTKView', b'AVPlayer', b'Rh23TabBar'):
-            check(marker not in uikit_raw, 'Unexpected old rendering backend: ' + repr(marker))
-        uikit_injection = plistlib.loads(read(uikit_path[:-6] + '.plist'))
-        check(uikit_injection == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'UIKit injection mismatch')
-        tabbar_path = unique('Library/MobileSubstrate/DynamicLibraries/liquidassTabBar.dylib')
-        tabbar_raw = read(tabbar_path)
-        verify_macho(tabbar_raw, 'LiquidAss standalone tab-bar target')
-        for marker in (b'LGTabBarVibranceView', b'LGLiveBackdropView', b'UITabBarButton',
-                       b'dylv.liquidglass.tabbarselect', b'com.axs.home-backdrop-glass-test.preferences-changed'):
-            check(marker in tabbar_raw, 'Standalone tab-bar implementation absent: ' + repr(marker))
-        tabbar_filter = plistlib.loads(read(tabbar_path[:-6] + '.plist'))
-        check(tabbar_filter == {'Filter': {'Bundles': ['com.apple.UIKit', 'com.apple.mobilesafari'],
-                                           'Executables': ['MobileSafari']}},
-              'Standalone tab-bar target injection mismatch')
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard', 'com.apple.UIKit', 'com.apple.chronod', 'com.apple.chrono.WidgetRenderer-Default', 'com.apple.chrono.WidgetRenderer-CarPlay']}}, 'Main target filter changed')
         info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
         bundle_path = str(PurePosixPath(info_path).parent)
         meta = plistlib.loads(read(info_path))
@@ -597,9 +530,9 @@ def verify_package(package):
         entry = plistlib.loads(read(loader))['entry']
         check(entry['bundle'] == BUNDLE and entry['detail'] == NAME + 'RootListController', 'Bad PreferenceLoader entry')
         check(entry['label'] == '液态玻璃', 'Loader display name mismatch')
-        expected_dylibs = {DYLIB + '.dylib', DYLIB + 'UIKit.dylib', 'liquidassTabBar.dylib'}
+        expected_dylibs = {DYLIB + '.dylib'}
         actual_dylibs = {PurePosixPath(n).name for n in members if n.endswith('.dylib')}
-        check(actual_dylibs == expected_dylibs, 'Package must contain the main, UIKit and standalone tab-bar libraries')
+        check(actual_dylibs == expected_dylibs, 'Package must contain only the main library')
         check(read(bundle_path + '/icon@2x.png') == (ROOT / 'Prefs' / BUNDLE / 'Resources/icon@2x.png').read_bytes(), 'Packaged icon mismatch')
         # Unknown source/object/legacy artifacts must not be accidentally shipped.
         check(not any(name.endswith(('.m', '.o', '.metallib')) for name in members), 'Source/object/shader artifact in payload')

@@ -13,6 +13,8 @@ typedef struct {
     BOOL dynamicIslandEnabled;
     BOOL dynamicIslandGlowEnabled;
     BOOL volumeHUDEnabled;
+    BOOL switchEnabled;
+    BOOL sliderEnabled;
     CGFloat refractionThickness;
     CGFloat dispersion;
     CGFloat blur;
