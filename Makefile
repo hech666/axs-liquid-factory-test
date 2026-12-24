@@ -24,7 +24,8 @@ liquideffect_FILES = \
     Sources/Volume/AxsHomeBackdropGlassTestVolumeAnimations.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeView.m \
     Sources/Native/AxsHomeBackdropGlassTestNativeConfiguration.m \
-    Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m
+    Sources/Native/AxsHomeBackdropGlassTestNativeMesh.m \
+    Sources/AxsHomeBackdropGlassTestAppData.m
 liquideffect_CFLAGS = -fobjc-arc -fblocks -I./Headers -I./Sources/Native -I./Sources/Volume
 # Per-file flags are appended after target flags by Theos. The source has an ARC guard.
 Sources/Native/AxsHomeBackdropGlassTestNativeView.m_CFLAGS += -fobjc-arc

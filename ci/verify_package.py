@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
@@ -71,7 +71,18 @@ def verify_sources():
     expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
                 'Sources/Volume/' + NAME + 'VolumeView.m',
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    check(set(files) == expected and len(files) == 16, 'Unexpected translation unit set')
+    expected |= {'Sources/' + NAME + 'AppData.m'}
+    check(set(files) == expected and len(files) == 17, 'Unexpected translation unit set')
+    appdata = source('Sources/' + NAME + 'AppData.m')
+    check('ADDataViewController' in appdata and '"viewDidLoad"' not in appdata and
+          '@selector(viewDidLoad)' in appdata and '@selector(viewDidLayoutSubviews)' in appdata and
+          'UIVisualEffectView' in appdata and 'contentView' in appdata,
+          'AppData panel glass must hook ADDataViewController viewDidLoad/viewDidLayoutSubviews')
+    check('AxsHomeBackdropGlassTestNativeView' in appdata and 'savedEffect' in appdata and
+          'host.effect = nil;' in appdata and 'host.effect = state.savedEffect;' in appdata,
+          'AppData panel must reuse main native renderer and preserve/restore its blur effect')
+    check('Sources/AppData/' not in make and 'AppDataGlass' not in make,
+          'AppData glass must not add a separate dynamic library')
     check(all((ROOT / name).is_file() for name in files), 'Native source file missing')
     uikit_match = re.search(r'^' + DYLIB + r'UIKit_FILES\s*=\s*(.*)$', make, re.M)
     check(uikit_match is not None, 'UIKit source target missing')
