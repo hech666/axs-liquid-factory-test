@@ -16,6 +16,7 @@ typedef void (*AxsHomeBackdropGlassTestAppDataViewHook)(id, SEL);
 @property (nonatomic, weak) UIVisualEffectView *host;
 @property (nonatomic, strong) AxsHomeBackdropGlassTestNativeView *glass;
 @property (nonatomic, strong) UIVisualEffect *savedEffect;
+@property (nonatomic) BOOL appDataPanel;
 @end
 @implementation AxsHomeBackdropGlassTestAppDataState
 @end
@@ -56,17 +57,18 @@ static void AxsHomeBackdropGlassTestAppDataRestore(UIVisualEffectView *host) {
         objc_getAssociatedObject(host, AxsHomeBackdropGlassTestAppDataStateKey);
     if (!state) return;
     [state.glass removeFromSuperview];
+    state.glass = nil;
     if (state.savedEffect) host.effect = state.savedEffect;
-    objc_setAssociatedObject(host, AxsHomeBackdropGlassTestAppDataStateKey, nil,
-                             OBJC_ASSOCIATION_ASSIGN);
-    /* Keep the weak host reference so re-enabling can restore glass while the
-     * panel is still open, without waiting for another layout pass. */
+    state.savedEffect = nil;
+    /* Keep the state/host reference so either feature switch can re-enable
+     * while its panel remains open. */
 }
 
-void AxsHomeBackdropGlassTestPanelGlassApplyHost(UIVisualEffectView *host) {
+void AxsHomeBackdropGlassTestPanelGlassApplyHost(UIVisualEffectView *host, BOOL appDataPanel) {
     if (!host || !NSThread.isMainThread || !AxsHomeBackdropGlassTestAppDataInSpringBoard()) return;
     AxsHomeBackdropGlassTestSettings settings = AxsHomeBackdropGlassTestCurrentSettings();
-    if (!settings.enabled || !settings.appDataPanelEnabled) {
+    BOOL featureEnabled = appDataPanel ? settings.appDataPanelEnabled : settings.gesturePanelEnabled;
+    if (!settings.enabled || !featureEnabled) {
         AxsHomeBackdropGlassTestAppDataRestore(host);
         return;
     }
@@ -78,6 +80,7 @@ void AxsHomeBackdropGlassTestPanelGlassApplyHost(UIVisualEffectView *host) {
 
     AxsHomeBackdropGlassTestAppDataState *state =
         AxsHomeBackdropGlassTestAppDataStateForHost(host, YES);
+    state.appDataPanel = appDataPanel;
     if (host.effect) state.savedEffect = host.effect;
 
     if (!state.glass) {
@@ -113,7 +116,7 @@ void AxsHomeBackdropGlassTestPanelGlassApplyHost(UIVisualEffectView *host) {
 static void AxsHomeBackdropGlassTestAppDataApplyController(UIViewController *controller) {
     if (!controller || !NSThread.isMainThread) return;
     UIVisualEffectView *host = AxsHomeBackdropGlassTestAppDataContent(controller);
-    if (host) AxsHomeBackdropGlassTestPanelGlassApplyHost(host);
+    if (host) AxsHomeBackdropGlassTestPanelGlassApplyHost(host, YES);
 }
 
 void AxsHomeBackdropGlassTestAppDataRefresh(void) {
@@ -125,7 +128,9 @@ void AxsHomeBackdropGlassTestAppDataRefresh(void) {
     }
     if (!AxsHomeBackdropGlassTestAppDataHosts) return;
     for (UIVisualEffectView *host in AxsHomeBackdropGlassTestAppDataHosts.allObjects) {
-        AxsHomeBackdropGlassTestPanelGlassApplyHost(host);
+        AxsHomeBackdropGlassTestAppDataState *state =
+            objc_getAssociatedObject(host, AxsHomeBackdropGlassTestAppDataStateKey);
+        AxsHomeBackdropGlassTestPanelGlassApplyHost(host, state ? state.appDataPanel : YES);
     }
 }
 

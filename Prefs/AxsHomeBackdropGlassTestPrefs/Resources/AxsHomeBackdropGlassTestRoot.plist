@@ -176,6 +176,18 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>手势面板</string>
+			<key>key</key>
+			<string>gesturePanelEnabled</string>
+			<key>defaults</key>
+			<string>com.axs.home-backdrop-glass-test</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSTitleValueCell</string>
 			<key>cellClass</key>
 			<string>AxsHomeBackdropGlassTestSliderCell</string>

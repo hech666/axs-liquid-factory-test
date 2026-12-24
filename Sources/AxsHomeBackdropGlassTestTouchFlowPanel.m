@@ -29,7 +29,7 @@ static UIVisualEffectView *AxsHomeBackdropGlassTestTouchFlowSheet(UIViewControll
 static void AxsHomeBackdropGlassTestTouchFlowApply(UIViewController *controller) {
     if (!controller || !NSThread.isMainThread) return;
     UIVisualEffectView *sheet = AxsHomeBackdropGlassTestTouchFlowSheet(controller);
-    if (sheet) AxsHomeBackdropGlassTestPanelGlassApplyHost(sheet);
+    if (sheet) AxsHomeBackdropGlassTestPanelGlassApplyHost(sheet, NO);
 }
 
 static void AxsHomeBackdropGlassTestTouchFlowDidLoad(id self, SEL _cmd) {

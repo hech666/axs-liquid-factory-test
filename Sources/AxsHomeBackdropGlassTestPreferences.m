@@ -19,6 +19,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = {
     .folderEnabled=NO, .dynamicIslandEnabled=NO, .dynamicIslandGlowEnabled=YES,
     .volumeHUDEnabled=NO,
     .appDataPanelEnabled=YES,
+    .gesturePanelEnabled=YES,
     .refractionThickness=0.5, .dispersion=0.5, .blur=0.5
 };
 static dispatch_once_t AxsHomeBackdropGlassTestObserverOnce;
@@ -35,6 +36,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     id glowEnabled = snapshot[@"dynamicIslandGlowEnabled"];
     id volumeHUD = snapshot[@"volumeHUDEnabled"];
     id appDataPanel = snapshot[@"appDataPanelEnabled"];
+    id gesturePanel = snapshot[@"gesturePanelEnabled"];
     id thickness = snapshot[@"refractionThickness"];
     id dispersion = snapshot[@"dispersion"];
     id blur = snapshot[@"blur"];
@@ -56,6 +58,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
         .dynamicIslandGlowEnabled=glowEnabled ? [glowEnabled boolValue] : YES,
         .volumeHUDEnabled=volumeHUD ? [volumeHUD boolValue] : NO,
         .appDataPanelEnabled=appDataPanel ? [appDataPanel boolValue] : YES,
+        .gesturePanelEnabled=gesturePanel ? [gesturePanel boolValue] : YES,
         .refractionThickness=(CGFloat)fmax(0.0, fmin(1.0, t)),
         .dispersion=(CGFloat)fmax(0.0, fmin(1.0, d)),
         .blur=(CGFloat)fmax(0.0, fmin(1.0, b))
