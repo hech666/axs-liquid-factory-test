@@ -1,6 +1,6 @@
 Package: com.axs.home-backdrop-glass-test
 Name: 液态玻璃
-Version: 0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata2
+Version: 0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata2-gesture1
 Architecture: iphoneos-arm64e
 Description: 液态玻璃效果与开关动画插件。
 Maintainer: haoge

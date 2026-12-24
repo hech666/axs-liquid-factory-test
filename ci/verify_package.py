@@ -15,7 +15,7 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata2'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata2-gesture1'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
             'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'appDataPanelEnabled'}
@@ -72,8 +72,14 @@ def verify_sources():
     expected |= {'Sources/Volume/' + NAME + 'Rh15Volume.m',
                 'Sources/Volume/' + NAME + 'VolumeView.m',
                 'Sources/Volume/' + NAME + 'VolumeAnimations.m'}
-    expected |= {'Sources/' + NAME + 'AppData.m'}
-    check(set(files) == expected and len(files) == 17, 'Unexpected translation unit set')
+    expected |= {'Sources/' + NAME + 'AppData.m', 'Sources/' + NAME + 'TouchFlowPanel.m'}
+    check(set(files) == expected and len(files) == 18, 'Unexpected translation unit set')
+    touchflow = source('Sources/' + NAME + 'TouchFlowPanel.m')
+    check('HaogeSpringTwelveTouchFlowPanelController' in touchflow and
+          '@selector(viewDidLoad)' in touchflow and '@selector(viewDidLayoutSubviews)' in touchflow and
+          'haoge_springtwelve_touchflow_sheet' in touchflow and
+          'AxsHomeBackdropGlassTestPanelGlassApplyHost' in touchflow,
+          'Settings Collection gesture panel must reuse the generic panel glass host')
     appdata = source('Sources/' + NAME + 'AppData.m')
     check('ADDataViewController' in appdata and '"viewDidLoad"' not in appdata and
           '@selector(viewDidLoad)' in appdata and '@selector(viewDidLayoutSubviews)' in appdata and

@@ -63,7 +63,7 @@ static void AxsHomeBackdropGlassTestAppDataRestore(UIVisualEffectView *host) {
      * panel is still open, without waiting for another layout pass. */
 }
 
-static void AxsHomeBackdropGlassTestAppDataApplyHost(UIVisualEffectView *host) {
+void AxsHomeBackdropGlassTestPanelGlassApplyHost(UIVisualEffectView *host) {
     if (!host || !NSThread.isMainThread || !AxsHomeBackdropGlassTestAppDataInSpringBoard()) return;
     AxsHomeBackdropGlassTestSettings settings = AxsHomeBackdropGlassTestCurrentSettings();
     if (!settings.enabled || !settings.appDataPanelEnabled) {
@@ -113,7 +113,7 @@ static void AxsHomeBackdropGlassTestAppDataApplyHost(UIVisualEffectView *host) {
 static void AxsHomeBackdropGlassTestAppDataApplyController(UIViewController *controller) {
     if (!controller || !NSThread.isMainThread) return;
     UIVisualEffectView *host = AxsHomeBackdropGlassTestAppDataContent(controller);
-    if (host) AxsHomeBackdropGlassTestAppDataApplyHost(host);
+    if (host) AxsHomeBackdropGlassTestPanelGlassApplyHost(host);
 }
 
 void AxsHomeBackdropGlassTestAppDataRefresh(void) {
@@ -125,7 +125,7 @@ void AxsHomeBackdropGlassTestAppDataRefresh(void) {
     }
     if (!AxsHomeBackdropGlassTestAppDataHosts) return;
     for (UIVisualEffectView *host in AxsHomeBackdropGlassTestAppDataHosts.allObjects) {
-        AxsHomeBackdropGlassTestAppDataApplyHost(host);
+        AxsHomeBackdropGlassTestPanelGlassApplyHost(host);
     }
 }
 
