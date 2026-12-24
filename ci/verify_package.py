@@ -512,7 +512,7 @@ def verify_package(package):
         check((NAME + 'NativeView').encode() in dylib_raw, 'Native view class absent in payload')
         check(b'AxsLiquidFactoryGlassView' not in dylib_raw, 'Legacy factory class in payload')
         injection = plistlib.loads(read(dylib[:-6] + '.plist'))
-        check(injection == {'Filter': {'Bundles': ['com.apple.springboard', 'com.apple.UIKit', 'com.apple.chronod', 'com.apple.chrono.WidgetRenderer-Default', 'com.apple.chrono.WidgetRenderer-CarPlay']}}, 'Main target filter changed')
+        check(injection == {'Filter': {'Bundles': ['com.apple.springboard', 'com.apple.chronod', 'com.apple.chrono.WidgetRenderer-Default', 'com.apple.chrono.WidgetRenderer-CarPlay']}}, 'Main target filter changed')
         info_path = unique('Library/PreferenceBundles/' + BUNDLE + '.bundle/Info.plist')
         bundle_path = str(PurePosixPath(info_path).parent)
         meta = plistlib.loads(read(info_path))
