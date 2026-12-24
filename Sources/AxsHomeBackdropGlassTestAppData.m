@@ -59,7 +59,8 @@ static void AxsHomeBackdropGlassTestAppDataRestore(UIVisualEffectView *host) {
     if (state.savedEffect) host.effect = state.savedEffect;
     objc_setAssociatedObject(host, AxsHomeBackdropGlassTestAppDataStateKey, nil,
                              OBJC_ASSOCIATION_ASSIGN);
-    [AxsHomeBackdropGlassTestAppDataHosts removeObject:host];
+    /* Keep the weak host reference so re-enabling can restore glass while the
+     * panel is still open, without waiting for another layout pass. */
 }
 
 static void AxsHomeBackdropGlassTestAppDataApplyHost(UIVisualEffectView *host) {
