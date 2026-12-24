@@ -18,6 +18,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestCached = {
     .bannerEnabled=NO, .searchPillEnabled=NO, .widgetEnabled=NO,
     .folderEnabled=NO, .dynamicIslandEnabled=NO, .dynamicIslandGlowEnabled=YES,
     .volumeHUDEnabled=NO,
+    .appDataPanelEnabled=YES,
     .refractionThickness=0.5, .dispersion=0.5, .blur=0.5
 };
 static dispatch_once_t AxsHomeBackdropGlassTestObserverOnce;
@@ -33,6 +34,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
     id searchPill = snapshot[@"searchPillEnabled"];
     id glowEnabled = snapshot[@"dynamicIslandGlowEnabled"];
     id volumeHUD = snapshot[@"volumeHUDEnabled"];
+    id appDataPanel = snapshot[@"appDataPanelEnabled"];
     id thickness = snapshot[@"refractionThickness"];
     id dispersion = snapshot[@"dispersion"];
     id blur = snapshot[@"blur"];
@@ -53,6 +55,7 @@ static AxsHomeBackdropGlassTestSettings AxsHomeBackdropGlassTestReadSnapshot(voi
         .dynamicIslandEnabled=[snapshot[@"dynamicIslandEnabled"] respondsToSelector:@selector(boolValue)] ? [snapshot[@"dynamicIslandEnabled"] boolValue] : NO,
         .dynamicIslandGlowEnabled=glowEnabled ? [glowEnabled boolValue] : YES,
         .volumeHUDEnabled=volumeHUD ? [volumeHUD boolValue] : NO,
+        .appDataPanelEnabled=appDataPanel ? [appDataPanel boolValue] : YES,
         .refractionThickness=(CGFloat)fmax(0.0, fmin(1.0, t)),
         .dispersion=(CGFloat)fmax(0.0, fmin(1.0, d)),
         .blur=(CGFloat)fmax(0.0, fmin(1.0, b))

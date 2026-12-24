@@ -15,10 +15,10 @@ NAME = 'AxsHomeBackdropGlassTest'
 DYLIB = 'liquideffect'
 BUNDLE = NAME + 'Prefs'
 DOMAIN = 'com.axs.home-backdrop-glass-test'
-VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata1'
+VERSION = '0.1.35+rh35-switch-fast-thumb-no-tabbar-widget-rwb-r6-quickactions-safe-appdata2'
 SWITCHES = {'dockEnabled', 'quickActionsEnabled', 'notificationEnabled', 'searchPillEnabled',
             'widgetEnabled', 'folderEnabled', 'dynamicIslandEnabled', 'volumeHUDEnabled',
-            'keyboardEnabled', 'switchEnabled', 'sliderEnabled'}
+            'keyboardEnabled', 'switchEnabled', 'sliderEnabled', 'appDataPanelEnabled'}
 CONTROLS = {'refractionThickness': '折射边缘宽度', 'dispersion': '折射强度', 'blur': '模糊'}
 
 
@@ -48,7 +48,8 @@ def validate_spec(raw):
     check(by_key.get('dynamicIslandGlowEnabled', {}).get('default') is True,
           'Dynamic Island glow must remain enabled by default')
     for key in SWITCHES:
-        check(by_key[key]['default'] is False, 'Independent switch must default off: ' + key)
+        expected_default = True if key == 'appDataPanelEnabled' else False
+        check(by_key[key]['default'] is expected_default, 'Independent switch default mismatch: ' + key)
     for key, label in CONTROLS.items():
         item = by_key[key]
         check(item['label'] == label and item['cellClass'] == NAME + 'SliderCell', 'Wrong slider: ' + key)
@@ -78,7 +79,7 @@ def verify_sources():
           '@selector(viewDidLoad)' in appdata and '@selector(viewDidLayoutSubviews)' in appdata and
           'UIVisualEffectView' in appdata and 'contentView' in appdata,
           'AppData panel glass must hook ADDataViewController viewDidLoad/viewDidLayoutSubviews')
-    check('AxsHomeBackdropGlassTestNativeView' in appdata and 'savedEffect' in appdata and
+    check('appDataPanelEnabled' in appdata and 'AxsHomeBackdropGlassTestNativeView' in appdata and 'savedEffect' in appdata and
           'host.effect = nil;' in appdata and 'host.effect = state.savedEffect;' in appdata,
           'AppData panel must reuse main native renderer and preserve/restore its blur effect')
     check('Sources/AppData/' not in make and 'AppDataGlass' not in make,

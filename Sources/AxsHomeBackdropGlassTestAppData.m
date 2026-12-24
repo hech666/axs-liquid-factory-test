@@ -66,7 +66,7 @@ static void AxsHomeBackdropGlassTestAppDataRestore(UIVisualEffectView *host) {
 static void AxsHomeBackdropGlassTestAppDataApplyHost(UIVisualEffectView *host) {
     if (!host || !NSThread.isMainThread || !AxsHomeBackdropGlassTestAppDataInSpringBoard()) return;
     AxsHomeBackdropGlassTestSettings settings = AxsHomeBackdropGlassTestCurrentSettings();
-    if (!settings.enabled) {
+    if (!settings.enabled || !settings.appDataPanelEnabled) {
         AxsHomeBackdropGlassTestAppDataRestore(host);
         return;
     }
